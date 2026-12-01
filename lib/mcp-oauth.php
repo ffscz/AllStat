@@ -1039,7 +1039,7 @@ function allstat_mcp_oauth_safe_fetch(string $url, string $userAgent, int $maxBy
     curl_exec($handle);
     $errno = curl_errno($handle);
     $status = (int) curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
-    curl_close($handle);
+    unset($handle); // curl_close() nic nedělá od PHP 8.0 a od 8.5 je zastaralá.
 
     if ($tooBig) {
         return $fail('too_large', $status);

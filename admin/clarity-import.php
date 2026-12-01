@@ -34,7 +34,7 @@ function allstat_parse_clarity_csv(string $raw): array
 
     foreach ($lines as $line) {
         if (trim($line) === '') { $section = null; continue; }
-        $cols = str_getcsv($line);
+        $cols = str_getcsv($line, ',', '"', '');
         $c0 = trim((string) ($cols[0] ?? ''));
         $c1 = trim((string) ($cols[1] ?? ''));
         $c2 = trim((string) ($cols[2] ?? ''));

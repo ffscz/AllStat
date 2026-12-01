@@ -14,7 +14,8 @@
 $installRoot = dirname(__DIR__);
 
 // Poznámky a upozornění na zastaralé rysy PHP by rozbila hlavičky i vzhled stránky, chyby a varování zůstávají.
-error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE & ~E_STRICT);
+// E_STRICT je od PHP 8.0 součástí jiných úrovní a od 8.4 je konstanta zastaralá, proto tu není.
+error_reporting(E_ALL & ~E_DEPRECATED & ~E_NOTICE);
 
 require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/database.php';

@@ -71,9 +71,9 @@ if (($_GET['download'] ?? '') === 'csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="allstat-report-' . $start . '-' . $end . '.csv"');
     $out = fopen('php://output', 'w');
-    fputcsv($out, ['Metrika', 'Hodnota', 'Změna']);
+    fputcsv($out, ['Metrika', 'Hodnota', 'Změna'], ',', '"', '');
     foreach ($data['kpis'] as $kpi) {
-        fputcsv($out, [$kpi['label'], $kpi['displayValue'], $kpi['changeLabel']]);
+        fputcsv($out, [$kpi['label'], $kpi['displayValue'], $kpi['changeLabel']], ',', '"', '');
     }
     fclose($out);
     exit;

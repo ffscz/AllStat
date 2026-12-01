@@ -137,14 +137,14 @@ function allstat_microsoft_ads_csv_rows(string $csv, array $expectedColumns = []
         // parsing: after it fgetcsv no longer sees the opening quote and would keep the quotes in the column name.
         rewind($stream);
         if (fread($stream, 3) !== "\xef\xbb\xbf") { rewind($stream); }
-        $head = fgetcsv($stream);
+        $head = fgetcsv($stream, null, ',', '"', '');
         if (!is_array($head) || !$head) { return; }
         $head = array_map(static fn ($s) => trim((string) $s, " \r\n"), $head);
         if (array_diff($expectedColumns, $head)) {
             throw new RuntimeException('Microsoft Ads: CSV report neobsahuje očekávané sloupce.');
         }
         $count = 0;
-        while (($line = fgetcsv($stream)) !== false) {
+        while (($line = fgetcsv($stream, null, ',', '"', '')) !== false) {
             if (count($line) !== count($head)) { continue; }
             $row = array_combine($head, $line);
             if (empty($row['TimePeriod'])) { continue; }

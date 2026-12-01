@@ -123,8 +123,7 @@ function allstat_thumb_store(string $sourceUrl, int $connectionId, string $postI
     $file = allstat_thumb_filename($connectionId, $postId);
     $tmp = $dir . '/' . $file . '.tmp';
     $ok = imagejpeg($dst, $tmp, 80) && @rename($tmp, $dir . '/' . $file);
-    imagedestroy($src);
-    imagedestroy($dst);
+    unset($src, $dst); // imagedestroy() nic nedělá od PHP 8.0 a od 8.5 je zastaralá.
     if (!$ok) {
         @unlink($tmp);
         return null;
