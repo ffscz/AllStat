@@ -29,9 +29,13 @@ function allstat_http_request(string $method, string $url, array $headers = [], 
         ],
     ]);
 
+    error_clear_last();
+    $startedAt = microtime(true);
     $response = $maxResponseBytes === null
         ? @file_get_contents($url, false, $context)
         : @file_get_contents($url, false, $context, 0, $maxResponseBytes + 1);
+    $elapsed = microtime(true) - $startedAt;
+    $lastError = error_get_last();
     if (is_string($response) && $maxResponseBytes !== null && strlen($response) > $maxResponseBytes) {
         throw new RuntimeException(ALLSTAT_HTTP_TOO_LARGE);
     }
@@ -46,7 +50,56 @@ function allstat_http_request(string $method, string $url, array $headers = [], 
         'body' => is_string($response) ? $response : '',
         'json' => is_string($response) ? json_decode($response, true) : null,
         'headers' => allstat_parse_headers($http_response_header ?? []),
+        // Důvod, proč se spojení nepovedlo (DNS, SSL, timeout…), jinak ''. Hlášku PHP zbavíme adresy, v ní může být token.
+        'error' => $status === 0 ? allstat_http_clean_error((string) ($lastError['message'] ?? '')) : '',
+        'elapsed' => round($elapsed, 1),
     ];
+}
+
+/**
+ * Limit volání Clarity API v sekundách. Brána Clarity (nginx) sama vzdá čekání na svůj backend po 60 s a vrátí 504;
+ * náš limit musí být delší, jinak spojení utneme dřív a místo 504 vidíme jen prázdné „HTTP 0“.
+ */
+const ALLSTAT_CLARITY_TIMEOUT = 90;
+
+/** Srozumitelná hláška pro 502/503/504 z brány Clarity (výpadek na straně Microsoftu), jinak null. */
+function allstat_clarity_gateway_message(array $response): ?string
+{
+    $status = (int) ($response['status'] ?? 0);
+    if (!in_array($status, [502, 503, 504], true)) {
+        return null;
+    }
+    $elapsed = $response['elapsed'] ?? null;
+    return t('HTTP {status}: Clarity neodpověděla{after}, chyba je na straně Microsoftu (token i spojení jsou v pořádku). Zkus to později, data za vynechané dny lze doplnit importem CSV.', [
+        'status' => $status,
+        'after' => is_numeric($elapsed) ? ' ' . t('ani po {seconds} s', ['seconds' => str_replace('.', ',', (string) $elapsed)]) : '',
+    ]);
+}
+
+/** Hláška PHP o selhání spojení bez adresy požadavku (u Meta obsahuje access_token), zkrácená. */
+function allstat_http_clean_error(string $message): string
+{
+    $message = preg_replace('/^file_get_contents\(.*?\):\s*/s', '', $message) ?? $message;
+    $message = preg_replace('#https?://\S+#i', '[adresa]', $message) ?? $message;
+    $message = preg_replace('/(access_token|token|key|secret)=[^&\s]+/i', '$1=…', $message) ?? $message;
+    return mb_substr(trim($message), 0, 160);
+}
+
+/**
+ * Text pro hlášku, když API nevrátilo žádnou odpověď (status 0): důvod z PHP a doba pokusu,
+ * aby šlo poznat timeout od chyby DNS nebo SSL. Pro odpověď se stavem vrací ''.
+ */
+function allstat_http_transport_detail(array $response): string
+{
+    if ((int) ($response['status'] ?? 0) !== 0) {
+        return '';
+    }
+    $reason = trim((string) ($response['error'] ?? ''));
+    $elapsed = $response['elapsed'] ?? null;
+    return t('spojení se nenavázalo{after}: {reason}', [
+        'after' => is_numeric($elapsed) ? ' ' . t('po {seconds} s', ['seconds' => str_replace('.', ',', (string) $elapsed)]) : '',
+        'reason' => $reason !== '' ? $reason : t('server neposlal žádnou odpověď (nejspíš vypršel časový limit)'),
+    ]);
 }
 
 /**
@@ -217,12 +270,16 @@ function allstat_test_connection(PDO $pdo, array $config, array $connection): ar
         $response = allstat_http_request(
             'GET',
             'https://www.clarity.ms/export-data/api/v1/project-live-insights?numOfDays=1',
-            ['Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json']
+            ['Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json'],
+            null,
+            ALLSTAT_CLARITY_TIMEOUT
         );
         if ($response['status'] === 200) {
             return ['ok' => true, 'message' => t('Clarity API odpovídá.'), 'http' => 200];
         }
-        return ['ok' => false, 'http' => $response['status'], 'message' => t('Clarity API: {detail}', ['detail' => substr($response['body'], 0, 200)])];
+        $detail = $response['status'] === 0 ? allstat_http_transport_detail($response)
+            : (allstat_clarity_gateway_message($response) ?? 'HTTP ' . $response['status'] . ' ' . substr($response['body'], 0, 200));
+        return ['ok' => false, 'http' => $response['status'], 'message' => t('Clarity API: {detail}', ['detail' => $detail])];
     }
 
     if ($providerKey === 'openai_ads') {

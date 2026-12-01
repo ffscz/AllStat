@@ -1950,9 +1950,16 @@ function allstat_engine_clarity(PDO $pdo, array $config, array $connection, stri
     // surfaces 429/auth errors; dimension calls are wrapped by the caller so they degrade gracefully.
     $fetch = static function (?string $dimension) use ($base, $headers): array {
         $url = $base . '/v1/project-live-insights?numOfDays=1' . ($dimension ? '&dimension1=' . urlencode($dimension) : '');
-        $resp = allstat_http_request('GET', $url, $headers, null, 60);
+        $resp = allstat_http_request('GET', $url, $headers, null, ALLSTAT_CLARITY_TIMEOUT);
         if ($resp['status'] === 429) {
             throw new RuntimeException('Clarity: vyčerpán denní limit API (HTTP 429 – max 10 callů/den/projekt). Zkus to zítra; backfill u Clarity nespouštěj.');
+        }
+        if ($resp['status'] === 0) {
+            throw new RuntimeException('Clarity API: ' . allstat_http_transport_detail($resp));
+        }
+        $gateway = allstat_clarity_gateway_message($resp);
+        if ($gateway !== null) {
+            throw new RuntimeException('Clarity API ' . $gateway);
         }
         if ($resp['status'] !== 200) {
             throw new RuntimeException('Clarity API HTTP ' . $resp['status'] . ': ' . substr($resp['body'], 0, 180));
