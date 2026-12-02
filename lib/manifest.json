@@ -1,5 +1,5 @@
 {
-    "version": "1.5.5",
+    "version": "1.5.6",
     "files": {
         "LICENSE": {
             "s": 35823,
@@ -18,8 +18,8 @@
             "h": "2c740f466e030610a191c04fc97930da8cebc24388e243b6cb28a3c0340bb6df"
         },
         "admin/clarity-import.php": {
-            "s": 13194,
-            "h": "b3e27c19c00e57d1f2fe9a449b4e2020a02e06ac01aca54c033c9f9b9282a80a"
+            "s": 13208,
+            "h": "9516d515862888f2e879ee3c277897f6dafe97da689987e4d7347f684fd777b7"
         },
         "admin/connection-sync.php": {
             "s": 4626,
@@ -98,8 +98,8 @@
             "h": "10be1e6e92ef582d4698c508dbb18adf872fe5d2547e31dbae98d9ce6f83a7c3"
         },
         "admin/reports.php": {
-            "s": 37544,
-            "h": "5081dee6910d736a485f4376112ef023f27e5599d2f596ea4163e5c0e0ce26cf"
+            "s": 37572,
+            "h": "b14388fb48e1a390faa9db839ce1be3d6234cc17d1b2a1a9aa2c43a7cab25a16"
         },
         "admin/security.php": {
             "s": 9690,
@@ -310,8 +310,8 @@
             "h": "4ac3e0a46e65c557f6c0f685c29973ec308fe1cea387617f7938a05093812b2e"
         },
         "lang/en/sources.php": {
-            "s": 111894,
-            "h": "cd912b37f81254bddfa443bd44566f23934e5ed292933facec3fe5495e21582a"
+            "s": 112598,
+            "h": "c854b7d3ca0961d861cafd3258da3423de0212860a31c2aec13f1d4f1355ecb2"
         },
         "lang/sk/admin.php": {
             "s": 65266,
@@ -342,8 +342,8 @@
             "h": "68756fda9c19c69af6ad8c7b622765d984f132c802c2a689cba13e633a08582b"
         },
         "lang/sk/sources.php": {
-            "s": 111915,
-            "h": "608be7e065ece37a246bb3c51c2745429bcd59069a7d6853dcdea8e0d4c192c5"
+            "s": 112630,
+            "h": "870099330c21a4b84be75e0bad3ade7c3a69785ac31240bed56026aaf16fbcbd"
         },
         "lib/admin-repository.php": {
             "s": 21564,
@@ -418,16 +418,16 @@
             "h": "ecce373b7695bbfa1e98a298718e9e57fe16cdd7e0dc0ac18637c9e16176f1cd"
         },
         "lib/install-wizard.php": {
-            "s": 89224,
-            "h": "02da8469e802bd2e8ad3bc8ba7a0e8d4ededeb21444a9598f06a08dc2de6b5dd"
+            "s": 89317,
+            "h": "6aeb5927e3d6a2f89ccc082cd74a8228718e1201ac75fe88d170894eadd0c096"
         },
         "lib/layout.php": {
             "s": 21458,
             "h": "e412ae9c4626b1a0ef9fc4003c7e61ab517db90517c43e47006c682eea70358e"
         },
         "lib/mcp-oauth.php": {
-            "s": 113102,
-            "h": "1906a06820a73d81fb4bfa2d23dcb9e92db06878dcd312f4c962b41f0ba4089c"
+            "s": 113161,
+            "h": "a5d05b824294067c494fc7cc112aa0ed679545fe748b57e87411e97c3c01d123"
         },
         "lib/mcp-query.php": {
             "s": 50575,
@@ -446,16 +446,16 @@
             "h": "87343d2667440ff045a1a0357bab65f9e4e54af2c2946a10ae2fcc32defd03db"
         },
         "lib/microsoft-ads.php": {
-            "s": 20759,
-            "h": "cfa93fcec2fd43bb2446993047966645d321d679300665b6532ff45bca24d655"
+            "s": 20799,
+            "h": "57f3f8360988bd4c7b98967cb9bb26188f0912a322842d61af132ead25e05b28"
         },
         "lib/migrations.php": {
             "s": 60989,
             "h": "6f52d231cc8f97440c7d798a1a88190e181b62564dba58294d6240ef0e65e1e0"
         },
         "lib/oauth.php": {
-            "s": 32131,
-            "h": "8c3f418c6d044a54b9def21dfbcacbd6453e2882e1fd6eb6a859521333d9a96c"
+            "s": 35074,
+            "h": "694338b76564b3e8da2ba2481366f5d56bc13eca0fad25ca4079e8d8e586216b"
         },
         "lib/openai-ads.php": {
             "s": 11781,
@@ -482,12 +482,12 @@
             "h": "633dae425dec979501decbd6fb4f94b33c96b07d293f3deb4f859fafce23ffaf"
         },
         "lib/social-thumbs.php": {
-            "s": 10242,
-            "h": "e388efe7468e9672c07740989c2bc4d17f27841d15e110f785e755b9f3c6edd5"
+            "s": 10283,
+            "h": "58943f1125add31f57894bbeceb591247dc76b585de6cee1fd19c3d545194567"
         },
         "lib/sync-engines.php": {
-            "s": 165644,
-            "h": "7980779684394988a8d2bd9647b719ee6b8d33fecd43eeb14857e9a711ffc9fd"
+            "s": 165977,
+            "h": "221598420942645e3c5e6ee1d92075444a1c4175423fef37ce3850960b5c97cb"
         },
         "lib/sync.php": {
             "s": 44124,
@@ -511,7 +511,7 @@
         },
         "lib/version.php": {
             "s": 542,
-            "h": "904dce973e8e7533e4d49aa802a1cc5457a77bb2aafdd819cf9433f62242686a"
+            "h": "da8f7d99bc871a1d00fd760b41a90e7c213b00fad5d555f6f7d1a048891f2365"
         },
         "oauth/authorize.php": {
             "s": 26104,

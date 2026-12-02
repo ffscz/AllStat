@@ -45,6 +45,17 @@ Je vždy pro nejnovější verzi a jde vytisknout nebo uložit jako PDF. Tento s
 po instalaci ze serveru smazat.
 
 
+Změny ve verzi 1.5.6
+--------------------
+ * Microsoft Clarity: když Clarity neodpoví (chyba 502, 503 nebo 504 na straně Microsoftu),
+   synchronizace i test napojení to řeknou srozumitelně, místo nic neříkající chyby „HTTP 0“.
+   Na odpověď se čeká až 90 s (dřív 60 s, test napojení 20 s). Chybějící dny jde doplnit
+   přes Import CSV (denní).
+ * Když se s Clarity nepodaří navázat spojení, hláška nově uvádí i důvod (například vypršel
+   časový limit) a jak dlouho pokus trval.
+ * Připravenost na PHP 8.4 až 8.6: odstraněna upozornění na zastaralé funkce (CSV, curl,
+   obrázky, instalační průvodce).
+
 Změny ve verzi 1.5.5
 --------------------
  * Nový zdroj Bing Webmaster Tools: kliknutí a zobrazení z hledání Bing, nejčastější dotazy
