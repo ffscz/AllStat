@@ -36,6 +36,9 @@ try {
     // Struktura z existující lokální instalace (ALLSTAT_TEST_SOURCE_DB, výchozí allstat), bez dat kromě
     // číselníku zdrojů; migrace pak doplní, co nová verze přidává.
     $srcDb = getenv('ALLSTAT_TEST_SOURCE_DB') ?: 'allstat';
+    if (!$pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = " . $pdo->quote($srcDb) . " AND table_name = 'social_posts'")->fetchColumn()) {
+        throw new RuntimeException("Zdrojová DB `$srcDb` nemá tabulku social_posts (stará nebo cizí instalace). Nastav ALLSTAT_TEST_SOURCE_DB na DB aktuální lokální instalace AllStatu.");
+    }
     foreach ($pdo->query("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = " . $pdo->quote($srcDb))->fetchAll() as $t) {
         $pdo->exec("CREATE TABLE `{$t['t']}` LIKE `$srcDb`.`{$t['t']}`");
     }
@@ -221,7 +224,10 @@ try {
     check($pdo->query("SELECT thumb_file FROM social_posts WHERE post_id = 'P_TEXT'")->fetchColumn() === '-', 'příspěvek bez obrázku dostal značku „-“');
     check($pdo->query("SELECT thumb_file FROM social_posts WHERE post_id = 'POST_ERR'")->fetchColumn() === '?1', 'příspěvek s chybou API má 1. pokus a zkusí se příště');
     check(allstat_thumb_url((string) $p1['thumb_file']) === 'media/thumbs/' . $p1['thumb_file'] && allstat_thumb_url('../config.php') === '', 'adresa náhledu jen pro platný název souboru');
-    check((float) $pdo->query("SELECT metric_value FROM provider_metrics_daily WHERE connection_id = 1 AND metric_key = 'reach_month_unique' AND dimension = '" . date('Y-m') . "'")->fetchColumn() === 749.0, 'diváci za kalendářní měsíc (FB)');
+    // 1. den v měsíci běžný měsíc ještě nemá žádný uzavřený den, okno je prázdné a řádek se neuloží.
+    $firstOfMonth = date('j') === '1';
+    $fbMonth = $pdo->query("SELECT metric_value FROM provider_metrics_daily WHERE connection_id = 1 AND metric_key = 'reach_month_unique' AND dimension = '" . date('Y-m') . "'")->fetchColumn();
+    check($firstOfMonth ? $fbMonth === false : (float) $fbMonth === 749.0, 'diváci za kalendářní měsíc (FB)');
     check((int) $pdo->query("SELECT COUNT(*) FROM provider_metrics_daily WHERE connection_id = 1 AND metric_key = 'video_views'")->fetchColumn() > 0, 'zhlédnutí videí 3 s za stránku');
     check((int) $pdo->query("SELECT COUNT(*) FROM provider_metrics_daily WHERE connection_id = 1 AND dimension = '' AND metric_date = '" . date('Y-m-d', strtotime('-1 day')) . "' AND metric_key = 'reach'")->fetchColumn() === 1
         && !(int) $pdo->query("SELECT COUNT(*) FROM provider_metrics_daily WHERE connection_id = 1 AND dimension = '' AND metric_date = '" . date('Y-m-d') . "' AND metric_key = 'reach'")->fetchColumn(),
@@ -249,7 +255,8 @@ try {
     check(is_file($thumbDir . '/' . (string) $pdo->query("SELECT thumb_file FROM social_posts WHERE connection_id = 2 AND post_id = 'S_1'")->fetchColumn()), 'IG story má náhled uložený hned při synchronizaci');
     check((float) $pdo->query("SELECT SUM(metric_value) FROM provider_metrics_daily WHERE connection_id = 2 AND metric_key = 'unfollows' AND dimension = ''")->fetchColumn() > 0, 'IG zrušená sledování (NON_FOLLOWER)');
     check((int) $pdo->query("SELECT COUNT(*) FROM provider_metrics_daily WHERE connection_id = 2 AND metric_key = 'eng_dem_age'")->fetchColumn() > 0, 'IG demografie zapojeného publika');
-    check((float) $pdo->query("SELECT metric_value FROM provider_metrics_daily WHERE connection_id = 2 AND metric_key = 'reach_month_unique' AND dimension = '" . date('Y-m') . "'")->fetchColumn() === 2234.0, 'IG dosah za kalendářní měsíc bez dvojího počítání');
+    $igMonth = $pdo->query("SELECT metric_value FROM provider_metrics_daily WHERE connection_id = 2 AND metric_key = 'reach_month_unique' AND dimension = '" . date('Y-m') . "'")->fetchColumn();
+    check($firstOfMonth ? $igMonth === false : (float) $igMonth === 2234.0, 'IG dosah za kalendářní měsíc bez dvojího počítání');
     $sumReach = (float) $pdo->query("SELECT SUM(metric_value) FROM provider_metrics_daily WHERE connection_id = 2 AND metric_key = 'reach' AND dimension = ''")->fetchColumn();
     check($sumReach < 2234, 'měsíční dosah se nemíchá do denního součtu dosahu');
     $igMonthCalls = array_filter(array_column($calls, 1), static fn (string $u): bool => str_contains($u, 'metric=reach&period=day&metric_type=total_value') && !str_contains($u, 'breakdown'));
