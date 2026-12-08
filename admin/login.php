@@ -10,7 +10,7 @@ if (allstat_user_count($pdo) === 0) {
 }
 
 $next = (string) ($_GET['next'] ?? allstat_url($config, ''));
-if (!str_starts_with($next, allstat_base_path($config))) {
+if (!allstat_is_local_next($config, $next)) {
     $next = allstat_url($config, '');
 }
 
@@ -24,7 +24,7 @@ $error = null;
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     allstat_csrf_check();
     $next = (string) ($_POST['next'] ?? $next);
-    if (!str_starts_with($next, allstat_base_path($config))) {
+    if (!allstat_is_local_next($config, $next)) {
         $next = allstat_url($config, '');
     }
 

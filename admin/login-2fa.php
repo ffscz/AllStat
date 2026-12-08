@@ -15,7 +15,7 @@ if (empty($user['totp_secret_enc'])) {
 }
 
 $next = (string) ($_GET['next'] ?? allstat_url($config, ''));
-if (!str_starts_with($next, allstat_base_path($config))) {
+if (!allstat_is_local_next($config, $next)) {
     $next = allstat_url($config, '');
 }
 
@@ -27,7 +27,7 @@ $backupMode = !empty($_GET['backup']) || isset($_POST['backup_code']);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     allstat_csrf_check();
     $next = (string) ($_POST['next'] ?? $next);
-    if (!str_starts_with($next, allstat_base_path($config))) {
+    if (!allstat_is_local_next($config, $next)) {
         $next = allstat_url($config, '');
     }
 

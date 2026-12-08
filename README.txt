@@ -50,8 +50,10 @@ Změny ve verzi 1.5.7
  * Oprava: tlačítka „Přidat účet“ a „Obnovit připojení“ v Google účtech a „Připojit přes
    Facebook“ v Připojit Meta nic nedělala. Bezpečnostní pravidlo prohlížeče (Content Security
    Policy) zablokovalo přechod na přihlášení Googlu a Facebooku. Na těchto dvou stránkách teď
-   smí formulář vést jen na přihlášení Googlu, resp. Facebooku, ostatní stránky zůstávají
-   beze změny.
+   smí formulář vést kromě AllStatu i na přihlášení Googlu, resp. Facebooku, ostatní stránky
+   zůstávají beze změny.
+ * Bezpečnost: u instalace v kořeni webu (například subdoména) šlo po přihlášení přesměrovat
+   na cizí web adresou v parametru next. Návratová adresa teď smí vést jen dovnitř AllStatu.
 
 Změny ve verzi 1.5.6
 --------------------

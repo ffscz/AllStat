@@ -112,6 +112,8 @@ function allstat_send_security_headers(): void
 function allstat_csp_allow_form_targets(array $origins): void
 {
     if (headers_sent()) {
+        error_log('AllStat: CSP form-action se nepodařilo rozšířit, hlavičky už byly odeslány (' . ($_SERVER['SCRIPT_NAME'] ?? '?') . ')');
+
         return;
     }
 
@@ -142,6 +144,17 @@ function allstat_base_path(array $config): string
 function allstat_url(array $config, string $path = ''): string
 {
     return allstat_base_path($config) . '/' . ltrim($path, '/');
+}
+
+/**
+ * Návratová adresa po přihlášení smí vést jen dovnitř AllStatu: cesta pod base path, ne „//host“, bez zpětného
+ * lomítka a konců řádků. Při instalaci v kořeni webu je base path prázdná, proto se porovnává s „base/“.
+ */
+function allstat_is_local_next(array $config, string $next): bool
+{
+    return str_starts_with($next, allstat_base_path($config) . '/')
+        && !str_starts_with($next, '//')
+        && preg_match('~[\r\n\\\\]~', $next) !== 1;
 }
 
 function allstat_redirect(array $config, string $path): never

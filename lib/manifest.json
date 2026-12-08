@@ -58,12 +58,12 @@
             "h": "99f09ecf5818dd29a57e4bdde6efb92dbcc5abaac05a8d7603d9f9c454198b0d"
         },
         "admin/login-2fa.php": {
-            "s": 5662,
-            "h": "a0d1f2e7fbecb0121e3e29a1084ab4d98ea42c60585312015ddfc9dafbf18e94"
+            "s": 5636,
+            "h": "fb8d32cb846ec5c8d0aa558e50d9a0f2367fb7ae2d11b07edbeb2ef504c7b730"
         },
         "admin/login.php": {
-            "s": 3476,
-            "h": "40ee68accd8dd2b2134e3eee6d32019de7dbdba2fbaed50c2dfcb2c0cf71c311"
+            "s": 3450,
+            "h": "26f481a67f6cf22c3c258dc0690b1b1633aef6c9d57b73c37a7ee48343623a9b"
         },
         "admin/logout.php": {
             "s": 1210,
@@ -358,8 +358,8 @@
             "h": "13d62cf1aa8a431f1f909a9a16885b33a1a293729cda43b184dc8e64447fe29b"
         },
         "lib/auth.php": {
-            "s": 23523,
-            "h": "c46c4d1fecd0dbe4091d8ce9e3167b9b3085e99d1ba45b02dc407f041d94f40e"
+            "s": 24159,
+            "h": "328d574588da3de4d58fedaecdb2629bc7455ba8ca8959f6f749baaded0b5096"
         },
         "lib/backup-codes.php": {
             "s": 5037,
