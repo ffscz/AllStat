@@ -1,10 +1,10 @@
 {
-    "version": "1.5.6",
-    "published": "2026-12-02T09:11:54Z",
-    "zip_url": "https://github.com/ffscz/AllStat/releases/download/v1.5.6/allstat-1.5.6.zip",
-    "sha256": "0c02ef1a6cf60d08572ca0d8b4f8302c1133290fe63f1ef4dbe04e60f513160e",
-    "signature": "MEQCIAMchUBHg5/zs2LGhC8nt9e7PolQNhIdiZIyGoL80CbQAiBmcsh7dC/zrdGaLmJ2ibP7vSFoCAy4H60o+GwxrPZxoA==",
+    "version": "1.5.7",
+    "published": "2026-12-08T17:48:31Z",
+    "zip_url": "https://github.com/ffscz/AllStat/releases/download/v1.5.7/allstat-1.5.7.zip",
+    "sha256": "4fa857365fc9a205c30d3aaad4d240b05b1bdff67067b39ddd87604693e4ba3a",
+    "signature": "MEUCIHOpZA2WsAO7MepLm06pIICqPnSebziZS/W2QHXMTPkhAiEAv4zWSQKvDxavmAoOaIZNCduLHKAci+k9VSZDgkV1/DQ=",
     "min_php": "8.1",
-    "html_url": "https://github.com/ffscz/AllStat/releases/tag/v1.5.6",
-    "notes": "* Microsoft Clarity: když Clarity neodpoví (chyba 502, 503 nebo 504 na straně Microsoftu),\n   synchronizace i test napojení to řeknou srozumitelně, místo nic neříkající chyby „HTTP 0“.\n   Na odpověď se čeká až 90 s (dřív 60 s, test napojení 20 s). Chybějící dny jde doplnit\n   přes Import CSV (denní).\n * Když se s Clarity nepodaří navázat spojení, hláška nově uvádí i důvod (například vypršel\n   časový limit) a jak dlouho pokus trval.\n * Připravenost na PHP 8.4 až 8.6: odstraněna upozornění na zastaralé funkce (CSV, curl,\n   obrázky, instalační průvodce)."
+    "html_url": "https://github.com/ffscz/AllStat/releases/tag/v1.5.7",
+    "notes": "* Oprava: tlačítka „Přidat účet“ a „Obnovit připojení“ v Google účtech a „Připojit přes\n   Facebook“ v Připojit Meta nic nedělala. Bezpečnostní pravidlo prohlížeče (Content Security\n   Policy) zablokovalo přechod na přihlášení Googlu a Facebooku. Na těchto dvou stránkách teď\n   smí formulář vést kromě AllStatu i na přihlášení Googlu, resp. Facebooku, ostatní stránky\n   zůstávají beze změny.\n * Bezpečnost: u instalace v kořeni webu (například subdoména) šlo po přihlášení přesměrovat\n   na cizí web adresou v parametru next. Návratová adresa teď smí vést jen dovnitř AllStatu."
 }
