@@ -7,6 +7,7 @@ require_once __DIR__ . '/../lib/meta-connect.php';
 $pdo = allstat_admin_require_database($pdo, $config);
 $user = allstat_require_user($pdo, $config);
 allstat_require_admin($user);
+allstat_csp_allow_form_targets(['https://www.facebook.com', 'https://m.facebook.com', 'https://web.facebook.com']);
 
 $app = allstat_meta_app($pdo, $config);
 $domains = allstat_admin_domains($pdo, false);

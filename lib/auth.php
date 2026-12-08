@@ -104,6 +104,36 @@ function allstat_send_security_headers(): void
     header('Referrer-Policy: strict-origin-when-cross-origin');
 }
 
+/**
+ * Povolí formulářům na této stránce skončit u přihlášení poskytovatele (Google, Facebook). Chrome i Safari
+ * uplatňují form-action i na přesměrování po odeslání formuláře, takže bez toho tlačítko, které vede na
+ * přihlášení, nic neudělá. Volat před výstupem stránky, jen s pevnými původy https://host.
+ */
+function allstat_csp_allow_form_targets(array $origins): void
+{
+    if (headers_sent()) {
+        return;
+    }
+
+    $allowed = array_values(array_filter($origins, static fn($o): bool => is_string($o) && preg_match('~^https://[a-z0-9.-]+$~', $o) === 1));
+    if ($allowed === []) {
+        return;
+    }
+
+    $csp = '';
+    foreach (headers_list() as $line) {
+        if (stripos($line, 'Content-Security-Policy:') === 0) {
+            $csp = trim(substr($line, strlen('Content-Security-Policy:')));
+        }
+    }
+    if ($csp === '') {
+        return;
+    }
+
+    $csp = (string) preg_replace('~form-action\s+[^;]*~i', "form-action 'self' " . implode(' ', $allowed), $csp, 1);
+    header('Content-Security-Policy: ' . $csp);
+}
+
 function allstat_base_path(array $config): string
 {
     return rtrim((string) ($config['app']['base_path'] ?? '/allstat'), '/');

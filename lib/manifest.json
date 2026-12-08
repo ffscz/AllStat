@@ -1,5 +1,5 @@
 {
-    "version": "1.5.6",
+    "version": "1.5.7",
     "files": {
         "LICENSE": {
             "s": 35823,
@@ -42,8 +42,8 @@
             "h": "d8a2f15a9002d62e41fce8e90b6a2530572052deb487ab206a4e894e9cde4845"
         },
         "admin/google-accounts.php": {
-            "s": 13572,
-            "h": "c056d3b99721019de816cd0eb9c7772ce4ed19ee90f485cef8ac81e5f21407fb"
+            "s": 13637,
+            "h": "1609507adf99ddcf9613b799885fd117798cef6b2b013a1677d21dcd384f33c7"
         },
         "admin/google-import.php": {
             "s": 10344,
@@ -78,8 +78,8 @@
             "h": "3e734696466ba80a3e562a684226fac597647d9e5e2d5629cb200f47de096a5f"
         },
         "admin/meta-connect.php": {
-            "s": 9281,
-            "h": "2380157b6f4481b65eb13ba886f90f793d6ceb11890f9c40c931c4d049a7750f"
+            "s": 9397,
+            "h": "de922eed2e234679ce29d530b168af3f821cc39b9d45688cd27d4cc1f874ac96"
         },
         "admin/meta-select.php": {
             "s": 8183,
@@ -358,8 +358,8 @@
             "h": "13d62cf1aa8a431f1f909a9a16885b33a1a293729cda43b184dc8e64447fe29b"
         },
         "lib/auth.php": {
-            "s": 22444,
-            "h": "e47ac194bac995e82d320d60d18e8a898dbc2749d1ef4103f524a4678e0f2249"
+            "s": 23523,
+            "h": "c46c4d1fecd0dbe4091d8ce9e3167b9b3085e99d1ba45b02dc407f041d94f40e"
         },
         "lib/backup-codes.php": {
             "s": 5037,
@@ -511,7 +511,7 @@
         },
         "lib/version.php": {
             "s": 542,
-            "h": "da8f7d99bc871a1d00fd760b41a90e7c213b00fad5d555f6f7d1a048891f2365"
+            "h": "ca81570c90e6f396eb396d78541e9e5ea942385d7af0c2eb47ca9d73393eafe6"
         },
         "oauth/authorize.php": {
             "s": 26104,

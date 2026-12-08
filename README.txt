@@ -45,6 +45,14 @@ Je vždy pro nejnovější verzi a jde vytisknout nebo uložit jako PDF. Tento s
 po instalaci ze serveru smazat.
 
 
+Změny ve verzi 1.5.7
+--------------------
+ * Oprava: tlačítka „Přidat účet“ a „Obnovit připojení“ v Google účtech a „Připojit přes
+   Facebook“ v Připojit Meta nic nedělala. Bezpečnostní pravidlo prohlížeče (Content Security
+   Policy) zablokovalo přechod na přihlášení Googlu a Facebooku. Na těchto dvou stránkách teď
+   smí formulář vést jen na přihlášení Googlu, resp. Facebooku, ostatní stránky zůstávají
+   beze změny.
+
 Změny ve verzi 1.5.6
 --------------------
  * Microsoft Clarity: když Clarity neodpoví (chyba 502, 503 nebo 504 na straně Microsoftu),

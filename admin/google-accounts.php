@@ -7,6 +7,7 @@ require_once __DIR__ . '/../lib/google-accounts.php';
 $pdo = allstat_admin_require_database($pdo, $config);
 $user = allstat_require_user($pdo, $config);
 allstat_require_admin($user);
+allstat_csp_allow_form_targets(['https://accounts.google.com']);
 
 $redirectUri = allstat_google_redirect_uri($config);
 
