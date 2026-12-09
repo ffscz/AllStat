@@ -334,6 +334,12 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
             $snap['missing'] = (int) $limited;
             $snap['note'] = $limited ? ', listy a segmenty doplní další běh (Leadhub dovolí jejich seznam jednou za minutu)' : ', listy a segmenty: ' . mb_substr($e->getMessage(), 0, 80);
         }
+    } else {
+        // Den už je hotový: souhrn ukáže dnes uložené, ne nulu.
+        foreach (allstat_fetch_all($pdo, "SELECT metric_key, COUNT(*) AS n FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ?
+            AND metric_key IN ('list_subscribed', 'segment_users') GROUP BY metric_key", [(int) $connection['domain_id'], $connectionId, $today]) as $r) {
+            $snap[$r['metric_key'] === 'list_subscribed' ? 'lists' : 'segments'] = (int) $r['n'];
+        }
     }
 
     // 3) Statistiky a připsané objednávky podle priority, dokud stačí čas. Kampaň, která selže, se odloží

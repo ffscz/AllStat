@@ -292,8 +292,8 @@ try {
     $run($conn);
     check($called('/interest-lists/newsletters/statistics') === 0 && $sum('segment_users', 'VIP zákazníci') === 70.0, 'další běh doplní jen chybějící segment');
     $calls = [];
-    $run($conn);
-    check($called('/interest-lists') === 0 && $called('/segments') === 0, 'hotový den se už nestahuje');
+    $res = $run($conn);
+    check($called('/interest-lists') === 0 && $called('/segments') === 0 && str_contains($res['summary'], 'listy 1, segmenty 1'), 'hotový den se už nestahuje, souhrn ukáže dnes uložené');
     $resetDay = static function () use ($pdo): void {
         $pdo->exec("DELETE FROM provider_metrics_daily WHERE connection_id = 21 AND metric_date = CURDATE() AND metric_key IN ('subscribers', 'list_subscribed', 'list_unsubscribed', 'list_total', 'segment_users')");
         $pdo->exec("DELETE FROM allstat_settings WHERE setting_key = 'email.snapshot_day.21'");
