@@ -3,8 +3,8 @@ AllStat
 
 Přehledný nástroj, který na jednom místě sbírá statistiky vašeho webu a sociálních sítí
 (Google Analytics 4, Search Console, Bing Webmaster Tools, Google Business Profile, Microsoft Clarity,
-Facebook, Instagram, LinkedIn, YouTube, Meta Ads, Google Ads, Microsoft Ads, TikTok Ads, OpenAI Ads)
-a ukládá je do vaší vlastní databáze. Data zůstávají u vás na hostingu.
+Facebook, Instagram, LinkedIn, YouTube, Meta Ads, Google Ads, Microsoft Ads, TikTok Ads, OpenAI Ads,
+Leadhub, Ecomail) a ukládá je do vaší vlastní databáze. Data zůstávají u vás na hostingu.
 Součástí je i připojení AI: asistenti Claude a ChatGPT si z AllStatu mohou číst data (jen ke čtení,
 zapíná a ruší ho administrátor).
 
@@ -44,6 +44,26 @@ https://ffscz.github.io/AllStat/
 Je vždy pro nejnovější verzi a jde vytisknout nebo uložit jako PDF. Tento soubor můžete
 po instalaci ze serveru smazat.
 
+
+Změny ve verzi 1.5.8
+--------------------
+ * Nové: kategorie zdrojů E-mailový marketing se zdroji Leadhub a Ecomail. AllStat stáhne
+   odeslané kampaně, A/B testy a SMS kampaně s čísly za celou dobu (doručeno, otevření,
+   prokliky, odhlášení, nedoručené, stížnosti na spam, objednávky a tržby), automatizace
+   a pop-upy, denní stav seznamů kontaktů a u Leadhubu i velikost segmentů. Detail zdroje
+   ukazuje dlaždice s grafem, kampaně v období, automatizace, seznamy a segmenty.
+ * Leadhub: objednávky připsané kampaním podle zvoleného atribučního modelu. V souhrnu se
+   každá objednávka počítá jednou, i když ji Leadhub připíše více kampaním. AllStat ukládá jen
+   otisk čísla objednávky, žádné údaje zákazníka. Stačí jeden API token s oprávněními
+   campaigns:read, jobs:read, orders:read, interest_lists:read, subscriptions:read a
+   segments:read.
+ * Ecomail: konverze a jejich hodnota z kampaní, počítané ke dni odeslání kampaně.
+ * Připojení AI a report pro AI: e-mailové kampaně v get_source_metrics, nové datasety
+   email_campaigns a email_automations v query_data, oddíl E-mailový marketing v reportu
+   s vývojem po týdnech a návštěvami webu z e-mailů podle GA4, e-mail v Růstu kanálů
+   a v detect_changes.
+ * Stahování historie e-mailových zdrojů pokračuje po dávkách, dokud není hotovo. Kampaň,
+   kterou poskytovatel opakovaně odmítne nebo u které selže, se odloží a nezdrží ostatní.
 
 Změny ve verzi 1.5.7
 --------------------

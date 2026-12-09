@@ -326,7 +326,7 @@ $overviewCrumb = ['label' => t('Přehled'), 'href' => 'index.php?domain_id=' . (
 $pageSubtitle = '';
 $pageSubtitleSizers = [];
 if ($isGenericView) {
-    // name = služba (Facebook Pages), label = účet nebo stránka (KIC KK).
+    // name = služba (Facebook Pages), label = účet nebo stránka (název firmy).
     $pageTitle = (string) $selectedProvider['name'];
     $pageSubtitle = (string) $selectedProvider['label'];
     $pageCrumbs = [$overviewCrumb, ['label' => $selectedProvider['name'] . ' · ' . $selectedProvider['label'], 'href' => null]];
