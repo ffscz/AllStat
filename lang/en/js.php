@@ -1,6 +1,6 @@
 <?php
 
-// English translations: js (files: assets/js/admin.js, app.js, growth.js, funnel.js, table-sort.js, select-search.js). Key = Czech original from the code.
+// English translations: js (files: assets/js/admin.js, app.js, growth.js, funnel.js, table-sort.js, select-search.js, passkey.js). Key = Czech original from the code.
 return [
     'Běží…' => 'Running…',
     'Chyba' => 'Error',
@@ -127,4 +127,10 @@ return [
     'Kam přišli:' => 'Landed on:',
     'a dalších {count}' => 'and {count} more',
     'Staženo {n} dávek, zbytek doplní další stažení nebo denní cron.' => 'Downloaded {n} batches, the next download or the daily cron will fetch the rest.',
+    'Server neodpověděl. Zkuste to prosím znovu.' => 'The server did not respond. Please try again.',
+    'Ověření passkey se zrušilo nebo vypršel čas. Zkuste to znovu.' => 'The passkey check was cancelled or timed out. Try again.',
+    'Tento passkey už je k účtu přidaný.' => 'This passkey is already added to the account.',
+    'Passkey jde použít jen na adrese s doménovým jménem přes HTTPS.' => 'Passkeys only work on an address with a domain name over HTTPS.',
+    'Passkey se nepodařilo použít. Zkuste to prosím znovu.' => 'The passkey could not be used. Please try again.',
+    'Tento prohlížeč passkeys nepodporuje. Zkuste aktuální Chrome, Edge, Safari nebo Firefox.' => 'This browser does not support passkeys. Try a current version of Chrome, Edge, Safari or Firefox.',
 ];

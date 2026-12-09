@@ -2613,6 +2613,111 @@ ul.slots {
     font-size: 13px;
 }
 
+/* Passkeys (admin/setup-2fa.php): seznam, řádek se rozbalí na přejmenování a smazání. */
+.passkey-list {
+    display: flex;
+    flex-direction: column;
+    border-bottom: 1px solid var(--border);
+}
+
+.passkey-item {
+    border-top: 1px solid var(--border);
+}
+
+.passkey-item > summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 16px;
+    align-items: center;
+    gap: 16px;
+    min-height: 56px;
+    padding: 8px 0;
+    list-style: none;
+    cursor: pointer;
+}
+
+.passkey-item > summary::-webkit-details-marker {
+    display: none;
+}
+
+.passkey-item[open] .note-chev {
+    transform: rotate(180deg);
+}
+
+.passkey-name {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    font-size: 14px;
+    line-height: 20px;
+}
+
+.passkey-name .is-muted {
+    font-size: 12px;
+    line-height: 16px;
+}
+
+.passkey-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0 20px;
+}
+
+.passkey-rename {
+    display: flex;
+    flex: 1 1 320px;
+    align-items: flex-end;
+    gap: 12px;
+    min-width: 0;
+}
+
+.passkey-rename .field {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.passkey-mode {
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+}
+
+/* Mobil: štítek pod názvem (název se neořízne), pole přes celou šířku a obě tlačítka vedle sebe. */
+@media (max-width: 640px) {
+    .passkey-item > summary {
+        grid-template-columns: minmax(0, 1fr) 16px;
+        grid-template-areas: "name chev" "status chev";
+        gap: 6px 12px;
+        padding: 12px 0;
+    }
+
+    .passkey-item > summary > .passkey-name {
+        grid-area: name;
+    }
+
+    .passkey-item > summary > .status {
+        grid-area: status;
+        justify-self: start;
+    }
+
+    .passkey-item > summary > .note-chev {
+        grid-area: chev;
+    }
+
+    .passkey-body {
+        justify-content: flex-start;
+    }
+
+    .passkey-rename {
+        display: contents;
+    }
+
+    .passkey-rename .field {
+        flex: 1 1 100%;
+    }
+}
+
 /* Záložní kódy 2FA (admin/setup-2fa.php): dva sloupce, na mobilu jeden. */
 .backup-codes {
     display: grid;

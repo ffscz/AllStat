@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . '/passkeys.php';
+
 function allstat_validate_password(string $password): ?string
 {
     if (strlen($password) < 12) {
@@ -148,6 +150,12 @@ function allstat_update_user(PDO $pdo, ?int $actorId, int $id, array $data): arr
 
     allstat_audit($pdo, $actorId, $id, 'user_updated', $email);
 
+    // Nové heslo = nové přihlašovací údaje: passkey, který si přidal někdo se starým heslem a kódem, nesmí přežít
+    // (stejně jako připojení AI v admin/users.php). Uživatel si passkey po přihlášení novým heslem přidá znovu.
+    if ($password !== '' && allstat_passkeys_delete_all($pdo, $actorId, $id) > 0) {
+        return ['ok' => true, 'message' => t('Uživatel byl uložen. Jeho passkeys se kvůli novému heslu smazaly.')];
+    }
+
     return ['ok' => true, 'message' => t('Uživatel byl uložen.')];
 }
 
@@ -156,6 +164,9 @@ function allstat_reset_user_totp(PDO $pdo, ?int $actorId, int $id): array
     $statement = $pdo->prepare('UPDATE allstat_users SET totp_secret_enc = NULL, totp_last_window = NULL WHERE id = ?');
     $statement->execute([$id]);
     allstat_backup_codes_delete($pdo, $id);
+    // Passkey má jen účet s 2FA a přihlásí i bez kódu z aplikace, takže reset 2FA (ztracený telefon, podezření na
+    // zneužití) musí odebrat i passkeys.
+    allstat_passkeys_delete_all($pdo, $actorId, $id);
     allstat_audit($pdo, $actorId, $id, 'user_2fa_reset');
 
     return ['ok' => true, 'message' => t('2FA bylo uživateli resetováno.')];
@@ -189,6 +200,7 @@ function allstat_delete_user(PDO $pdo, ?int $actorId, int $id): array
     $pdo->prepare('DELETE FROM allstat_user_domains WHERE user_id = ?')->execute([$id]);
     // Jistota i bez cizího klíče (tabulka obnovená z dumpu bez constraintů): nové id nesmí zdědit cizí kódy.
     allstat_backup_codes_delete($pdo, $id);
+    allstat_passkeys_delete_all($pdo, $actorId, $id);
     allstat_audit($pdo, $actorId, $id, 'user_deleted');
 
     return ['ok' => true, 'message' => t('Uživatel byl odstraněn.')];

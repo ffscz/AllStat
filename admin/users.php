@@ -205,7 +205,7 @@ allstat_admin_header(t('Uživatelé'), 'users', $user, $config);
     <div class="card-head">
         <div>
             <h2 class="card-title" id="reset-2fa-title"><?= h(t('Reset 2FA')) ?></h2>
-            <p class="card-desc"><?= h(t('Vypne 2FA účtu {email}, třeba když uživatel přišel o telefon a nemá záložní kódy. Jeho připojení AI se odpojí. Při dalším přihlášení si 2FA nastaví znovu.', ['email' => $editing['email']])) ?></p>
+            <p class="card-desc"><?= h(t('Vypne 2FA účtu {email}, třeba když uživatel přišel o telefon a nemá záložní kódy. Jeho passkeys se smažou a připojení AI se odpojí. Při dalším přihlášení si 2FA nastaví znovu.', ['email' => $editing['email']])) ?></p>
         </div>
     </div>
     <form method="post" class="card-body form-grid" data-confirm="<?= h(t('Resetovat 2FA pro tohoto uživatele?')) ?>">

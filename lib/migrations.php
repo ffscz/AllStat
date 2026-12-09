@@ -11,7 +11,7 @@ require_once __DIR__ . '/providers.php';
  * v allstat_default_providers, nové výchozí settings) ZVEDNI tuhle konstantu — jinak se změna na
  * produkci neprovede. Formát: YYYY-MM-DD.N.
  */
-const ALLSTAT_SCHEMA_VERSION = '2026-12-09.1';
+const ALLSTAT_SCHEMA_VERSION = '2026-12-09.2';
 
 function allstat_schema_is_current(PDO $pdo): bool
 {
@@ -811,6 +811,31 @@ function allstat_migrate(PDO $pdo): void
         used_at DATETIME NULL,
         KEY allstat_totp_backup_codes_user_idx (user_id, used_at),
         CONSTRAINT allstat_totp_backup_codes_user_fk FOREIGN KEY (user_id) REFERENCES allstat_users (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+
+    // Passkeys (2026-12-09.2, lib/passkeys.php): veřejný klíč v PEM, credential ID v base64url a pro vyhledání jeho
+    // SHA-256; na účtu náhodný identifikátor pro WebAuthn a režim přihlášení (0 = passkey stačí, 1 = ještě kód z aplikace).
+    allstat_add_column($pdo, 'allstat_users', 'passkey_user_handle', 'passkey_user_handle CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER totp_last_window');
+    allstat_add_column($pdo, 'allstat_users', 'passkey_requires_totp', 'passkey_requires_totp TINYINT(1) NOT NULL DEFAULT 0 AFTER passkey_user_handle');
+    allstat_add_index($pdo, 'allstat_users', 'allstat_users_passkey_handle_unique', 'UNIQUE KEY allstat_users_passkey_handle_unique (passkey_user_handle)');
+    $pdo->exec("CREATE TABLE IF NOT EXISTS allstat_passkeys (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        credential_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+        credential_id VARCHAR(1400) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+        public_key TEXT NOT NULL,
+        sign_count BIGINT UNSIGNED NOT NULL DEFAULT 0,
+        rp_id VARCHAR(253) NOT NULL,
+        origin VARCHAR(300) NOT NULL,
+        name VARCHAR(100) NOT NULL,
+        aaguid CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL,
+        backup_eligible TINYINT(1) NOT NULL DEFAULT 0,
+        backed_up TINYINT(1) NOT NULL DEFAULT 0,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        last_used_at DATETIME NULL,
+        UNIQUE KEY allstat_passkeys_credential_unique (credential_hash),
+        KEY allstat_passkeys_user_idx (user_id),
+        CONSTRAINT allstat_passkeys_user_fk FOREIGN KEY (user_id) REFERENCES allstat_users (id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
 
     // E-mailové kampaně (2026-12-09.1, lib/email.php): jedna řada na kampaň nebo automatizaci, celoživotní čísla.

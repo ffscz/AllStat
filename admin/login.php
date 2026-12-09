@@ -2,6 +2,7 @@
 
 require __DIR__ . '/_bootstrap.php';
 require __DIR__ . '/_layout.php';
+require_once __DIR__ . '/../lib/passkeys.php';
 
 $pdo = allstat_admin_require_database($pdo, $config);
 
@@ -20,6 +21,8 @@ if (allstat_is_authenticated($pdo)) {
 }
 
 $error = null;
+// Tlačítko passkey jen tam, kde ho někdo má a adresa ho dovolí (HTTPS a doménové jméno).
+$passkeyLogin = allstat_passkey_rp() !== null && allstat_passkey_any($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     allstat_csrf_check();
@@ -70,9 +73,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <label class="field"><span class="field-label"><?= h(t('Heslo')) ?></span><input class="input" type="password" name="password" required autocomplete="current-password"></label>
                 <button class="btn btn-primary" type="submit"><?= h(t('Přihlásit')) ?></button>
             </form>
+            <?php if ($passkeyLogin): ?>
+            <div class="auth-form" data-passkey-login-box hidden>
+                <button class="btn btn-secondary" type="button" data-passkey-login data-endpoint="<?= h(allstat_url($config, 'admin/passkey.php')) ?>"><?= allstat_icon('key-round', 'icon-sm') ?><span><?= h(t('Přihlásit se pomocí passkey')) ?></span></button>
+                <div class="callout tone-down" role="alert" data-passkey-message hidden><?= allstat_icon('info', 'icon-sm') ?><span data-passkey-message-text></span></div>
+            </div>
+            <?php endif; ?>
             <?= allstat_locale_switcher($config) ?>
         </section>
     </main>
     <script src="<?= h(allstat_asset_url($config, 'assets/js/i18n.js')) ?>" nonce="<?= h(allstat_nonce()) ?>"></script>
+    <?php if ($passkeyLogin): ?><script src="<?= h(allstat_asset_url($config, 'assets/js/passkey.js')) ?>" nonce="<?= h(allstat_nonce()) ?>"></script><?php endif; ?>
 </body>
 </html>

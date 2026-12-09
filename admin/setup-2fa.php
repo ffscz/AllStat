@@ -2,6 +2,7 @@
 
 require __DIR__ . '/_bootstrap.php';
 require __DIR__ . '/_layout.php';
+require_once __DIR__ . '/../lib/passkeys.php';
 
 // AI konektory (MCP): nastavení nového 2FA je změna přihlašovacích údajů, dříve povolená AI připojení se odvolají.
 if (is_file(__DIR__ . '/../lib/mcp-oauth.php')) {
@@ -32,6 +33,7 @@ $user = allstat_require_user($pdo, $config, true);
 $userId = (int) $user['id'];
 $isAdmin = ($user['role'] ?? '') === 'admin';
 $error = null;
+$passkeyError = null;
 
 if (!allstat_user_has_totp($user) && empty($_SESSION['totp_setup_secret'])) {
     $_SESSION['totp_setup_secret'] = allstat_totp_generate_secret();
@@ -88,6 +90,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 allstat_redirect($config, 'admin/setup-2fa.php');
             }
         }
+    } elseif ($action === 'passkey_rename') {
+        $renamed = allstat_passkey_rename($pdo, $userId, (int) ($_POST['id'] ?? 0), $_POST['name'] ?? '');
+        allstat_flash($renamed ? 'ok' : 'error', $renamed ? t('Passkey je přejmenovaný.') : t('Passkey se nenašel.'));
+        allstat_redirect($config, 'admin/setup-2fa.php#passkeys');
+    } elseif ($action === 'passkey_delete') {
+        $deleted = allstat_passkey_delete($pdo, $userId, (int) ($_POST['id'] ?? 0));
+        allstat_flash($deleted ? 'ok' : 'error', $deleted ? t('Passkey je smazaný. Ze zařízení nebo správce hesel ho smažte zvlášť.') : t('Passkey se nenašel.'));
+        allstat_redirect($config, 'admin/setup-2fa.php#passkeys');
+    } elseif ($action === 'passkey_mode') {
+        // Změna způsobu přihlášení je změna zabezpečení účtu: heslo i kód z aplikace, jako u záložních kódů.
+        $passkeyError = allstat_confirm_password($pdo, $user, $_POST['password'] ?? null, 'passkey_mode')
+            ?? allstat_confirm_totp($pdo, $config, $user, $_POST['totp_code'] ?? null, 'passkey_mode');
+
+        if ($passkeyError === null) {
+            $requiresTotp = ($_POST['mode'] ?? '') === 'passkey_totp';
+            allstat_passkey_set_requires_totp($pdo, $userId, $requiresTotp);
+            allstat_flash('ok', $requiresTotp ? t('Po přihlášení passkey budete zadávat i kód z aplikace.') : t('Passkey teď stačí k přihlášení bez kódu z aplikace.'));
+            allstat_redirect($config, 'admin/setup-2fa.php#passkeys');
+        }
     } elseif ($action === 'reset_own_2fa' && $isAdmin) {
         // Jinak by heslo stačilo na vypnutí a nové nastavení 2FA s cizím telefonem. Bez telefonu poslouží záložní kód.
         $error = allstat_confirm_password($pdo, $user, $_POST['password'] ?? null, 'reset_own_2fa')
@@ -108,6 +129,9 @@ $shownCodes = is_array($_SESSION['backup_codes_show'] ?? null) ? $_SESSION['back
 unset($_SESSION['backup_codes_show']);
 $hasTotp = allstat_user_has_totp($user);
 $remaining = $hasTotp ? allstat_backup_codes_remaining($pdo, $userId) : 0;
+$passkeys = $hasTotp ? allstat_passkey_list($pdo, $userId) : [];
+$passkeyRp = allstat_passkey_rp();
+$passkeyRequiresTotp = (int) ($user['passkey_requires_totp'] ?? 0) === 1;
 
 if ($shownCodes) {
     // Stránku s kódy nesmí prohlížeč ani proxy uložit (tlačítko Zpět, sdílený počítač).
@@ -142,6 +166,94 @@ allstat_admin_header(t('Dvoufaktorové ověření'), '2fa', $user, $config);
                     <button class="btn btn-secondary" type="submit" name="reset_pending_secret" value="1" formnovalidate><?= h(t('Vygenerovat nový kód')) ?></button>
                 </div>
             </form>
+        <?php endif; ?>
+    </div>
+</section>
+
+<section class="card" id="passkeys">
+    <div class="card-head">
+        <div>
+            <h2 class="card-title"><?= h(t('Passkeys')) ?></h2>
+            <p class="card-desc"><?= h(t('Přihlášení otiskem prstu, obličejem nebo PINem zařízení, bez hesla. Passkey zůstává ve vašem zařízení nebo správci hesel a na podvržené stránce nefunguje.')) ?></p>
+        </div>
+        <?php if ($passkeys): ?><?= allstat_status_pill('ok', t('Přidáno: {count}', ['count' => count($passkeys)])) ?><?php endif; ?>
+    </div>
+    <div class="card-body section">
+        <?php if ($passkeyError): ?><div class="callout tone-down" role="alert"><?= allstat_icon('info', 'icon-sm') ?><div><?= h($passkeyError) ?></div></div><?php endif; ?>
+        <?php if (!$hasTotp): ?>
+            <p class="field-help"><?= h(t('Passkey přidáte, až zapnete 2FA. Kód z aplikace pak zůstane jako záloha.')) ?></p>
+        <?php else: ?>
+            <?php if ($passkeyRp === null): ?>
+            <div class="callout tone-warn" role="status"><?= allstat_icon('info', 'icon-sm') ?><div><?= h(t('Passkey jde použít jen na adrese s doménovým jménem přes HTTPS.')) ?></div></div>
+            <?php endif; ?>
+            <?php if ($passkeyRp !== null && allstat_base_path($config) !== ''): ?><div class="callout tone-warn"><?= allstat_icon('info', 'icon-sm') ?><div><?= h(t('AllStat běží v podsložce webu {host}. Passkey patří celé této adrese, takže ho může vyvolat i jiná aplikace na stejném webu. Bezpečnější je tu proto volba Passkey a kód z aplikace.', ['host' => $passkeyRp['id']])) ?></div></div><?php endif; ?>
+            <?php if ($passkeys): ?>
+            <div class="passkey-list">
+                <?php foreach ($passkeys as $passkey): ?>
+                <?php $pid = (int) $passkey['id']; ?>
+                <details class="passkey-item">
+                    <summary>
+                        <span class="passkey-name">
+                            <strong class="ellipsis"><?= h((string) $passkey['name']) ?></strong>
+                            <span class="is-muted"><?= h(t('Přidáno {date}', ['date' => allstat_iso_to_cz((string) $passkey['created_at'])])) ?>, <?= h($passkey['last_used_at'] ? t('naposledy použito {date}', ['date' => allstat_iso_to_cz((string) $passkey['last_used_at'])]) : t('zatím nepoužito')) ?></span>
+                        </span>
+                        <?= (int) $passkey['backup_eligible'] === 1 ? allstat_status_pill('ok', t('Synchronizovaný')) : allstat_status_pill('off', t('Jen v jednom zařízení')) ?>
+                        <?= allstat_icon('chevron-down', 'note-chev') ?>
+                    </summary>
+                    <div class="passkey-body">
+                        <form method="post" class="passkey-rename">
+                            <?= allstat_csrf_field() ?>
+                            <input type="hidden" name="action" value="passkey_rename">
+                            <input type="hidden" name="id" value="<?= $pid ?>">
+                            <label class="field"><span class="field-label"><?= h(t('Název')) ?></span><input class="input" type="text" name="name" value="<?= h((string) $passkey['name']) ?>" maxlength="<?= ALLSTAT_PASSKEY_NAME_MAX ?>" required></label>
+                            <button class="btn btn-secondary" type="submit"><?= h(t('Přejmenovat')) ?></button>
+                        </form>
+                        <form method="post" data-confirm="<?= h(t('Smazat passkey „{name}“? Přihlásit se jím už nepůjde.', ['name' => (string) $passkey['name']])) ?>">
+                            <?= allstat_csrf_field() ?>
+                            <input type="hidden" name="action" value="passkey_delete">
+                            <input type="hidden" name="id" value="<?= $pid ?>">
+                            <button class="btn btn-danger" type="submit"><?= h(t('Smazat')) ?></button>
+                        </form>
+                    </div>
+                </details>
+                <?php endforeach; ?>
+            </div>
+            <?php endif; ?>
+
+            <?php if ($passkeyRp !== null && count($passkeys) < ALLSTAT_PASSKEY_MAX_PER_USER): ?>
+            <h3 class="block-title"><?= h(t('Přidat passkey')) ?></h3>
+            <form method="post" class="form-grid" data-passkey-register data-endpoint="<?= h(allstat_url($config, 'admin/passkey.php')) ?>">
+                <?= allstat_csrf_field() ?>
+                <label class="field field-full"><span class="field-label"><?= h(t('Název (nepovinný)')) ?></span><input class="input" type="text" name="name" maxlength="<?= ALLSTAT_PASSKEY_NAME_MAX ?>" placeholder="<?= h(t('Například iPhone, MacBook nebo YubiKey')) ?>" autocomplete="off"></label>
+                <label class="field"><span class="field-label"><?= h(t('Vaše heslo')) ?></span><input class="input" type="password" name="password" required autocomplete="current-password"></label>
+                <label class="field"><span class="field-label"><?= h(t('Kód z aplikace')) ?></span><input class="input input-code" type="text" name="totp_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" spellcheck="false" data-otp></label>
+                <div class="callout tone-down field-full" role="alert" data-passkey-message hidden><?= allstat_icon('info', 'icon-sm') ?><span data-passkey-message-text></span></div>
+                <div class="form-actions field-full"><button class="btn btn-primary" type="submit"><?= allstat_icon('key-round', 'icon-sm') ?><span><?= h(t('Přidat passkey')) ?></span></button></div>
+            </form>
+            <?php elseif ($passkeyRp !== null): ?>
+            <p class="field-help"><?= h(t('Účet už má nejvíc {count} passkeys. Některý smažte a zkuste to znovu.', ['count' => ALLSTAT_PASSKEY_MAX_PER_USER])) ?></p>
+            <?php endif; ?>
+
+            <?php if ($passkeys): ?>
+            <div class="section passkey-mode">
+            <h3 class="block-title"><?= h(t('Přihlášení passkey')) ?></h3>
+            <form method="post" class="form-grid">
+                <?= allstat_csrf_field() ?>
+                <input type="hidden" name="action" value="passkey_mode">
+                <div class="field field-full section" role="group" aria-labelledby="passkey-mode-title">
+                    <span class="field-label" id="passkey-mode-title"><?= h(t('Co chtít po přihlášení passkey')) ?></span>
+                    <div class="grid grid-tiles">
+                        <label class="check"><input type="radio" name="mode" value="passkey"<?= $passkeyRequiresTotp ? '' : ' checked' ?>><span class="name-stack"><span class="name-main"><?= h(t('Passkey stačí')) ?></span><span class="name-sub"><?= h(t('zařízení samo ověří otisk, obličej nebo PIN')) ?></span></span></label>
+                        <label class="check"><input type="radio" name="mode" value="passkey_totp"<?= $passkeyRequiresTotp ? ' checked' : '' ?>><span class="name-stack"><span class="name-main"><?= h(t('Passkey a kód z aplikace')) ?></span><span class="name-sub"><?= h(t('po passkey ještě šestimístný kód')) ?></span></span></label>
+                    </div>
+                </div>
+                <label class="field"><span class="field-label"><?= h(t('Vaše heslo')) ?></span><input class="input" type="password" name="password" required autocomplete="current-password"></label>
+                <label class="field"><span class="field-label"><?= h(t('Kód z aplikace')) ?></span><input class="input input-code" type="text" name="totp_code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" spellcheck="false" data-otp></label>
+                <div class="form-actions field-full"><button class="btn btn-secondary" type="submit"><?= h(t('Uložit')) ?></button></div>
+            </form>
+            <p class="field-help"><?= h(t('Heslo s kódem z aplikace a záložní kódy fungují dál jako záloha.')) ?></p>
+            </div>
+            <?php endif; ?>
         <?php endif; ?>
     </div>
 </section>
@@ -183,7 +295,7 @@ allstat_admin_header(t('Dvoufaktorové ověření'), '2fa', $user, $config);
     <div class="card-head">
         <div>
             <h2 class="card-title"><?= h(t('Reset 2FA')) ?></h2>
-            <p class="card-desc"><?= h(t('Vypne 2FA pro váš účet, třeba při výměně telefonu (bez telefonu potvrdíte záložním kódem). Záložní kódy přestanou platit, připojení AI se odpojí a 2FA pak nastavíte znovu.')) ?></p>
+            <p class="card-desc"><?= h(t('Vypne 2FA pro váš účet, třeba při výměně telefonu (bez telefonu potvrdíte záložním kódem). Záložní kódy přestanou platit, passkeys se smažou, připojení AI se odpojí a 2FA pak nastavíte znovu.')) ?></p>
         </div>
     </div>
     <div class="card-body section">
@@ -200,6 +312,7 @@ allstat_admin_header(t('Dvoufaktorové ověření'), '2fa', $user, $config);
 <?php endif; ?>
 <?php $nonce = allstat_nonce(); ?>
 <script src="<?= h(allstat_asset_url($config, 'assets/js/otp.js')) ?>" nonce="<?= h($nonce) ?>"></script>
+<?php if ($hasTotp && $passkeyRp !== null): ?><script src="<?= h(allstat_asset_url($config, 'assets/js/passkey.js')) ?>" nonce="<?= h($nonce) ?>"></script><?php endif; ?>
 <?php if (!$hasTotp): ?>
 <script src="<?= h(allstat_url($config, 'assets/vendor/qrcode.min.js')) ?>?v=<?= @filemtime(__DIR__ . '/../assets/vendor/qrcode.min.js') ?: '1' ?>" nonce="<?= h($nonce) ?>"></script>
 <script nonce="<?= h($nonce) ?>">

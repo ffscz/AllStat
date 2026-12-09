@@ -1,6 +1,6 @@
 <?php
 
-// Slovenské překlady: js (soubory: assets/js/admin.js, app.js, growth.js, funnel.js, table-sort.js, select-search.js). Klíč = český originál z kódu.
+// Slovenské překlady: js (soubory: assets/js/admin.js, app.js, growth.js, funnel.js, table-sort.js, select-search.js, passkey.js). Klíč = český originál z kódu.
 return [
     'Běží…' => 'Beží…',
     'Chyba' => 'Chyba',
@@ -127,4 +127,10 @@ return [
     'Kam přišli:' => 'Kam prišli:',
     'a dalších {count}' => 'a ďalších {count}',
     'Staženo {n} dávek, zbytek doplní další stažení nebo denní cron.' => 'Stiahnutých {n} dávok, zvyšok doplní ďalšie sťahovanie alebo denný cron.',
+    'Server neodpověděl. Zkuste to prosím znovu.' => 'Server neodpovedal. Skúste to, prosím, znova.',
+    'Ověření passkey se zrušilo nebo vypršel čas. Zkuste to znovu.' => 'Overenie passkey sa zrušilo alebo vypršal čas. Skúste to znova.',
+    'Tento passkey už je k účtu přidaný.' => 'Tento passkey už je k účtu pridaný.',
+    'Passkey jde použít jen na adrese s doménovým jménem přes HTTPS.' => 'Passkey sa dá použiť len na adrese s doménovým menom cez HTTPS.',
+    'Passkey se nepodařilo použít. Zkuste to prosím znovu.' => 'Passkey sa nepodarilo použiť. Skúste to, prosím, znova.',
+    'Tento prohlížeč passkeys nepodporuje. Zkuste aktuální Chrome, Edge, Safari nebo Firefox.' => 'Tento prehliadač passkeys nepodporuje. Skúste aktuálny Chrome, Edge, Safari alebo Firefox.',
 ];
