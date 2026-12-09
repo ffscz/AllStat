@@ -65,11 +65,12 @@ function allstat_email_campaign_upsert(PDO $pdo, array $connection, string $camp
 
 /**
  * Časový rozpočet jednoho běhu v sekundách. Na webu krátký (proxy hostingu často utne požadavek po 100 s
- * a „Stáhnout historii“ se stejně volá znovu, dokud něco zbývá), v cronu delší.
+ * a „Stáhnout historii“ se stejně volá znovu, dokud něco zbývá), v cronu delší, ale ne neomezený: cron projde
+ * všechna napojení za sebou a sdílený hosting dlouhé procesy ukončuje. Co nestihne, dožene další běh.
  */
 function allstat_email_time_budget(): int
 {
-    return PHP_SAPI === 'cli' ? 900 : 80;
+    return PHP_SAPI === 'cli' ? 300 : 80;
 }
 
 /** Uložené kampaně napojení: campaign_id => řada (kvůli rozhodnutí, co znovu stáhnout). */
