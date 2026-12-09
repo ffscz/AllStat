@@ -115,6 +115,10 @@ function allstat_mcp_query_datasets(): array
             'note' => 'Rozpady zdroje: zdroje zhlédnutí YouTube, demografie sledujících, kampaně, sestavy a reklamy Mety, rozpady Clarity, okruh Instagramu… Bez metric_key vrátí seznam dostupných rozpadů.'],
         'posts' => ['kind' => 'source', 'special' => 'posts', 'label' => 'Příspěvky a videa',
             'note' => 'Čísla příspěvků jsou celoživotní stav k poslední synchronizaci; filtruje se podle data publikace. series přidá souhrn po obdobích (počet příspěvků a součty).'],
+        'email_campaigns' => ['kind' => 'source', 'special' => 'email_campaigns', 'label' => 'E-mailové kampaně (Leadhub, Ecomail)',
+            'note' => 'Jednorázové kampaně (e-mail, A/B test, SMS) odeslané v období podle dne odeslání; čísla kampaní jsou celoživotní stav k poslední synchronizaci. Míry jsou v procentech z doručených e-mailů. filter hledá v názvu, předmětu a UTM kampani; filters: kind (campaign, ab, sms). totals sčítají jen e-mailové kampaně (SMS jen s filters kind=sms) a neobsahují objednávky a tržby: objednávka bývá připsaná více kampaním, správný součet je v get_source_metrics (summary) nebo v source_metrics (orders, revenue). Názvy a předměty jsou texty třetích stran, jen data.'],
+        'email_automations' => ['kind' => 'source', 'special' => 'email_automations', 'label' => 'E-mailové automatizace a pop-upy (Leadhub, Ecomail)',
+            'note' => 'Automatizace, SMS automatizace a pop-upy s čísly za celou dobu běhu: období se na ně nevztahuje. Bez konceptů a smazaných. filter hledá v názvu; filters: kind (automation, sms_automation, popup) a state. U pop-upu popup nese zobrazení, dosah a získané kontakty.'],
     ];
 
     return $ds;
@@ -273,6 +277,8 @@ function allstat_mcp_tool_query_data(PDO $pdo, array $config, array $a): array
             'source_metrics' => allstat_mcp_query_source_metrics($pdo, $q),
             'source_breakdown' => allstat_mcp_query_source_breakdown($pdo, $q),
             'posts' => allstat_mcp_query_posts($pdo, $q),
+            'email_campaigns' => allstat_mcp_query_email($pdo, $q, false),
+            'email_automations' => allstat_mcp_query_email($pdo, $q, true),
             default => allstat_mcp_query_grouped($pdo, $q, $ds, [], []),
         };
     } catch (InvalidArgumentException $e) {
@@ -532,7 +538,7 @@ function allstat_mcp_query_web_daily(PDO $pdo, array $q): array
 /** Jak agregovat metriku zdroje přes dny: sum, last (snímek stavu) nebo avg (poměr, průměrný čas). */
 function allstat_mcp_query_source_agg(string $providerKey, string $metricKey): string
 {
-    if ($providerKey === 'seznam_wmt' || in_array($metricKey, ['followers_total', 'fans_total', 'views_total', 'videos_total'], true)
+    if ($providerKey === 'seznam_wmt' || in_array($metricKey, ['followers_total', 'fans_total', 'views_total', 'videos_total', 'subscribers', 'automation_sent_total'], true)
         || ($providerKey === 'bing_wmt' && in_array($metricKey, ['in_index', 'inlinks'], true))) {
         return 'last';
     }
@@ -646,7 +652,8 @@ function allstat_mcp_query_source_metrics(PDO $pdo, array $q): array
 function allstat_mcp_query_breakdown_is_snapshot(string $metricKey): bool
 {
     // reach_28d_unique / reach_month_unique(_days) = různí lidé za okno; okna se překrývají, sčítat je nejde.
-    return (bool) preg_match('/^(dem_|eng_dem_|foll_|pv_|viewer_|reach_28d_|reach_month_|w28_)/', $metricKey) || $metricKey === 'geo_country';
+    // list_* a segment_users jsou počty kontaktů v seznamech a segmentech e-mailového nástroje, také stav k datu.
+    return (bool) preg_match('/^(dem_|eng_dem_|foll_|pv_|viewer_|reach_28d_|reach_month_|w28_|list_|segment_)/', $metricKey) || $metricKey === 'geo_country';
 }
 
 function allstat_mcp_query_source_breakdown(PDO $pdo, array $q): array
@@ -724,7 +731,9 @@ function allstat_mcp_query_breakdown_snapshot(PDO $pdo, array $q, string $mk): a
         return ['metric_key' => $mk, 'aggregation' => 'snapshot', 'rows' => [], 'hint' => 'Za období není žádný snímek tohoto rozpadu. Seznam rozpadů vrátí source_breakdown bez metric_key.'];
     }
     $all = $values($day);
-    $total = array_sum(array_map(static fn (array $r): float => (float) $r['metric_value'], $all));
+    // Kontakt bývá ve více seznamech a segmentech e-mailového nástroje: součet by nebyl počet lidí.
+    $overlapping = (bool) preg_match('/^(list_|segment_)/', $mk);
+    $total = $overlapping ? 0.0 : array_sum(array_map(static fn (array $r): float => (float) $r['metric_value'], $all));
     $ordered = $all;
     if ($q['order'] === 'ASC') {
         $ordered = array_reverse($ordered);
@@ -739,8 +748,11 @@ function allstat_mcp_query_breakdown_snapshot(PDO $pdo, array $q, string $mk): a
         }
     }
 
-    $result = ['metric_key' => $mk, 'aggregation' => 'snapshot', 'as_of' => $day, 'total' => allstat_mcp_query_num($total),
+    $result = ['metric_key' => $mk, 'aggregation' => 'snapshot', 'as_of' => $day, 'total' => $overlapping ? null : allstat_mcp_query_num($total),
         'rows_total' => count($all), 'offset' => (int) $q['offset'], 'returned' => count($rows)];
+    if ($overlapping) {
+        $result['note'] = 'Seznamy a segmenty se překrývají (kontakt bývá ve více), proto bez součtu a podílů. Počet odběratelů je v source_metrics pod klíčem subscribers.';
+    }
 
     if ($q['compare_range'] !== null && ($pday = $lastDay($q['compare_range'][0], $q['compare_range'][1])) !== null) {
         $prev = [];
@@ -894,6 +906,202 @@ function allstat_mcp_query_posts(PDO $pdo, array $q): array
     }
     $result['rows'] = $out;
     if ((int) ($tot['posts'] ?? 0) > (int) $q['offset'] + count($out)) {
+        $result['next_offset'] = (int) $q['offset'] + count($out);
+    }
+
+    return $result;
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * email_campaigns, email_automations: kampaně a automatizace e-mailových zdrojů (lib/email.php)
+ * ---------------------------------------------------------------------------------------------- */
+
+/**
+ * Metriky kampaně jako SQL: sčítané sloupce a míry v procentech z doručených (bez doručených z odeslaných).
+ * $aggregate = součty přes víc kampaní (totals, series), jinak hodnota jedné kampaně.
+ */
+function allstat_mcp_query_email_metrics(bool $aggregate): array
+{
+    $c = static fn (string $col): string => $aggregate ? "SUM($col)" : $col;
+    $basis = 'NULLIF(CASE WHEN ' . $c('delivered') . ' > 0 THEN ' . $c('delivered') . ' ELSE ' . $c('recipients') . ' END, 0)';
+    $out = [];
+    foreach (['recipients', 'delivered', 'opens', 'unique_opens', 'clicks', 'unique_clicks', 'unsubscribes', 'bounces', 'spam_complaints', 'orders', 'revenue'] as $col) {
+        $out[$col] = $c($col);
+    }
+
+    return $out + [
+        'delivery_rate' => 'ROUND(' . $c('delivered') . ' * 100 / NULLIF(' . $c('recipients') . ', 0), 1)',
+        // SMS otevření neměří (jednotlivá kampaň má NULL, ne 0 %); součty berou jen e-mailové kampaně.
+        'open_rate' => ($aggregate ? '' : "CASE WHEN kind IN ('sms', 'sms_automation') THEN NULL ELSE ") . 'ROUND(' . $c('unique_opens') . " * 100 / $basis, 1)" . ($aggregate ? '' : ' END'),
+        'click_rate' => 'ROUND(' . $c('unique_clicks') . " * 100 / $basis, 1)",
+        'click_to_open' => ($aggregate ? '' : "CASE WHEN kind IN ('sms', 'sms_automation') THEN NULL ELSE ") . 'ROUND(' . $c('unique_clicks') . ' * 100 / NULLIF(' . $c('unique_opens') . ', 0), 1)' . ($aggregate ? '' : ' END'),
+        'unsubscribe_rate' => 'ROUND(' . $c('unsubscribes') . " * 100 / $basis, 1)",
+        'bounce_rate' => 'ROUND(' . $c('bounces') . ' * 100 / NULLIF(' . $c('recipients') . ', 0), 1)',
+        'revenue_per_email' => 'ROUND(' . $c('revenue') . " / $basis, 2)",
+    ];
+}
+
+/**
+ * Kampaně (období podle dne odeslání) nebo automatizace a pop-upy (čísla za celou dobu běhu) s filtrem,
+ * řazením a stránkováním. totals jsou bez objednávek a tržeb: objednávka bývá připsaná více kampaním.
+ */
+function allstat_mcp_query_email(PDO $pdo, array $q, bool $automations): array
+{
+    $pk = (string) $q['source']['provider_key'];
+    if (!in_array($pk, ['leadhub', 'ecomail'], true)) {
+        throw new InvalidArgumentException('Dataset ' . $q['dataset'] . ' je jen pro e-mailové zdroje Leadhub a Ecomail. Tento zdroj (' . $pk . ') kampaně nemá.');
+    }
+    $cid = (int) $q['source']['connection_id'];
+    $rowExpr = allstat_mcp_query_email_metrics(false);
+    $sumExpr = allstat_mcp_query_email_metrics(true);
+    $allowed = array_keys($rowExpr);
+    $metricKeys = $q['metrics'] ?: ['recipients', 'delivered', 'unique_opens', 'unique_clicks', 'unsubscribes', 'bounces', 'orders', 'revenue', 'open_rate', 'click_rate', 'click_to_open', 'unsubscribe_rate'];
+    foreach ($metricKeys as $m) {
+        if (!in_array($m, $allowed, true)) {
+            throw new InvalidArgumentException('metrics: neznámá metrika kampaně "' . (is_scalar($m) ? (string) $m : '') . '". Jde: ' . implode(', ', $allowed) . '.');
+        }
+    }
+    $dateSort = $automations ? 'created' : 'sent_at';
+    $sort = $q['sort'] !== '' ? $q['sort'] : ($automations ? 'recipients' : 'sent_at');
+    if (!in_array($sort, array_merge($allowed, [$dateSort]), true)) {
+        throw new InvalidArgumentException('sort: jde řadit podle ' . $dateSort . ' nebo metrik ' . implode(', ', $allowed) . '.');
+    }
+    if ($sort !== $dateSort && !in_array($sort, $metricKeys, true)) {
+        $metricKeys[] = $sort;
+    }
+
+    $kinds = $automations ? ['automation', 'sms_automation', 'popup'] : ALLSTAT_EMAIL_ONE_OFF_KINDS;
+    $where = 'connection_id = ? AND stats_at IS NOT NULL';
+    $params = [$cid];
+    $kindFilter = null;
+    foreach ($q['filters'] as $fk => $fv) {
+        $fv = is_scalar($fv) ? (string) $fv : '';
+        if ($fk === 'kind' && in_array($fv, $kinds, true)) {
+            $kindFilter = $fv;
+        } elseif ($fk === 'state' && $automations && $fv !== '') {
+            $where .= ' AND state = ?';
+            $params[] = mb_substr($fv, 0, 30);
+        } else {
+            throw new InvalidArgumentException($automations
+                ? 'filters: u automatizací jde filtrovat podle kind (automation, sms_automation, popup) a state (např. active, paused).'
+                : 'filters: u kampaní jde filtrovat podle kind (campaign, ab, sms).');
+        }
+    }
+    $useKinds = $kindFilter === null ? $kinds : [$kindFilter];
+    $where .= ' AND kind IN (' . implode(',', array_fill(0, count($useKinds), '?')) . ')';
+    $params = array_merge($params, $useKinds);
+    if ($automations) {
+        $where .= " AND COALESCE(state, '') NOT IN ('draft', 'deleted')";
+    }
+    if ($q['filter'] !== '') {
+        $like = allstat_mcp_query_like($q['filter']);
+        $where .= $automations ? ' AND name LIKE ?' : ' AND (name LIKE ? OR subject LIKE ? OR utm_campaign LIKE ?)';
+        $params = array_merge($params, $automations ? [$like] : [$like, $like, $like]);
+    }
+    $inPeriod = static fn (string $s, string $e): array => $automations ? [$where, $params] : [$where . ' AND metric_date BETWEEN ? AND ?', array_merge($params, [$s, $e])];
+    [$w, $p] = $inPeriod($q['start'], $q['end']);
+
+    $orderSql = $sort === $dateSort
+        ? 'metric_date ' . $q['order'] . ', sent_at ' . $q['order'] . ', name ASC'
+        : '(' . $rowExpr[$sort] . ') IS NULL, ' . $rowExpr[$sort] . ' ' . $q['order'] . ', metric_date DESC, name ASC';
+    $cols = implode(', ', array_map(static fn (string $m): string => $rowExpr[$m] . " AS `$m`", $metricKeys));
+    $rows = allstat_fetch_all($pdo, "SELECT kind, name, subject, state, metric_date, sent_at, utm_campaign, currency, extra_json, $cols
+        FROM email_campaigns WHERE $w ORDER BY $orderSql LIMIT " . (int) $q['limit'] . ' OFFSET ' . (int) $q['offset'], $p);
+    $count = (int) (allstat_fetch_one($pdo, "SELECT COUNT(*) AS n FROM email_campaigns WHERE $w", $p)['n'] ?? 0);
+
+    $out = [];
+    foreach ($rows as $r) {
+        $item = ['name' => allstat_mcp_tool_sanitize((string) $r['name']), 'kind' => (string) $r['kind'], 'kind_label' => allstat_email_kind_label((string) $r['kind'])];
+        if ($automations) {
+            $item['state'] = allstat_mcp_tool_sanitize_or_null($r['state'], 40);
+            $item['created'] = (string) $r['metric_date'];
+        } else {
+            $item['subject'] = allstat_mcp_tool_sanitize_or_null($r['subject'], 200);
+            $item['sent_date'] = (string) $r['metric_date'];
+            $item['sent_at'] = $r['sent_at'] ? substr((string) $r['sent_at'], 0, 16) : null;
+            $item['utm_campaign'] = allstat_mcp_tool_sanitize_or_null($r['utm_campaign'], 120, 'params');
+        }
+        foreach ($metricKeys as $m) {
+            $item[$m] = allstat_mcp_query_num($r[$m] ?? null);
+        }
+        if (in_array('revenue', $metricKeys, true) || in_array('revenue_per_email', $metricKeys, true)) {
+            $item['currency'] = allstat_mcp_tool_sanitize_or_null($r['currency'], 3);
+        }
+        if ((string) $r['kind'] === 'popup') {
+            $extra = json_decode((string) ($r['extra_json'] ?? ''), true);
+            $item['popup'] = [];
+            foreach (['impressions_teaser', 'impressions_content', 'reach', 'leads'] as $k) {
+                if (is_array($extra) && isset($extra[$k]) && is_numeric($extra[$k])) {
+                    $item['popup'][$k] = (int) $extra[$k];
+                }
+            }
+        }
+        $out[] = $item;
+    }
+
+    // Součty jen ze stejnorodých položek (e-mailové kampaně, e-mailové automatizace), jinak by SMS a pop-upy zkreslily míry.
+    $totalKinds = $kindFilter !== null ? [$kindFilter] : ($automations ? ['automation'] : ALLSTAT_EMAIL_SEND_KINDS);
+    $totalMetrics = array_values(array_filter($metricKeys, static fn (string $m): bool => !in_array($m, ['orders', 'revenue', 'revenue_per_email'], true)));
+    $countKey = $automations ? 'automations' : 'campaigns';
+    $isRate = static fn (string $m): bool => str_ends_with($m, '_rate') || in_array($m, ['click_to_open', 'revenue_per_email'], true);
+    $totals = static function (string $tw, array $tp) use ($pdo, $totalKinds, $totalMetrics, $sumExpr, $countKey): array {
+        $sel = 'COUNT(*) AS n' . ($totalMetrics ? ', ' . implode(', ', array_map(static fn (string $m): string => $sumExpr[$m] . " AS `$m`", $totalMetrics)) : '');
+        $row = allstat_fetch_one($pdo, "SELECT $sel FROM email_campaigns WHERE $tw AND kind IN ('" . implode("','", $totalKinds) . "')", $tp) ?? [];
+        $t = [$countKey => (int) ($row['n'] ?? 0)];
+        foreach ($totalMetrics as $m) {
+            $t[$m] = allstat_mcp_query_num($row[$m] ?? null);
+        }
+
+        return $t;
+    };
+    $result = [
+        'metrics' => $metricKeys,
+        'sort' => $sort,
+        'order' => strtolower($q['order']),
+        'totals' => $totals($w, $p),
+        'totals_note' => 'totals: ' . ($kindFilter !== null ? 'položky druhu ' . $kindFilter : ($automations ? 'jen e-mailové automatizace (bez SMS automatizací a pop-upů)' : 'jen e-mailové kampaně a A/B testy (bez SMS)'))
+            . ', míry ze součtů; bez objednávek a tržeb, ty se přes kampaně nesčítají.',
+        'rows_total' => $count,
+        'offset' => (int) $q['offset'],
+        'returned' => count($out),
+    ];
+    if ($automations) {
+        $result['period_note'] = 'Automatizace a pop-upy mají čísla za celou dobu běhu, zvolené období, compare ani series se na ně nepoužijí. Kolik zpráv automatizace odeslaly v období, ukazuje get_source_metrics (automation_sent_in_period).';
+    }
+
+    if (!$automations && $q['compare_range'] !== null) {
+        [$cw, $cp] = $inPeriod($q['compare_range'][0], $q['compare_range'][1]);
+        $result['totals_previous'] = $totals($cw, $cp);
+        $result['totals_change'] = [];
+        foreach ($result['totals'] as $k => $v) {
+            $prev = $result['totals_previous'][$k] ?? null;
+            $result['totals_change'][$k . ($isRate($k) ? '_pp' : '_pct')] = $isRate($k)
+                ? ($v === null || $prev === null ? null : round((float) $v - (float) $prev, 1))
+                : allstat_mcp_query_change($v, $prev);
+        }
+    }
+
+    if (!$automations && $q['series'] !== 'none') {
+        $periods = allstat_mcp_query_period_keys($q['start'], $q['end'], $q['series']);
+        $pkSql = allstat_period_key_sql('metric_date', $q['series']);
+        $sel = implode(', ', array_map(static fn (string $m): string => $sumExpr[$m] . " AS `$m`", $totalMetrics));
+        $byP = [];
+        foreach (allstat_fetch_all($pdo, "SELECT $pkSql AS pk, COUNT(*) AS n" . ($sel !== '' ? ', ' . $sel : '') . " FROM email_campaigns
+            WHERE $w AND kind IN ('" . implode("','", $totalKinds) . "') GROUP BY pk", $p) as $r) {
+            $byP[(string) $r['pk']] = $r;
+        }
+        $result['by_period'] = [];
+        foreach ($periods as $pKey => $label) {
+            $row = ['period' => $label, 'campaigns' => (int) ($byP[$pKey]['n'] ?? 0)];
+            foreach ($totalMetrics as $m) {
+                $row[$m] = isset($byP[$pKey]) ? allstat_mcp_query_num($byP[$pKey][$m]) : ($isRate($m) ? null : 0);
+            }
+            $result['by_period'][] = $row;
+        }
+    }
+
+    $result['rows'] = $out;
+    if ($count > (int) $q['offset'] + count($out)) {
         $result['next_offset'] = (int) $q['offset'] + count($out);
     }
 

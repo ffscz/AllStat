@@ -92,4 +92,9 @@ return [
     'Ecomail API HTTP 429: překročený limit 1 000 dotazů za minutu, zbytek doplní další běh.' => 'Ecomail API HTTP 429: the limit of 1,000 requests per minute was exceeded, the next run will download the rest.',
     'Vyplň API klíč z Ecomailu (Správa účtu → Pro vývojáře) a ulož napojení.' => 'Enter the API key from Ecomail (Account settings → For developers) and save the connection.',
     'Ecomail odpovídá, API klíč platí (seznamy kontaktů: {count}).' => 'Ecomail responds, the API key is valid (contact lists: {count}).',
+    'e-mailů' => 'emails',
+    'Tržby z e-mailů za {month} {amount}' => 'Email revenue for {month} {amount}',
+    'Odeslané e-maily z kampaní a tržby' => 'Emails sent from campaigns and revenue',
+    'Tržby za {month}' => 'Revenue for {month}',
+    'U e-mailu je hlavní metrikou počet odeslaných e-mailů z jednorázových kampaní (bez automatizací a SMS); dny bez kampaně jsou skutečné nuly.' => 'For email the main metric is the number of emails sent from one-off campaigns (without automations and SMS); days without a campaign are real zeros.',
 ];

@@ -9,6 +9,8 @@
  * domain + view + range, exposes only aggregated analytics (no credentials/tokens).
  */
 
+require_once __DIR__ . '/email.php';
+
 function allstat_share_token(): string
 {
     return bin2hex(random_bytes(24)); // 48 hex chars
@@ -347,7 +349,7 @@ function allstat_share_instructions(string $providerKey, int $viewSourceId): str
         : (($viewSourceId === 0 || in_array($providerKey, ['overview', 'ga4', 'gsc'], true)) ? 'overview' : $providerKey);
 
     return match ($type) {
-        'growth' => "Jsi marketingový analytik. Níže je měsíční vývoj hlavní metriky každého kanálu jednoho webu (web, vyhledávání, sociální sítě, YouTube, reklama) za uzavřené měsíce. Zhodnoť, jak se kanály vyvíjejí, a navrhni prioritizované kroky. Zaměř se hlavně na:\n"
+        'growth' => "Jsi marketingový analytik. Níže je měsíční vývoj hlavní metriky každého kanálu jednoho webu (web, vyhledávání, sociální sítě, YouTube, reklama, e-mail) za uzavřené měsíce. Zhodnoť, jak se kanály vyvíjejí, a navrhni prioritizované kroky. Zaměř se hlavně na:\n"
             . "- Které kanály dlouhodobě rostou a které klesají (sekce „Růst kanálů\"), a zda jde o trend, nebo jednorázový výkyv (sekce „Měsíc po měsíci\" a „Změna m/m\").\n"
             . "- Vliv placených kampaní: srovnej měsíce s útratou a kliknutími na reklamy (řádek Meta Ads) s výkyvy dosahu a návštěvnosti; odděl organický vývoj od efektu kampaní.\n"
             . "- Sezónnost a souvislosti mezi kanály (roste vyhledávání a web spolu? přivádějí sítě návštěvnost?).\n"
@@ -363,6 +365,7 @@ function allstat_share_instructions(string $providerKey, int $viewSourceId): str
             . "- SEO stránky (GSC, sekce „Top stránky ve vyhledávání\"): KTERÉ URL se zobrazují a neklikají; spáruj dotazy se stránkami a navrhni, kterou stránku přepsat.\n"
             . "- Kampaně (UTM): drží tým UTM disciplínu (tagují se newslettery/sociální sítě/partnerské odkazy)? které kampaně vedou k akci?\n"
             . "- AI návštěvy (ChatGPT/Perplexity…): rostou? je web připravený být citovaný (strukturovaný obsah, jasné odpovědi)?\n"
+            . "- E-mailový marketing (oddíl, když web má Leadhub nebo Ecomail): míra prokliku, odhlášení a tržby z e-mailů vedle kanálu Email v GA4; podrobnosti dá report e-mailového zdroje.\n"
             . "- Nejnavštěvovanější i VSTUPNÍ stránky vs klíčové události; geografii (zasahuje web region nebo trh z Kontextu organizace, nebo se návštěvnost tvoří jinde?); týdenní vývoj a srovnání s předchozím obdobím.\n"
             . "Piš česky, stručně, v odrážkách, od nejdůležitějšího. U každého problému dej KONKRÉTNÍ akci (kterou stránku, který titulek, který kanál).",
 
@@ -447,6 +450,15 @@ function allstat_share_instructions(string $providerKey, int $viewSourceId): str
             . "- Chyby a přesměrování: rostou? co je pravděpodobná příčina (404, chybné redirecty, nedostupnost)?\n"
             . "- Vývoj v čase, zlepšuje se, nebo klesá index coverage?\n"
             . "Piš česky, stručně, v odrážkách, prioritizovaně, s konkrétními technickými kroky. Pozn.: tohle je Seznam, ne Google; data jsou o indexaci, ne o kliknutích/dotazech, pro ty použij Search Console.",
+
+        'leadhub', 'ecomail' => "Jsi specialista na e-mailový marketing. Níže jsou data jednoho e-mailového nástroje (" . ($providerKey === 'ecomail' ? 'Ecomail' : 'Leadhub') . ") za období. Cíl e-mailů (prodej, registrace, vztah se zákazníky) vyčti z KONTEXTU ORGANIZACE. Zhodnoť, jak e-maily fungují, a navrhni prioritizované kroky. Zaměř se na:\n"
+            . "- Objem a frekvenci: kolik kampaní a e-mailů odešlo a jak se to změnilo proti předchozímu období (souhrn a vývoj po týdnech nebo měsících).\n"
+            . "- Zájem: přednostně míru prokliku a proklik z otevření (CTOR); míru otevření ber jen orientačně, Apple Mail a některé schránky ji nadsazují.\n"
+            . "- Zdraví seznamu: odhlášení, nedoručené e-maily, stížnosti na spam a vývoj odběratelů, seznamů a segmentů (roste seznam, nebo se vyčerpává?).\n"
+            . "- Výsledek: objednávky a tržby z e-mailů a jejich změnu proti předchozímu období; když report obsahuje sekci „Web z e-mailů (GA4)\", srovnej ji s čísly nástroje (každý počítá podle vlastní atribuce).\n"
+            . "- Konkrétní kampaně: nejlepší a nejslabší podle míry prokliku a tržeb a PROČ (předmět, téma, den a čas odeslání). Tržby jednotlivých kampaní nesčítej, objednávka bývá připsaná více kampaním; celkové tržby jsou v souhrnu.\n"
+            . "- Automatizace (opuštěný košík, uvítací série a další) a pop-upy: které nesou nejvíc tržeb, které mají slabý proklik a co chybí. Jejich čísla jsou za celou dobu běhu, ne za období.\n"
+            . "Piš česky, stručně, v odrážkách, od největšího dopadu, s konkrétními akcemi (co poslat, komu, kdy, co změnit v předmětu, obsahu nebo frekvenci).",
 
         default => "Jsi datový a marketingový analytik. Níže jsou metriky jednoho zdroje za období. Najdi slabiny a navrhni konkrétní, prioritizované kroky ke zlepšení. Piš česky, stručně, v odrážkách. Kde data chybí, řekni, co doměřit.",
     };
@@ -535,6 +547,8 @@ function allstat_share_build(PDO $pdo, array $config, array $share): array
         allstat_share_section_clarity($pdo, $domainId, $viewSourceId, $start, $end, $payload);
     } elseif ($providerKey === 'seznam_wmt') {
         allstat_share_section_seznam($pdo, $domainId, $viewSourceId, $start, $end, $payload);
+    } elseif (in_array($providerKey, ['leadhub', 'ecomail'], true)) {
+        allstat_share_section_email($pdo, $domainId, $viewSourceId, $start, $end, $providerKey, $payload);
     } else {
         allstat_share_section_generic($pdo, $domainId, $viewSourceId, $start, $end, $granularity, $providerKey, $payload);
     }
@@ -574,6 +588,8 @@ function allstat_share_source_info(string $providerKey): ?array
         'bing_wmt' => ['label' => 'Bing Webmaster Tools', 'typical' => '2 až 3 dny', 'max_lag' => 4],
         'google_business' => ['label' => 'Google Business Profile', 'typical' => 'až 5 dní', 'max_lag' => 6],
         'clarity' => ['label' => 'Microsoft Clarity', 'typical' => 'nejvýš 1 den', 'max_lag' => 2],
+        'leadhub' => ['label' => 'Leadhub', 'typical' => 'nejvýš 1 den', 'max_lag' => 2],
+        'ecomail' => ['label' => 'Ecomail', 'typical' => 'nejvýš 1 den', 'max_lag' => 2],
         default => null,
     };
 }
@@ -594,6 +610,7 @@ function allstat_share_flow_keys(string $providerKey): array
         'google_business' => ['impressions'],
         'youtube' => ['views'],
         'clarity' => ['sessions'],
+        'leadhub', 'ecomail' => ['emails_sent', 'orders'],
         default => [],
     };
 }
@@ -619,9 +636,9 @@ function allstat_share_latest_data_date(PDO $pdo, int $domainId, string $provide
             . ($providerKey === 'youtube' ? ' AND metric_value > 0' : '') . ' AND metric_date <= ?',
             array_merge([$domainId, $connectionId], $keys, [$end]));
         $latest = !empty($row['d']) ? (string) $row['d'] : null;
-        if (in_array($providerKey, ['meta_ads', 'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads'], true)) {
-            // Reklama zapisuje řádek jen ve dnech s provozem: bez kampaně nic nechybí. Důkazem, že se stahovalo,
-            // je den poslední synchronizace.
+        if (in_array($providerKey, ['meta_ads', 'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads', 'leadhub', 'ecomail'], true)) {
+            // Reklama a e-mail zapisují řádek jen ve dnech s provozem (útrata, odeslaná kampaň, objednávka): bez kampaně
+            // nic nechybí. Důkazem, že se stahovalo, je den poslední synchronizace.
             $sync = allstat_fetch_one($pdo, 'SELECT DATE(last_sync_at) AS d FROM domain_sources WHERE id = ?', [$connectionId]);
             $syncDay = !empty($sync['d']) ? (string) $sync['d'] : null;
             if ($syncDay !== null) {
@@ -740,10 +757,18 @@ function allstat_share_data_targets(PDO $pdo, int $domainId, int $viewSourceId, 
                 $targets[] = [$p, null, ''];
             }
         }
+        foreach (['leadhub', 'ecomail'] as $p) {
+            foreach ($byProvider[$p] ?? [] as $cid) {
+                $targets[] = [$p, $cid, ' (oddíl E-mailový marketing)'];
+            }
+        }
     } else {
         $targets[] = [$providerKey, $viewSourceId, ''];
         if (in_array($providerKey, ['facebook_pages', 'instagram_business', 'linkedin_company', 'youtube'], true) && !empty($byProvider['ga4'])) {
             $targets[] = ['ga4', null, ' (sekce „Web z této sítě")'];
+        }
+        if (in_array($providerKey, ['leadhub', 'ecomail'], true) && !empty($byProvider['ga4'])) {
+            $targets[] = ['ga4', null, ' (sekce „Web z e-mailů")'];
         }
     }
 
@@ -950,6 +975,8 @@ function allstat_share_section_overview(PDO $pdo, int $domainId, string $start, 
                 'rows' => array_map(static fn (array $r): array => [$r['label'] ?? '', $r['usersLabel'] ?? '', $r['shareLabel'] ?? ''], $demo['gender'])];
         }
     }
+
+    allstat_share_email_overview_section($pdo, $domainId, $start, $end, $payload);
 
     // Data-quality note: which sources are connected (so the AI can flag analytics gaps).
     // Název účtu (account_label) se připojí, ať AI rozliší dva Facebooky nebo Instagramy. Seznam se čte přímo
@@ -1556,6 +1583,373 @@ function allstat_share_section_seznam(PDO $pdo, int $domainId, int $viewSourceId
     $payload['meta']['poznamka'] = 'Hodnoty jsou STAV indexace k poslednímu dni období (ne součet). Jde o indexaci na Seznam.cz, ne o kliknutí/dotazy.';
 }
 
+/** Stav (snímek) bez dimenze: poslední hodnota do konce období a změna proti prvnímu snímku v období. */
+function allstat_share_email_state(PDO $pdo, int $connectionId, string $key, string $start, string $end): ?array
+{
+    $last = allstat_fetch_one($pdo, "SELECT metric_date, metric_value FROM provider_metrics_daily
+        WHERE connection_id = ? AND metric_key = ? AND dimension = '' AND metric_date <= ? ORDER BY metric_date DESC LIMIT 1", [$connectionId, $key, $end]);
+    if (!$last) {
+        return null;
+    }
+    $first = allstat_fetch_one($pdo, "SELECT metric_date, metric_value FROM provider_metrics_daily
+        WHERE connection_id = ? AND metric_key = ? AND dimension = '' AND metric_date BETWEEN ? AND ? ORDER BY metric_date ASC LIMIT 1", [$connectionId, $key, $start, $end]);
+    $value = (float) $last['metric_value'];
+    $date = (string) $last['metric_date'];
+    $hasChange = $first && (string) $first['metric_date'] < $date;
+
+    return [
+        'value' => $value,
+        'date' => $date,
+        'first' => $hasChange ? (float) $first['metric_value'] : null,
+        'first_date' => $hasChange ? (string) $first['metric_date'] : null,
+        'change' => $hasChange ? $value - (float) $first['metric_value'] : null,
+    ];
+}
+
+/**
+ * E-mailová data napojení za období pro report i MCP: souhrn (objednávky každá jednou) a předchozí období,
+ * tržby v dalších měnách, kampaně odeslané v období, nejlepší kampaně, automatizace a snímky odběratelů.
+ */
+function allstat_share_email_data(PDO $pdo, int $connectionId, string $start, string $end): array
+{
+    [$prevStart, $prevEnd] = allstat_previous_range($start, $end);
+    $otherCurrencies = [];
+    foreach (allstat_fetch_all($pdo, "SELECT dimension, SUM(metric_value) AS v FROM provider_metrics_daily
+        WHERE connection_id = ? AND metric_key = 'revenue' AND dimension <> '' AND metric_date BETWEEN ? AND ?
+        GROUP BY dimension ORDER BY v DESC", [$connectionId, $start, $end]) as $r) {
+        $otherCurrencies[(string) $r['dimension']] = round((float) $r['v'], 2);
+    }
+    $total = allstat_fetch_one($pdo, "SELECT COUNT(*) AS n FROM email_campaigns WHERE connection_id = ? AND kind IN ('" . implode("','", ALLSTAT_EMAIL_ONE_OFF_KINDS) . "')
+        AND stats_at IS NOT NULL AND metric_date BETWEEN ? AND ?", [$connectionId, $start, $end]);
+
+    return [
+        'summary' => allstat_get_email_summary($pdo, $connectionId, $start, $end),
+        'previous' => allstat_get_email_summary($pdo, $connectionId, $prevStart, $prevEnd) + ['start' => $prevStart, 'end' => $prevEnd],
+        'other_currencies' => $otherCurrencies,
+        'campaigns' => array_map('allstat_share_email_sms_rates', allstat_get_email_campaigns($pdo, $connectionId, $start, $end, 100)),
+        'campaigns_total' => (int) ($total['n'] ?? 0),
+        'best' => allstat_share_email_best($pdo, $connectionId, $start, $end),
+        'automations' => array_map('allstat_share_email_sms_rates', allstat_get_email_automations($pdo, $connectionId, 50)),
+        'subscribers' => allstat_share_email_state($pdo, $connectionId, 'subscribers', $start, $end),
+        'automation_sent' => allstat_share_email_state($pdo, $connectionId, 'automation_sent_total', $start, $end),
+        'lists' => allstat_get_email_snapshots($pdo, $connectionId, 'list_subscribed', $start, $end),
+        'segments' => allstat_get_email_snapshots($pdo, $connectionId, 'segment_users', $start, $end),
+    ];
+}
+
+/** SMS otevření neměří: míra otevření 0 % by vypadala jako propadák. */
+function allstat_share_email_sms_rates(array $c): array
+{
+    return in_array((string) $c['kind'], ['sms', 'sms_automation'], true) ? ['open_rate' => null, 'click_to_open' => null] + $c : $c;
+}
+
+/**
+ * Nejlepší kampaně celého období: podle míry prokliku (jen e-maily; malé testovací rozesílky pod 100 doručených
+ * se berou, jen když jiné nejsou) a podle tržeb.
+ */
+function allstat_share_email_best(PDO $pdo, int $connectionId, string $start, string $end, int $limit = 5): array
+{
+    $cols = 'campaign_id, kind, name, subject, state, metric_date, sent_at, utm_campaign, recipients, delivered, opens, unique_opens, clicks, unique_clicks,
+        bounces, spam_complaints, unsubscribes, orders, revenue, currency, stats_at';
+    $where = 'connection_id = ? AND stats_at IS NOT NULL AND metric_date BETWEEN ? AND ?';
+    $params = [$connectionId, $start, $end];
+    $basis = 'CASE WHEN delivered > 0 THEN delivered ELSE recipients END';
+    $byClick = static fn (string $extra): array => allstat_fetch_all($pdo, "SELECT $cols FROM email_campaigns
+        WHERE $where AND kind IN ('" . implode("','", ALLSTAT_EMAIL_SEND_KINDS) . "') AND ($basis) > 0$extra
+        ORDER BY unique_clicks / ($basis) DESC, delivered DESC, metric_date DESC LIMIT " . $limit, $params);
+    $revenue = allstat_fetch_all($pdo, "SELECT $cols FROM email_campaigns
+        WHERE $where AND kind IN ('" . implode("','", ALLSTAT_EMAIL_ONE_OFF_KINDS) . "') AND revenue > 0
+        ORDER BY revenue DESC, metric_date DESC LIMIT " . $limit, $params);
+    $rates = static fn (array $r): array => allstat_share_email_sms_rates($r + allstat_email_rates($r));
+
+    return ['by_click_rate' => array_map($rates, $byClick(' AND delivered >= 100') ?: $byClick('')), 'by_revenue' => array_map($rates, $revenue)];
+}
+
+/** Jak se počítají objednávky a tržby z e-mailů (Leadhub a Ecomail je připisují jinak). */
+function allstat_share_email_orders_note(string $providerKey): string
+{
+    return $providerKey === 'ecomail'
+        ? 'U Ecomailu jsou objednávky a tržby konverze jednorázových kampaní, jak je Ecomail měří u každé kampaně, připsané ke dni odeslání kampaně (pozdější objednávky se dopočítají zpětně ke dni odeslání). Automatizace mají vlastní čísla za celou dobu.'
+        : 'U Leadhubu jsou objednávky a tržby v souhrnu ty, které Leadhub připsal kampaním i automatizacím, každá jednou, ke dni objednávky. Jedna objednávka bývá připsaná více kampaním, proto se tržby v tabulce kampaní nesčítají (součet by je započetl vícekrát); správný součet je v souhrnu.';
+}
+
+/** Změna proti předchozímu období: u počtů v procentech, u měr v procentních bodech. */
+function allstat_share_email_change(?float $now, ?float $before, bool $rate = false): string
+{
+    if ($now === null || $before === null) {
+        return '–';
+    }
+    if ($rate) {
+        $diff = round($now - $before, 1);
+        return $diff == 0 ? '0 p. b.' : (($diff > 0 ? '+' : '−') . allstat_number(abs($diff), 1) . ' p. b.');
+    }
+    if ($before <= 0) {
+        return $now > 0 ? 'nově' : '–';
+    }
+
+    return allstat_growth_pct(($now - $before) / $before);
+}
+
+/**
+ * E-mailový marketing (Leadhub, Ecomail): souhrn období se srovnáním, kampaně odeslané v období, nejlepší
+ * kampaně, automatizace a pop-upy, odběratelé a seznamy, vývoj po týdnech a příchody na web z e-mailů.
+ */
+function allstat_share_section_email(PDO $pdo, int $domainId, int $viewSourceId, string $start, string $end, string $providerKey, array &$payload): void
+{
+    $d = allstat_share_email_data($pdo, $viewSourceId, $start, $end);
+    $s = $d['summary'];
+    $p = $d['previous'];
+    $cur = allstat_currency_label((string) $s['currency']);
+    $prevLabel = allstat_iso_to_cz_date($p['start']) . '–' . allstat_iso_to_cz_date($p['end']);
+    $num = static fn (?float $v, int $dec = 0): string => $v === null ? '–' : allstat_number($v, $dec);
+    $pct = static fn (?float $v): string => $v === null ? '–' : allstat_percent($v, 1);
+    $money = static fn (?float $v): string => $v === null ? '–' : allstat_number($v, 0) . ' ' . $cur;
+    // Kampaň nebo automatizace může mít tržby v jiné měně než hlavní (e-shop v CZK i EUR).
+    $moneyOf = static fn (array $c): string => allstat_number((float) $c['revenue'], 0) . ' ' . (preg_match('/^[A-Z]{3}$/', (string) ($c['currency'] ?? '')) ? allstat_currency_label((string) $c['currency']) : $cur);
+
+    $rows = [
+        ['Kampaně (e-mailové)', $num($s['campaigns']), $num($p['campaigns']), allstat_share_email_change($s['campaigns'], $p['campaigns']), 'jednorázové e-mailové kampaně a A/B testy odeslané v období, bez SMS a automatizací'],
+        ['Odeslané e-maily', $num($s['recipients']), $num($p['recipients']), allstat_share_email_change($s['recipients'], $p['recipients']), 'příjemci kampaní odeslaných v období'],
+        ['Doručené', $num($s['delivered']) . ' (' . $pct($s['delivery_rate']) . ')', $num($p['delivered']), allstat_share_email_change($s['delivered'], $p['delivered']), 'v závorce podíl z odeslaných'],
+        ['Míra otevření', $pct($s['open_rate']), $pct($p['open_rate']), allstat_share_email_change($s['open_rate'], $p['open_rate'], true), 'unikátní otevření ÷ doručené; orientační, Apple a některé schránky otevírají samy'],
+        ['Míra prokliku (CTR)', $pct($s['click_rate']), $pct($p['click_rate']), allstat_share_email_change($s['click_rate'], $p['click_rate'], true), 'unikátní prokliky ÷ doručené; hlavní ukazatel zájmu'],
+        ['Proklik z otevření (CTOR)', $pct($s['click_to_open']), $pct($p['click_to_open']), allstat_share_email_change($s['click_to_open'], $p['click_to_open'], true), 'unikátní prokliky ÷ unikátní otevření; síla obsahu a nabídky'],
+        ['Odhlášení', $num($s['unsubscribes']) . ' (' . $pct($s['unsubscribe_rate']) . ')', $num($p['unsubscribes']) . ' (' . $pct($p['unsubscribe_rate']) . ')', allstat_share_email_change($s['unsubscribe_rate'], $p['unsubscribe_rate'], true), 'v závorce podíl z doručených; změna v p. b.'],
+        ['Nedoručené', $num($s['bounces']) . ' (' . $pct($s['bounce_rate']) . ')', $num($p['bounces']), allstat_share_email_change($s['bounce_rate'], $p['bounce_rate'], true), 'v závorce podíl z odeslaných; změna v p. b.'],
+        ['Stížnosti na spam', $num($s['spam_complaints']), $num($p['spam_complaints']), allstat_share_email_change($s['spam_complaints'], $p['spam_complaints']), 'příjemci, kteří e-mail označili jako spam'],
+        ['Objednávky z e-mailů', $num($s['orders']), $num($p['orders']), allstat_share_email_change($s['orders'], $p['orders']), $providerKey === 'ecomail' ? 'konverze kampaní ke dni odeslání' : 'každá objednávka jednou, ke dni objednávky, i z automatizací'],
+        ['Tržby z e-mailů', $money($s['revenue']), $money($p['revenue']), allstat_share_email_change($s['revenue'], $p['revenue']), 'hodnota těchto objednávek v hlavní měně'],
+    ];
+    foreach ($d['other_currencies'] as $code => $value) {
+        $rows[] = ['Tržby z e-mailů v ' . $code, allstat_number($value, 0) . ' ' . $code, '', '', 'objednávky v jiné měně, k hlavní měně se nepřičítají'];
+    }
+    if ($d['automation_sent'] && $d['automation_sent']['change'] !== null) {
+        $rows[] = ['Zprávy z automatizací', $num($d['automation_sent']['change']), '', '', 'přírůstek zpráv odeslaných automatizacemi mezi ' . allstat_iso_to_cz_date($d['automation_sent']['first_date']) . ' a ' . allstat_iso_to_cz_date($d['automation_sent']['date'])
+            . ($providerKey === 'leadhub' ? ' (včetně SMS automatizací)' : '')];
+    }
+    if ($d['subscribers']) {
+        $sub = $d['subscribers'];
+        $rows[] = ['Odběratelé', $num($sub['value']) . ' (k ' . allstat_iso_to_cz_date($sub['date']) . ')', '', $sub['change'] === null ? '–' : (($sub['change'] >= 0 ? '+' : '−') . allstat_number(abs($sub['change']), 0) . ' od ' . allstat_iso_to_cz_date($sub['first_date'])), 'stav největšího seznamu, nesčítá se'];
+    }
+    $payload['sections'][] = ['title' => 'E-mailový marketing: souhrn období (vs. ' . $prevLabel . ')', 'cols' => ['Metrika', 'Hodnota', 'Předchozí období', 'Změna', 'Co přesně měří'], 'rows' => $rows];
+
+    $campaignRow = static fn (array $c): array => [
+        allstat_iso_to_cz_date((string) $c['metric_date']),
+        (string) $c['name'],
+        (string) ($c['subject'] ?? '') !== '' ? (string) $c['subject'] : '–',
+        allstat_email_kind_label((string) $c['kind']),
+        $num((float) $c['recipients']),
+        $pct($c['open_rate']),
+        $pct($c['click_rate']),
+        $num((float) $c['unsubscribes']),
+        $num((float) $c['orders']),
+        $moneyOf($c),
+        (string) ($c['utm_campaign'] ?? '') !== '' ? (string) $c['utm_campaign'] : '–',
+    ];
+    $campaignCols = ['Odesláno', 'Kampaň', 'Předmět', 'Druh', 'Příjemci (e-mailů nebo SMS)', 'Otevření', 'Proklik', 'Odhlášení', 'Objednávky', 'Tržby', 'UTM kampaň'];
+    $campaigns = $d['campaigns'];
+    if ($campaigns) {
+        $payload['sections'][] = [
+            'title' => 'Kampaně odeslané v období (' . $d['campaigns_total'] . ($d['campaigns_total'] > count($campaigns) ? ', zobrazeno ' . count($campaigns) . ' nejnovějších' : '') . '; objednávky a tržby jednotlivých kampaní nesčítej)',
+            'cols' => $campaignCols,
+            'rows' => array_map($campaignRow, $campaigns),
+        ];
+    }
+    if ($d['campaigns_total'] > 2) {
+        if ($d['best']['by_click_rate']) {
+            $payload['sections'][] = ['title' => 'Nejlepší kampaně podle míry prokliku', 'cols' => $campaignCols, 'rows' => array_map($campaignRow, $d['best']['by_click_rate'])];
+        }
+        if ($d['best']['by_revenue']) {
+            $payload['sections'][] = ['title' => 'Nejlepší kampaně podle tržeb (připsané tržby, nesčítat)', 'cols' => $campaignCols, 'rows' => array_map($campaignRow, $d['best']['by_revenue'])];
+        }
+    }
+
+    if ($d['automations']) {
+        $state = static fn (string $st): string => match ($st) {
+            'active', 'running', 'enabled' => 'aktivní',
+            'paused', 'stopped', 'disabled' => 'pozastavená',
+            'archived' => 'archivovaná',
+            default => $st !== '' ? $st : '–',
+        };
+        $autoRows = [];
+        foreach (array_slice($d['automations'], 0, 20) as $a) {
+            $extra = $a['extra'];
+            $isPopup = (string) $a['kind'] === 'popup';
+            $autoRows[] = [
+                (string) $a['name'],
+                allstat_email_kind_label((string) $a['kind']),
+                $state((string) ($a['state'] ?? '')),
+                $isPopup ? (isset($extra['reach']) ? 'dosah ' . allstat_number((float) $extra['reach']) : '–') : $num((float) $a['recipients']),
+                $isPopup ? (isset($extra['leads']) ? allstat_number((float) $extra['leads']) . ' kontaktů' : '–') : $pct($a['open_rate']),
+                $isPopup ? '–' : $pct($a['click_rate']),
+                $num((float) $a['orders']),
+                $moneyOf($a),
+            ];
+        }
+        $payload['sections'][] = [
+            'title' => 'Automatizace a pop-upy (čísla za celou dobu běhu, ne za období)',
+            'cols' => ['Název', 'Druh', 'Stav', 'Odesláno zpráv (u pop-upu dosah)', 'Otevření (u pop-upu získané kontakty)', 'Proklik', 'Objednávky', 'Tržby'],
+            'rows' => $autoRows,
+        ];
+    }
+
+    $listRows = [];
+    foreach ([['Seznam', $d['lists']], ['Segment', $d['segments']]] as [$type, $items]) {
+        foreach (array_slice($items, 0, 15) as $it) {
+            $listRows[] = [$type, (string) $it['name'], $num($it['value']), $it['change'] === null ? '–' : (($it['change'] >= 0 ? '+' : '−') . allstat_number(abs($it['change']), 0)), allstat_iso_to_cz_date($it['date'])];
+        }
+    }
+    if ($listRows) {
+        $payload['sections'][] = ['title' => 'Seznamy a segmenty (přihlášení odběratelé, stav, změna za období)', 'cols' => ['Typ', 'Název', 'Odběratelé', 'Změna v období', 'Stav k'], 'rows' => $listRows];
+    }
+
+    $trend = allstat_share_email_trend_section($pdo, $domainId, $viewSourceId, ['emails_sent' => 'Odeslané e-maily', 'delivered' => 'Doručené', 'unique_clicks' => 'Prokliky', 'unsubscribes' => 'Odhlášení', 'orders' => 'Objednávky', 'revenue' => 'Tržby (' . $cur . ')'], $start, $end);
+    if ($trend) { $payload['sections'][] = $trend; }
+
+    $web = allstat_share_web_from_email($pdo, $domainId, $start, $end);
+    if ($web) {
+        $payload['sections'][] = $web;
+        $payload['meta']['poznamka_web_z_emailu'] = 'Příchody z e-mailů měří GA4 (kanál Email a UTM medium email nebo newsletter). Tržby v souhrnu připisuje e-mailový nástroj podle vlastního modelu, s GA4 se lišit mohou.';
+    }
+
+    $payload['meta']['poznamka_email'] = allstat_share_email_orders_note($providerKey)
+        . ' Míry se počítají z doručených e-mailů. Odběratelé, seznamy a segmenty jsou stav k datu, nesčítají se.';
+}
+
+/**
+ * Vývoj e-mailů po týdnech (u období nad 120 dní po měsících) včetně týdnů bez kampaně: kampaně chodí
+ * nepravidelně a vynechaný týden by AI nepoznala od chybějících dat. Nuly až od prvních dat napojení.
+ */
+function allstat_share_email_trend_section(PDO $pdo, int $domainId, int $connectionId, array $keyLabels, string $start, string $end): ?array
+{
+    $keys = array_keys($keyLabels);
+    $ph = implode(',', array_fill(0, count($keys), '?'));
+    try {
+        $rows = allstat_fetch_all($pdo, "SELECT metric_date, metric_key, SUM(metric_value) AS v FROM provider_metrics_daily
+            WHERE domain_id = ? AND connection_id = ? AND dimension = '' AND metric_key IN ($ph) AND metric_date BETWEEN ? AND ?
+            GROUP BY metric_date, metric_key", array_merge([$domainId, $connectionId], $keys, [$start, $end]));
+        $first = (string) (allstat_fetch_one($pdo, "SELECT MIN(metric_date) AS d FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND dimension = '' AND metric_key IN ($ph)",
+            array_merge([$domainId, $connectionId], $keys))['d'] ?? '');
+    } catch (Throwable) {
+        return null;
+    }
+    if (!$rows || $first === '') {
+        return null;
+    }
+    $byMonth = (int) floor((strtotime($end) - strtotime($start)) / 86400) + 1 > 120;
+    $gran = $byMonth ? 'month' : 'week';
+    $buckets = [];
+    $last = min($end, date('Y-m-d'));
+    for ($d = new DateTimeImmutable(max($start, $first)); $d->format('Y-m-d') <= $last; $d = $d->modify('+1 day')) {
+        $buckets[allstat_period_key($d->format('Y-m-d'), $gran)] ??= ['start' => $d->format('Y-m-d'), 'v' => []];
+    }
+    foreach ($rows as $r) {
+        $pk = allstat_period_key((string) $r['metric_date'], $gran);
+        if (isset($buckets[$pk])) {
+            $buckets[$pk]['v'][(string) $r['metric_key']] = ($buckets[$pk]['v'][(string) $r['metric_key']] ?? 0.0) + (float) $r['v'];
+        }
+    }
+    ksort($buckets);
+    if (count($buckets) < 2) {
+        return null;
+    }
+    $completeThrough = allstat_share_complete_through(allstat_share_connection_latest($pdo, $domainId, $connectionId, $end), $end);
+    $tableRows = [];
+    foreach ($buckets as $b) {
+        $lab = $byMonth ? (new DateTimeImmutable($b['start']))->format('n/Y') : 'od ' . allstat_iso_to_cz_date($b['start']);
+        $row = [$lab . allstat_share_incomplete_suffix(allstat_share_bucket_days($b['start'], $gran, $start, $end, $completeThrough))];
+        foreach ($keys as $k) {
+            $row[] = allstat_number((float) ($b['v'][$k] ?? 0));
+        }
+        $tableRows[] = $row;
+    }
+
+    return ['title' => ($byMonth ? 'Vývoj po měsících' : 'Vývoj po týdnech') . ' (kampaně podle dne odeslání, objednávky podle dne připsání; 0 = bez kampaně)',
+        'cols' => array_merge([$byMonth ? 'Měsíc' : 'Týden'], array_values($keyLabels)), 'rows' => $tableRows];
+}
+
+/**
+ * Příchody na web z e-mailů podle GA4: kanál Email a UTM s médiem e-mail nebo newsletter. Null, když web
+ * nemá GA4 data za období.
+ */
+function allstat_share_web_from_email(PDO $pdo, int $domainId, string $start, string $end): ?array
+{
+    try {
+        $hasGa = (int) allstat_fetch_one($pdo, 'SELECT COUNT(*) c FROM traffic_sources_daily WHERE domain_id = ? AND metric_date BETWEEN ? AND ?', [$domainId, $start, $end])['c'];
+        if ($hasGa === 0) {
+            return null;
+        }
+        $chan = allstat_fetch_one($pdo, "SELECT SUM(sessions) s, SUM(conversions) c FROM traffic_sources_daily
+            WHERE domain_id = ? AND metric_date BETWEEN ? AND ? AND source = 'Email'", [$domainId, $start, $end]);
+        $rows = [['Kanál Email (GA4)', allstat_number((int) ($chan['s'] ?? 0)), allstat_number((int) ($chan['c'] ?? 0))]];
+        $utm = allstat_fetch_all($pdo, "SELECT source, medium, campaign, SUM(sessions) s, SUM(conversions) c FROM utm_daily
+            WHERE domain_id = ? AND metric_date BETWEEN ? AND ? AND medium REGEXP 'e-?mail|newsletter'
+            GROUP BY source, medium, campaign ORDER BY s DESC LIMIT 15", [$domainId, $start, $end]);
+        foreach ($utm as $u) {
+            $rows[] = ['UTM ' . $u['source'] . ' / ' . $u['medium'] . ' / ' . ((string) $u['campaign'] !== '' ? $u['campaign'] : '(bez kampaně)'), allstat_number((int) $u['s']), allstat_number((int) $u['c'])];
+        }
+        if (!$utm) {
+            $rows[] = ['UTM s médiem email nebo newsletter', 'žádné (odkazy v e-mailech nenesou UTM, nebo mají jiné medium)', '–'];
+        }
+
+        return ['title' => 'Web z e-mailů (GA4): skutečné příchody a konverze (UTM řádky jsou součástí kanálu Email, nesčítat)', 'cols' => ['Zdroj', 'Návštěvy webu (GA4 sessions)', 'Konverze (GA4 klíčové události)'], 'rows' => $rows];
+    } catch (Throwable) {
+        return null;
+    }
+}
+
+/**
+ * Přehled webu: jeden řádek za každé zapnuté e-mailové napojení s kampaněmi nebo objednávkami v období, ať
+ * AI vidí e-mail vedle návštěvnosti. Podrobnosti jsou v reportu daného zdroje.
+ */
+function allstat_share_email_overview_section(PDO $pdo, int $domainId, string $start, string $end, array &$payload): void
+{
+    try {
+        $conns = allstat_fetch_all($pdo, "SELECT src.id, s.provider_key, s.name, src.account_label FROM domain_sources src
+            JOIN data_sources s ON s.id = src.source_id
+            WHERE src.domain_id = ? AND src.is_enabled = 1 AND s.provider_key IN ('leadhub', 'ecomail') ORDER BY src.id ASC", [$domainId]);
+    } catch (Throwable) {
+        return;
+    }
+    $rows = [];
+    $providers = [];
+    foreach ($conns as $c) {
+        $cid = (int) $c['id'];
+        try {
+            $s = allstat_get_email_summary($pdo, $cid, $start, $end);
+            $sub = allstat_share_email_state($pdo, $cid, 'subscribers', $start, $end);
+        } catch (Throwable) {
+            continue;
+        }
+        if ($s['campaigns'] <= 0 && $s['orders'] <= 0) {
+            continue;
+        }
+        $cur = allstat_currency_label((string) $s['currency']);
+        $account = trim((string) ($c['account_label'] ?? ''));
+        $providers[(string) $c['provider_key']] = true;
+        $rows[] = [
+            (string) $c['name'] . ($account !== '' && $account !== (string) $c['name'] ? ' (' . $account . ')' : '') . ', source_id ' . $cid,
+            allstat_number($s['campaigns']),
+            allstat_number($s['recipients']),
+            $s['open_rate'] === null ? '–' : allstat_percent($s['open_rate'], 1),
+            $s['click_rate'] === null ? '–' : allstat_percent($s['click_rate'], 1),
+            $s['unsubscribe_rate'] === null ? '–' : allstat_percent($s['unsubscribe_rate'], 1),
+            allstat_number($s['orders']),
+            allstat_number($s['revenue']) . ' ' . $cur,
+            $sub ? allstat_number($sub['value']) : '–',
+        ];
+    }
+    if (!$rows) {
+        return;
+    }
+    $payload['sections'][] = [
+        'title' => 'E-mailový marketing (kampaně odeslané v období; podrobnosti v reportu e-mailového zdroje)',
+        'cols' => ['Zdroj', 'Kampaně', 'Odeslané e-maily', 'Míra otevření', 'Míra prokliku', 'Míra odhlášení', 'Objednávky z e-mailů', 'Tržby z e-mailů', 'Odběratelé (stav)'],
+        'rows' => $rows,
+    ];
+    $payload['meta']['poznamka_email'] = implode(' ', array_map('allstat_share_email_orders_note', array_keys($providers)));
+}
+
 function allstat_share_section_generic(PDO $pdo, int $domainId, int $viewSourceId, string $start, string $end, string $gran, string $providerKey, array &$payload): void
 {
     $pv = allstat_get_provider_view($pdo, $domainId, $viewSourceId, $start, $end, $gran, $providerKey);
@@ -1632,7 +2026,7 @@ function allstat_share_section_growth(PDO $pdo, int $domainId, string $start, st
     }
     $payload['sections'][] = [
         'title' => 'Růst kanálů (' . $how . ', přepočteno na den s daty; meziročně = ' . $w['yoyLabel'] . ')',
-        'cols' => ['Kanál', 'Hlavní metrika', 'Poslední uzavřený měsíc', 'Růst za období', 'Meziročně (stejná sezóna)', 'Změna m/m', 'Sledující / útrata / rozpětí'],
+        'cols' => ['Kanál', 'Hlavní metrika', 'Poslední uzavřený měsíc', 'Růst za období', 'Meziročně (stejná sezóna)', 'Změna m/m', 'Sledující / útrata / tržby / rozpětí'],
         'rows' => $rows,
     ];
 
@@ -1668,7 +2062,7 @@ function allstat_share_section_growth(PDO $pdo, int $domainId, string $start, st
     if ($g['worst']) {
         $payload['recommendations'][] = ['level' => 'bad', 'title' => 'Nejvíc klesá ' . $name($g['worst']), 'detail' => 'růst ' . allstat_growth_pct($g['worst']['growth']) . ' (' . $how . ')' . $yoyNote($g['worst']) . '.'];
     }
-    $payload['recommendations'][] = ['level' => 'info', 'title' => 'Metodika', 'detail' => 'Počítají se jen uzavřené měsíce. Růst = typický měsíc (medián průměrů na den), jeden mimořádný měsíc (kampaň, výpadek) ho neotočí; u reklamy průměr (dny bez kampaně jsou skutečné nuly). Změna do ±10 % = stabilní. „Kolísá" = průměr a medián ukazují opačný směr a změna typického měsíce je pod 50 %, trend z dat nelze spolehlivě určit. Meziročně = typický měsíc posledních 3 uzavřených měsíců proti stejným měsícům loni (stejná sezóna, bez vlivu léta); jen kde jsou loňská data, měsíce s nulou před startem kanálu se nepočítají. Při hodnocení vývoje dávej meziročnímu srovnání přednost před srovnáním různých sezón. Dosah na Facebooku a Instagramu je součet denního dosahu (ne unikátní lidé za měsíc). Meta Ads = kliknutí na placené reklamy, jejich vývoj řídí rozpočet.'];
+    $payload['recommendations'][] = ['level' => 'info', 'title' => 'Metodika', 'detail' => 'Počítají se jen uzavřené měsíce. Růst = typický měsíc (medián průměrů na den), jeden mimořádný měsíc (kampaň, výpadek) ho neotočí; u reklamy a e-mailu průměr (dny bez kampaně jsou skutečné nuly). Změna do ±10 % = stabilní. „Kolísá" = průměr a medián ukazují opačný směr a změna typického měsíce je pod 50 %, trend z dat nelze spolehlivě určit. Meziročně = typický měsíc posledních 3 uzavřených měsíců proti stejným měsícům loni (stejná sezóna, bez vlivu léta); jen kde jsou loňská data, měsíce s nulou před startem kanálu se nepočítají. Při hodnocení vývoje dávej meziročnímu srovnání přednost před srovnáním různých sezón. Dosah na Facebooku a Instagramu je součet denního dosahu (ne unikátní lidé za měsíc). Meta Ads = kliknutí na placené reklamy, jejich vývoj řídí rozpočet. E-mail = odeslané e-maily jednorázových kampaní podle dne odeslání (bez automatizací a SMS), jejich vývoj řídí počet kampaní a velikost seznamu; vedle je tržba z e-mailů za poslední uzavřený měsíc.'];
 }
 
 function allstat_share_to_md(array $payload): string
@@ -1682,6 +2076,7 @@ function allstat_share_to_md(array $payload): string
         'vygenerovano' => 'Vygenerováno', 'napojene_zdroje' => 'Napojené zdroje', 'posledni_sync' => 'Poslední synchronizace',
         'poznamka' => 'Poznámka', 'poznamka_metriky' => 'Poznámka k metrikám', 'poznamka_benchmarky' => 'Poznámka k benchmarkům',
         'poznamka_web_ze_site' => 'Poznámka k webu ze sítě', 'demografie_publika_z' => 'Demografie publika z',
+        'poznamka_email' => 'Poznámka k e-mailům', 'poznamka_web_z_emailu' => 'Poznámka k webu z e-mailů',
     ];
     foreach (($payload['meta'] ?? []) as $k => $v) {
         if ((string) $v === '') { continue; }

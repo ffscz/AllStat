@@ -19,6 +19,9 @@
  *   stejné sítě se v grafu kreslí čárkovaně.
  */
 
+// Měna tržeb e-mailového kanálu (allstat_email_currency).
+require_once __DIR__ . '/email.php';
+
 // Měsíc s méně dny dat se do srovnání (růst, m/m, index) nepočítá, jen se zobrazí jeho součet.
 const ALLSTAT_GROWTH_MIN_DAYS = 7;
 // Změna typického měsíce do ±10 % = „stabilní" (šedě), ne růst/pokles – drobné výkyvy nejsou trend.
@@ -126,6 +129,10 @@ function allstat_growth_defs(): array
         'microsoft_ads' => ['name' => 'Microsoft Ads', 'metric' => t('Kliknutí na reklamy'), 'short' => t('kliknutí'), 'color' => 'ads', 'key' => 'clicks', 'spend' => 'cost', 'zeroFill' => true],
         'openai_ads' => ['name' => 'OpenAI Ads', 'metric' => t('Kliknutí na reklamy'), 'short' => t('kliknutí'), 'color' => 'ads', 'key' => 'clicks', 'spend' => 'cost', 'zeroFill' => true],
         'tiktok_ads' => ['name' => 'TikTok Ads', 'metric' => t('Kliknutí na reklamy'), 'short' => t('kliknutí'), 'color' => 'ads', 'key' => 'clicks', 'spend' => 'cost', 'zeroFill' => true],
+        // E-mail: odeslané e-maily jednorázových kampaní podle dne odeslání; den bez kampaně je nula jako u reklamy.
+        // Tržby z e-mailů jsou jen doplňující údaj: u Ecomailu se ke dni odeslání dopočítávají ještě týdny po něm.
+        'leadhub' => ['name' => 'Leadhub', 'metric' => t('Odeslané e-maily'), 'short' => t('e-mailů'), 'color' => 'leadhub', 'key' => 'emails_sent', 'revenue' => 'revenue', 'zeroFill' => true],
+        'ecomail' => ['name' => 'Ecomail', 'metric' => t('Odeslané e-maily'), 'short' => t('e-mailů'), 'color' => 'ecomail', 'key' => 'emails_sent', 'revenue' => 'revenue', 'zeroFill' => true],
     ];
 }
 
@@ -350,6 +357,9 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
             if (!empty($d['spend'])) {
                 $keys[$d['spend']] = true;
             }
+            if (!empty($d['revenue'])) {
+                $keys[$d['revenue']] = true;
+            }
         }
         $idPh = implode(',', array_fill(0, count($ids), '?'));
         $keyPh = implode(',', array_fill(0, count($keys), '?'));
@@ -524,6 +534,9 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
         $spendText = null;
         $spendAmount = null;
         $spendCurrency = '';
+        $revenueText = null;
+        $revenueAmount = null;
+        $revenueCurrency = '';
         if (!empty($def['followers']) && isset($followers[$cid])) {
             [$fDate, $fVal] = $followers[$cid]['first'];
             [$lDate, $lVal] = $followers[$cid]['last'];
@@ -554,6 +567,12 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
             $spendCurrency = allstat_currency_label($currency);
             $spendAmount = (float) $spend;
             $extra = $spendText;
+        } elseif (!empty($def['revenue'])) {
+            [$revenue] = $byConn[$cid][$def['revenue']][$last['ym']] ?? [0.0, 0];
+            $revenueCurrency = allstat_currency_label(allstat_email_currency($pdo, $cid));
+            $revenueAmount = (float) $revenue;
+            $revenueText = t('Tržby z e-mailů za {month} {amount}', ['month' => preg_replace('/ \d{4}$/', '', $last['longLabel']), 'amount' => allstat_number($revenue)]) . ' ' . $revenueCurrency;
+            $extra = $revenueText;
         } else {
             $extra = $range;
         }
@@ -605,6 +624,10 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
             // Útrata za poslední uzavřený měsíc zvlášť jako číslo a měna (karta a souhrnná dlaždice Přehledu).
             'spend' => $spendAmount,
             'spendCurrency' => $spendCurrency,
+            // E-mail: tržby z e-mailů za poslední uzavřený měsíc (hlavní měna napojení).
+            'revenue' => $revenueAmount,
+            'revenueCurrency' => $revenueCurrency,
+            'revenueText' => $revenueText,
             'followers' => $followersInfo,
             'partialMonths' => $partialMonths,
         ];

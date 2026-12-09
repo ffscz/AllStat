@@ -75,6 +75,11 @@ function allstat_changes_series(PDO $pdo, int $domainId, string $from, string $t
             $keys[(string) $def['spend']] = ['Útrata za reklamu', false];
             $keys['conversions'] = ['Konverze podle platformy', true];
         }
+        // Tržby z e-mailů jen u Leadhubu (objednávky ke dni objednávky). Ecomail je připisuje ke dni odeslání
+        // kampaně a dopočítává zpětně, poslední okno by proto vždy vyšlo jako pokles.
+        if ($pk === 'leadhub' && !empty($def['revenue'])) {
+            $keys[(string) $def['revenue']] = ['Tržby z e-mailů', true];
+        }
         $ph = implode(',', array_fill(0, count($keys), '?'));
         $byKey = [];
         foreach (allstat_fetch_all($pdo, "SELECT metric_key, metric_date, SUM(metric_value) AS v FROM provider_metrics_daily
@@ -91,7 +96,11 @@ function allstat_changes_series(PDO $pdo, int $domainId, string $from, string $t
                 'id' => 'c' . (int) $c['id'] . '.' . $key,
                 'label' => $label,
                 'source' => (string) $def['name'] . ($account !== '' ? ' (' . $account . ')' : ''),
-                'unit' => $key === ($def['spend'] ?? '') ? 'v měně účtu' : (string) $def['short'],
+                'unit' => match ($key) {
+                    $def['spend'] ?? null => 'v měně účtu',
+                    $def['revenue'] ?? null => allstat_currency_label(allstat_email_currency($pdo, (int) $c['id'])),
+                    default => (string) $def['short'],
+                },
                 // Reklama zapisuje jen dny s provozem: den bez řádku je nula, ne výpadek.
                 'zeroFill' => !empty($def['zeroFill']),
                 'higherIsBetter' => $higherIsBetter,

@@ -99,11 +99,13 @@ $groupOf = [
     'ga4' => 'web', 'gsc' => 'web', 'clarity' => 'web', 'bing_wmt' => 'web', 'google_business' => 'web',
     'facebook_pages' => 'social', 'instagram_business' => 'social', 'linkedin_company' => 'social', 'youtube' => 'social',
     'meta_ads' => 'ads', 'google_ads' => 'ads', 'microsoft_ads' => 'ads', 'openai_ads' => 'ads', 'tiktok_ads' => 'ads',
+    'leadhub' => 'email', 'ecomail' => 'email',
 ];
 $groups = [
     'web' => ['title' => t('Web'), 'desc' => t('Návštěvnost a vyhledávání'), 'icon' => 'globe', 'items' => []],
     'social' => ['title' => t('Sociální sítě'), 'desc' => t('Dosah, zobrazení a sledující'), 'icon' => 'share-2', 'items' => []],
     'ads' => ['title' => t('Reklama'), 'desc' => t('Placené kampaně v měně účtu'), 'icon' => 'megaphone', 'items' => []],
+    'email' => ['title' => t('E-mail'), 'desc' => t('Odeslané e-maily z kampaní a tržby'), 'icon' => 'activity', 'items' => []],
 ];
 foreach ($growth['channels'] as $c) {
     $groups[$groupOf[$c['provider']] ?? 'social']['items'][] = $c;
@@ -113,7 +115,7 @@ $groups = array_filter($groups, static fn (array $g): bool => $g['items'] !== []
 // Barva čáry kanálu v grafu Vývoj v čase: barva popředí dlaždice služby (--src-*-fg), stejně ji bere assets/js/growth.js.
 $lineToken = static fn (string $color): string => '--src-' . match ($color) {
     'ga4' => 'ga', 'gsc' => 'sc', 'clarity' => 'cl', 'youtube' => 'yt', 'facebook' => 'fb',
-    'linkedin' => 'li', 'instagram' => 'ig', 'bing' => 'bw', 'gbp' => 'gb', default => 'ma',
+    'linkedin' => 'li', 'instagram' => 'ig', 'bing' => 'bw', 'gbp' => 'gb', 'leadhub' => 'lh', 'ecomail' => 'ec', default => 'ma',
 } . '-fg';
 
 // Souhrnné dlaždice.
@@ -248,6 +250,11 @@ $spendCurrencies = array_keys($spendBy);
                                     <span class="stat-label ellipsis"><?= h(t('Útrata za {month}', ['month' => $lastMonth])) ?></span>
                                     <span class="stat-value"><?= h(trim(allstat_number($c['spend']) . ' ' . $c['spendCurrency'])) ?></span>
                                 </div>
+                            <?php elseif ($c['revenue'] !== null): ?>
+                                <div title="<?= h((string) $c['revenueText']) ?>">
+                                    <span class="stat-label ellipsis"><?= h(t('Tržby za {month}', ['month' => $lastMonth])) ?></span>
+                                    <span class="stat-value"><?= h(trim(allstat_number($c['revenue']) . ' ' . $c['revenueCurrency'])) ?></span>
+                                </div>
                             <?php elseif ($last['partial']): ?>
                                 <div title="<?= h($partialTitle($last)) ?>">
                                     <span class="stat-label ellipsis"><?= h(t('Dny s daty za {month}', ['month' => $lastMonth])) ?></span>
@@ -340,7 +347,7 @@ $spendCurrencies = array_keys($spendBy);
     <details class="card note">
         <summary><?= allstat_icon('info', 'icon') ?><span><?= h(t('Jak se počítá růst')) ?></span><?= allstat_icon('chevron-down', 'note-chev') ?></summary>
         <div class="note-body">
-            <p><strong><?= h(t('Růst')) ?></strong> <?= h($growthHow) ?><?php if ($gw['k'] > 1): ?> <?= h(t('Medián znamená, že jeden mimořádný měsíc (kampaň, výpadek) výsledek neotočí; u reklamy se počítá průměr, protože dny bez kampaně jsou skutečné nuly.')) ?><?php endif; ?></p>
+            <p><strong><?= h(t('Růst')) ?></strong> <?= h($growthHow) ?><?php if ($gw['k'] > 1): ?> <?= h(t('Medián znamená, že jeden mimořádný měsíc (kampaň, výpadek) výsledek neotočí; u reklamy se počítá průměr, protože dny bez kampaně jsou skutečné nuly.')) ?><?php endif; ?><?php if (isset($groups['email'])): ?> <?= h(t('U e-mailu je hlavní metrikou počet odeslaných e-mailů z jednorázových kampaní (bez automatizací a SMS); dny bez kampaně jsou skutečné nuly.')) ?><?php endif; ?></p>
             <p><?= h(t('Změnu do ±10 % ukazujeme jako „stabilní". Když jeden mimořádný měsíc otočí směr (průměr by ukázal opak) a změna typického měsíce není výrazná (pod 50 %), kanál je „kolísá" a směr se z dat nedá spolehlivě určit.')) ?> <?= t('<strong>Meziročně</strong> = typický měsíc {label}, tedy stejná sezóna bez vlivu léta nebo Vánoc; ukazuje se jen tam, kde máme data i za loňské měsíce (měsíce s nulovými daty před startem kanálu se nepočítají).', ['label' => h($gw['yoyLabel'])]) ?></p>
             <?php foreach (array_unique(array_filter(array_merge(array_column($growth['channels'], 'breakNote'), array_column($growth['channels'], 'yoyNote')))) as $note): ?>
                 <p><?= h($note) ?></p>
