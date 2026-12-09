@@ -372,7 +372,7 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
         }
     }
     $autoTotal = allstat_fetch_one($pdo, "SELECT COUNT(*) AS n, COALESCE(SUM(recipients), 0) AS sent FROM email_campaigns
-        WHERE connection_id = ? AND kind IN ('automation', 'sms_automation') AND stats_at IS NOT NULL AND COALESCE(state, '') <> 'deleted'", [$connectionId]);
+        WHERE connection_id = ? AND kind = 'automation' AND stats_at IS NOT NULL AND COALESCE(state, '') <> 'deleted'", [$connectionId]);
     if ((int) ($autoTotal['n'] ?? 0) > 0) {
         allstat_email_snapshot($pdo, $connection, $today, 'automation_sent_total', (float) $autoTotal['sent']);
     }

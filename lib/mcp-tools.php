@@ -2137,7 +2137,7 @@ function allstat_mcp_tool_email_payload(PDO $pdo, int $cid, string $providerKey,
     $out['note'] = 'summary počítá jednorázové e-mailové kampaně a A/B testy odeslané v období (bez SMS a automatizací); míry jsou v procentech z doručených e-mailů, change má u počtů změnu v % (*_pct), u měr v procentních bodech (*_pp). '
         . allstat_share_email_orders_note($providerKey)
         . ' Otevření je jen orientační (Apple a některé schránky obrázky načítají samy), zájem lépe ukazuje míra prokliku. Odběratelé, seznamy a segmenty jsou stav k datu as_of, nesčítají se. '
-        . 'automations mají čísla za celou dobu běhu, ne za období; automation_sent_in_period je přírůstek zpráv odeslaných automatizacemi mezi prvním a posledním snímkem v období' . ($providerKey === 'leadhub' ? ' (včetně SMS automatizací)' : '') . '. Kontakt bývá ve více seznamech a segmentech, jejich počty se nesčítají. '
+        . 'automations mají čísla za celou dobu běhu, ne za období; automation_sent_in_period je přírůstek zpráv odeslaných automatizacemi mezi prvním a posledním snímkem v období (jen e-mailové automatizace, bez SMS). Kontakt bývá ve více seznamech a segmentech, jejich počty se nesčítají. '
         . 'Příchody na web z e-mailů měří GA4: query_data dataset channels (kanál Email) nebo utm.';
 
     return $out;

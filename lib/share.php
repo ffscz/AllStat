@@ -1724,8 +1724,7 @@ function allstat_share_section_email(PDO $pdo, int $domainId, int $viewSourceId,
         $rows[] = ['Tržby z e-mailů v ' . $code, allstat_number($value, 0) . ' ' . $code, '', '', 'objednávky v jiné měně, k hlavní měně se nepřičítají'];
     }
     if ($d['automation_sent'] && $d['automation_sent']['change'] !== null) {
-        $rows[] = ['Zprávy z automatizací', $num($d['automation_sent']['change']), '', '', 'přírůstek zpráv odeslaných automatizacemi mezi ' . allstat_iso_to_cz_date($d['automation_sent']['first_date']) . ' a ' . allstat_iso_to_cz_date($d['automation_sent']['date'])
-            . ($providerKey === 'leadhub' ? ' (včetně SMS automatizací)' : '')];
+        $rows[] = ['E-maily z automatizací', $num($d['automation_sent']['change']), '', '', 'přírůstek e-mailů odeslaných automatizacemi (bez SMS) mezi ' . allstat_iso_to_cz_date($d['automation_sent']['first_date']) . ' a ' . allstat_iso_to_cz_date($d['automation_sent']['date'])];
     }
     if ($d['subscribers']) {
         $sub = $d['subscribers'];
