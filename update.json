@@ -1,10 +1,10 @@
 {
-    "version": "1.5.8",
-    "published": "2026-12-09T19:21:55Z",
-    "zip_url": "https://github.com/ffscz/AllStat/releases/download/v1.5.8/allstat-1.5.8.zip",
-    "sha256": "20fab9e99e9b4349ec399bfeb856a7e7d174d2dcdcdc23d0ceb0554688902094",
-    "signature": "MEYCIQDCj5ya7xQuriGWbhq3e4dj7Xi3C8toVTbE8zL/brmGXwIhANAI2pSeTg1fxTovqMRStcJrZQQSDvltF43ud+uz+T47",
+    "version": "1.5.9",
+    "published": "2026-12-09T21:34:10Z",
+    "zip_url": "https://github.com/ffscz/AllStat/releases/download/v1.5.9/allstat-1.5.9.zip",
+    "sha256": "a382cd49acf61b560632d4cbfedaa917d59430b2a11d7e0d3f5882bc8cad4777",
+    "signature": "MEQCIBVtQtHOoFCn5M83bdMNJjsYZaOE22Y9VdZFapMIr/ZUAiB10cVCrf7aVlN9uln4snaYZvHXp1/9naWdbP1CKP0Jyg==",
     "min_php": "8.1",
-    "html_url": "https://github.com/ffscz/AllStat/releases/tag/v1.5.8",
-    "notes": "* Nové: kategorie zdrojů E-mailový marketing se zdroji Leadhub a Ecomail. AllStat stáhne\n   odeslané kampaně, A/B testy a SMS kampaně s čísly za celou dobu (doručeno, otevření,\n   prokliky, odhlášení, nedoručené, stížnosti na spam, objednávky a tržby), automatizace\n   a pop-upy, denní stav seznamů kontaktů a u Leadhubu i velikost segmentů. Detail zdroje\n   ukazuje dlaždice s grafem, kampaně v období, automatizace, seznamy a segmenty.\n * Leadhub: objednávky připsané kampaním podle zvoleného atribučního modelu. V souhrnu se\n   každá objednávka počítá jednou, i když ji Leadhub připíše více kampaním. AllStat ukládá jen\n   otisk čísla objednávky, žádné údaje zákazníka. Stačí jeden API token s oprávněními\n   campaigns:read, jobs:read, orders:read, interest_lists:read, subscriptions:read a\n   segments:read.\n * Ecomail: konverze a jejich hodnota z kampaní, počítané ke dni odeslání kampaně.\n * Připojení AI a report pro AI: e-mailové kampaně v get_source_metrics, nové datasety\n   email_campaigns a email_automations v query_data, oddíl E-mailový marketing v reportu\n   s vývojem po týdnech a návštěvami webu z e-mailů podle GA4, e-mail v Růstu kanálů\n   a v detect_changes.\n * Stahování historie e-mailových zdrojů pokračuje po dávkách, dokud není hotovo. Kampaň,\n   kterou poskytovatel opakovaně odmítne nebo u které selže, se odloží a nezdrží ostatní."
+    "html_url": "https://github.com/ffscz/AllStat/releases/tag/v1.5.9",
+    "notes": "* Nové: přihlášení passkey (otisk prstu, obličej nebo PIN zařízení) bez hesla. Passkey si\n   přidá každý uživatel se zapnutým 2FA na stránce Dvoufaktorové ověření po zadání hesla\n   a kódu z aplikace, nejvýš 10 na účet. Uživatel si zvolí, jestli passkey stačí, nebo jestli\n   po něm chce ještě kód z aplikace. Heslo s kódem a záložní kódy fungují dál.\n * Passkey jde přejmenovat a smazat. Reset 2FA, nové heslo nastavené administrátorem\n   a smazání účtu smažou i passkeys účtu. Přidání, přihlášení, neúspěchy a změny jsou\n   v auditu, neúspěšná přihlášení passkey se počítají do stejného limitu jako heslo.\n * Passkey funguje jen na adrese s doménovým jménem přes HTTPS. U instalace v podsložce\n   webu (například example.org/allstat) patří passkey celé doméně, proto AllStat doporučí\n   režim s kódem z aplikace.\n * Ověření passkey dělá přibalená knihovna lbuchs/WebAuthn 2.2.0 (licence MIT), AllStat\n   k ní přidává přísnější kontroly: přesná adresa, povinné ověření uživatele v zařízení,\n   jednorázová výzva a počítadlo podpisů.\n * Oprava: návratová adresa po přihlášení se zpětným lomítkem nebo řídicím znakem (třeba\n   tabulátorem) mohla u instalace v kořeni webu vést na cizí web."
 }
