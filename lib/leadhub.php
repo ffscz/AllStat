@@ -348,24 +348,27 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
         }
     }
 
-    // 3) Listy a segmenty jednou denně (seznamy mají limit 1 dotaz za minutu), jen když zbývá čas.
-    $lists = 0;
-    $segments = 0;
-    $snapNote = '';
+    // 3) Listy a segmenty jednou denně (seznamy mají limit 1 dotaz za minutu), jen když zbývá čas. Nedokončený
+    // den je zbývající práce, takže „Stáhnout historii“ pokračuje další dávkou.
+    $snap = ['lists' => 0, 'segments' => 0, 'fetched' => 0, 'missing' => 0, 'note' => ''];
     $dayKey = 'email.snapshot_day.' . $connectionId;
     $snapshotDay = (string) (allstat_fetch_one($pdo, 'SELECT setting_value FROM allstat_settings WHERE setting_key = ?', [$dayKey])['setting_value'] ?? '');
-    if ($run['fatal'] === null && $snapshotDay !== $today && microtime(true) + ALLSTAT_LEADHUB_ITEM_RESERVE < $deadline) {
-        try {
-            [$lists, $segments, $snapNote] = allstat_leadhub_snapshots($pdo, $connection, $base, $token, $today, $deadline);
-            if ($snapNote === '') {
-                $pdo->prepare('INSERT INTO allstat_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
-                    ->execute([$dayKey, $today]);
+    if ($run['fatal'] === null && $snapshotDay !== $today) {
+        if (microtime(true) + ALLSTAT_LEADHUB_ITEM_RESERVE > $deadline) {
+            $snap['missing'] = 1;
+        } else {
+            try {
+                $snap = allstat_leadhub_snapshots($pdo, $connection, $base, $token, $today, $deadline);
+                if ($snap['note'] === '') {
+                    $pdo->prepare('INSERT INTO allstat_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
+                        ->execute([$dayKey, $today]);
+                }
+            } catch (RuntimeException $e) {
+                if ($e instanceof PDOException) {
+                    throw $e;
+                }
+                $snap['note'] = ', listy a segmenty: ' . mb_substr($e->getMessage(), 0, 80);
             }
-        } catch (RuntimeException $e) {
-            if ($e instanceof PDOException) {
-                throw $e;
-            }
-            $snapNote = ', listy a segmenty: ' . mb_substr($e->getMessage(), 0, 80);
         }
     }
     $autoTotal = allstat_fetch_one($pdo, "SELECT COUNT(*) AS n, COALESCE(SUM(recipients), 0) AS sent FROM email_campaigns
@@ -384,15 +387,16 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
     }
 
     return [
-        'rows' => $run['stats'] + $run['orders'] + $daily,
-        'pending' => $run['pending'],
-        'progress' => $run['stats'] + $run['orders'],
-        'summary' => sprintf('%d kampaní a automatizací, statistiky %d, objednávky %d, listy %d, segmenty %d', count($eligible), $run['stats'], $run['orders'], $lists, $segments)
+        'rows' => $run['stats'] + $run['orders'] + $snap['fetched'] + $daily,
+        'pending' => $run['pending'] + $snap['missing'],
+        'progress' => $run['stats'] + $run['orders'] + $snap['fetched'],
+        'summary' => sprintf('%d kampaní a automatizací, statistiky %d, objednávky %d, listy %d, segmenty %d', count($eligible), $run['stats'], $run['orders'], $snap['lists'], $snap['segments'])
             . ($run['pending'] > 0 ? sprintf(', %d nestihnuto (doplní další běh)', $run['pending']) : '')
+            . ($snap['missing'] > 0 && $snap['note'] === '' ? ', listy a segmenty doplní další běh' : '')
             . ($run['refused'] > 0 ? sprintf(', %d bez statistik (Leadhub je odmítl)', $run['refused']) : '')
             . ($run['failed'] > 0 ? sprintf(', %d selhalo: %s', $run['failed'], mb_substr($run['error'], 0, 80)) : '')
             . ($run['orders_blocked'] !== '' ? ', objednávky: ' . mb_substr($run['orders_blocked'], 0, 120) : '')
-            . $snapNote,
+            . $snap['note'],
     ];
 }
 
@@ -435,7 +439,8 @@ function allstat_leadhub_sync_item(PDO $pdo, array $connection, string $base, st
 /**
  * Denní snímek e-mailových listů a segmentů po částech: co už je dnes uložené, se přeskočí, takže běh přerušený
  * časem nebo chybou dokončí další běh. Odběratelé (největší list) se zapíšou až po všech listech, jinak by den
- * ukázal neúplné číslo. Vrací [listy, segmenty, poznámka]; prázdná poznámka = den hotový.
+ * ukázal neúplné číslo. Vrací počty dnes uložených listů a segmentů, kolik jich stáhl tento běh (fetched), kolik
+ * nestihl (missing) a poznámku do souhrnu; prázdná poznámka = den hotový.
  */
 function allstat_leadhub_snapshots(PDO $pdo, array $connection, string $base, string $token, string $today, float $deadline): array
 {
@@ -448,7 +453,8 @@ function allstat_leadhub_snapshots(PDO $pdo, array $connection, string $base, st
     }
     $missing = 0;
     $failed = 0;
-    $take = static function (string $what, string $key, string $name, callable $store) use (&$have, &$missing, &$failed, $base, $token, $deadline, $stopAt): void {
+    $fetched = 0;
+    $take = static function (string $what, string $key, string $name, callable $store) use (&$have, &$missing, &$failed, &$fetched, $base, $token, $deadline, $stopAt): void {
         if (isset($have[$key][$name])) {
             return;
         }
@@ -467,6 +473,7 @@ function allstat_leadhub_snapshots(PDO $pdo, array $connection, string $base, st
 
             return;
         }
+        $fetched++;
         if (is_array($stats)) {
             $have[$key][$name] = $store($stats);
         }
@@ -512,9 +519,13 @@ function allstat_leadhub_snapshots(PDO $pdo, array $connection, string $base, st
         $missing++;
     }
 
-    $note = ($failed > 0 ? sprintf(', %d listů nebo segmentů selhalo', $failed) : '') . ($missing > 0 ? ', listy a segmenty nedokončené (doplní další běh)' : '');
-
-    return [count($have['list_subscribed'] ?? []), count($have['segment_users'] ?? []), $note];
+    return [
+        'lists' => count($have['list_subscribed'] ?? []),
+        'segments' => count($have['segment_users'] ?? []),
+        'fetched' => $fetched,
+        'missing' => $missing,
+        'note' => ($failed > 0 ? sprintf(', %d listů nebo segmentů selhalo', $failed) : '') . ($missing > 0 ? ', listy a segmenty nedokončené (doplní další běh)' : ''),
+    ];
 }
 
 /** Test napojení: první stránka kampaní (ověří token a oprávnění campaigns:read). */
