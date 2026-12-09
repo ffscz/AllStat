@@ -268,6 +268,11 @@ try {
     $failures = [];
     $run();
     check($day('subscribers', $today) === 1502.0, 'další běh téhož dne seznamy dotáhne a odběratele zapíše');
+    $pdo->exec("DELETE FROM provider_metrics_daily WHERE connection_id = 22 AND metric_key = 'subscribers'");
+    $failures = ['~^/lists/1$~' => 404];
+    $res = $run();
+    check(!str_contains($res['summary'], 'seznamů selhalo') && $day('subscribers', $today) === 1502.0, 'smazaný seznam (404) odběratele nezablokuje');
+    $failures = [];
     check($day('list_subscribed', $today, 'Newsletter') === 1502.0 && $day('list_subscribed', $today, 'Newsletter (#6)') === 125.0, 'stejné názvy seznamů nezávisí na pořadí odpovědi');
 
     $age('8 DAY');

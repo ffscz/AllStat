@@ -19,6 +19,8 @@
  *   segment_users (dimension = segment), automation_sent_total (odesláno všemi automatizacemi od začátku).
  */
 
+require_once __DIR__ . '/crypto.php';
+
 /** Jednorázově odeslané e-maily: sčítají se do denních metrik a měr (SMS ne, neměla by otevření a zkreslila by míry). */
 const ALLSTAT_EMAIL_SEND_KINDS = ['campaign', 'ab'];
 /** Všechna jednorázová odeslání (den odeslání, výpis kampaní), včetně SMS. */
@@ -222,11 +224,18 @@ function allstat_email_locked(PDO $pdo, array $connection, callable $run): array
 }
 
 /**
- * Klíč otisku objednávek z nejstaršího šifrovacího klíče instalace (config-keys.php, ne databáze): výměna
- * hlavního klíče otisky nezmění, takže odstranění duplicit mezi kampaněmi drží dál.
+ * Klíč otisku objednávek, mimo databázi: z config-keys.php ('order_salt'), jinak odvozený z nejstaršího
+ * šifrovacího klíče. Rotace klíče (admin/security.php) odvozenou hodnotu zapíše do config-keys.php, takže otisky
+ * zůstanou stejné a odstranění duplicit mezi kampaněmi drží dál.
  */
 function allstat_email_order_salt(array $config): string
 {
+    $path = allstat_crypto_keystore_path();
+    $keystore = is_file($path) ? require $path : null;
+    $stored = is_array($keystore) ? (string) ($keystore['order_salt'] ?? '') : '';
+    if (preg_match('/^[0-9a-f]{64}$/', $stored) === 1) {
+        return (string) hex2bin($stored);
+    }
     $keys = allstat_crypto_raw_keys($config);
 
     return hash('sha256', 'allstat-email-order|' . end($keys), true);
@@ -244,6 +253,7 @@ function allstat_email_order_ref(string $salt, int $connectionId, string $orderI
 function allstat_email_replace_orders(PDO $pdo, array $connection, string $campaignId, array $orders): int
 {
     $connectionId = (int) $connection['id'];
+    // order_salt nastavuje engine Leadhubu z $config; záloha bez configu jen pro volání mimo engine (testy).
     $salt = (string) ($connection['order_salt'] ?? allstat_email_order_salt([]));
     $insert = $pdo->prepare('INSERT INTO email_campaign_orders (domain_id, connection_id, campaign_id, order_ref, metric_date, value, currency)
         VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE metric_date = VALUES(metric_date), value = VALUES(value), currency = VALUES(currency)');

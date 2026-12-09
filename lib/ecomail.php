@@ -457,8 +457,11 @@ function allstat_ecomail_snapshots(PDO $pdo, array $connection, string $base, st
         $names[$name] = true;
         try {
             $counts = allstat_ecomail_get($base, $key, '/lists/' . $id, [], $deadline)['subscribers'] ?? null;
-        } catch (RuntimeException) {
-            $failed++;
+        } catch (RuntimeException $e) {
+            // Seznam smazaný mezi výpisem a dotazem (404) neblokuje odběratele, jiná chyba ano.
+            if (!str_contains($e->getMessage(), 'HTTP 404')) {
+                $failed++;
+            }
             continue;
         }
         if (!is_array($counts)) {

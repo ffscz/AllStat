@@ -3,6 +3,7 @@
 require __DIR__ . '/_bootstrap.php';
 require __DIR__ . '/_layout.php';
 require_once __DIR__ . '/../lib/crypto.php';
+require_once __DIR__ . '/../lib/email.php';
 
 $pdo = allstat_admin_require_database($pdo, $config);
 $user = allstat_require_user($pdo, $config);
@@ -20,13 +21,13 @@ $encColumns = [
 $encSettings = ['meta.app_secret_enc', 'google.client_secret_enc'];
 $keyFilePath = dirname(__DIR__) . '/config-keys.php';
 
-function allstat_write_keystore(string $path, array $keys): void
+function allstat_write_keystore(string $path, array $keys, string $orderSalt): void
 {
     $exported = "<?php\n\nreturn ['keys' => [\n";
     foreach ($keys as $key) {
         $exported .= "    " . var_export((string) $key, true) . ",\n";
     }
-    $exported .= "]];\n";
+    $exported .= "], 'order_salt' => " . var_export(bin2hex($orderSalt), true) . "];\n";
 
     if (file_put_contents($path, $exported, LOCK_EX) === false) {
         throw new RuntimeException(t('Nepodařilo se zapsat {path}. Zkontroluj práva zápisu na server.', ['path' => $path]));
@@ -51,6 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } else {
             $currentKeyPlain = (string) ($config['security']['encryption_keys'][0] ?? $config['security']['encryption_key'] ?? ALLSTAT_DEFAULT_ENCRYPTION_KEY);
             $dualConfig = ['security' => ['encryption_keys' => [$newKey, $currentKeyPlain]]];
+            $orderSalt = allstat_email_order_salt($config);
 
             $plaintextBuffer = [];
             try {
@@ -78,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $plaintextBuffer[] = ['setting' => $settingKey, 'plain' => $plain];
                 }
 
-                allstat_write_keystore($keyFilePath, [$newKey, $currentKeyPlain]);
+                allstat_write_keystore($keyFilePath, [$newKey, $currentKeyPlain], $orderSalt);
 
                 $pdo->beginTransaction();
                 $rotated = 0;
@@ -94,7 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $pdo->commit();
 
-                allstat_write_keystore($keyFilePath, [$newKey]);
+                allstat_write_keystore($keyFilePath, [$newKey], $orderSalt);
 
                 allstat_audit($pdo, (int) $user['id'], null, 'encryption_key_rotated', sprintf('rows=%d', $rotated));
                 $messages[] = t('✓ Rotováno {count} záznamů. Nový klíč je zapsaný v config-keys.php a aktivní. Banner zmizí po reloadu.', ['count' => $rotated]);
