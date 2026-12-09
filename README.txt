@@ -45,6 +45,24 @@ Je vždy pro nejnovější verzi a jde vytisknout nebo uložit jako PDF. Tento s
 po instalaci ze serveru smazat.
 
 
+Změny ve verzi 1.5.9
+--------------------
+ * Nové: přihlášení passkey (otisk prstu, obličej nebo PIN zařízení) bez hesla. Passkey si
+   přidá každý uživatel se zapnutým 2FA na stránce Dvoufaktorové ověření po zadání hesla
+   a kódu z aplikace, nejvýš 10 na účet. Uživatel si zvolí, jestli passkey stačí, nebo jestli
+   po něm chce ještě kód z aplikace. Heslo s kódem a záložní kódy fungují dál.
+ * Passkey jde přejmenovat a smazat. Reset 2FA, nové heslo nastavené administrátorem
+   a smazání účtu smažou i passkeys účtu. Přidání, přihlášení, neúspěchy a změny jsou
+   v auditu, neúspěšná přihlášení passkey se počítají do stejného limitu jako heslo.
+ * Passkey funguje jen na adrese s doménovým jménem přes HTTPS. U instalace v podsložce
+   webu (například example.org/allstat) patří passkey celé doméně, proto AllStat doporučí
+   režim s kódem z aplikace.
+ * Ověření passkey dělá přibalená knihovna lbuchs/WebAuthn 2.2.0 (licence MIT), AllStat
+   k ní přidává přísnější kontroly: přesná adresa, povinné ověření uživatele v zařízení,
+   jednorázová výzva a počítadlo podpisů.
+ * Oprava: návratová adresa po přihlášení se zpětným lomítkem nebo řídicím znakem (třeba
+   tabulátorem) mohla u instalace v kořeni webu vést na cizí web.
+
 Změny ve verzi 1.5.8
 --------------------
  * Nové: kategorie zdrojů E-mailový marketing se zdroji Leadhub a Ecomail. AllStat stáhne

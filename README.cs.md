@@ -31,7 +31,7 @@ a ukládá je do **vaší vlastní databáze**. Běží na běžném webhostingu
 - **Jazyk rozhraní:** čeština, slovenština a angličtina, každý uživatel si vybere sám.
 - **Připojení AI (MCP)** pro Claude a ChatGPT: jen ke čtení, souhrnná data bez osobních údajů,
   zapíná a ruší administrátor. Umí i srovnání reklamních platforem a hledání neobvyklých změn.
-- **Bezpečnost:** šifrované přístupové tokeny (AES-256-GCM), dvoufázové ověření, audit log.
+- **Bezpečnost:** šifrované přístupové tokeny (AES-256-GCM), dvoufázové ověření, přihlášení passkey, audit log.
 
 ## Požadavky
 

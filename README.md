@@ -33,7 +33,7 @@ Czech, Slovak and English.
 - **Interface language:** Czech, Slovak and English, and each user chooses their own.
 - **AI connection (MCP)** for Claude and ChatGPT: read-only, aggregated data without personal data,
   turned on and revoked by an administrator. Includes ad platform comparison and detection of unusual changes.
-- **Security:** encrypted access tokens (AES-256-GCM), two-factor authentication, audit log.
+- **Security:** encrypted access tokens (AES-256-GCM), two-factor authentication, sign-in with passkeys, audit log.
 
 ## Requirements
 
