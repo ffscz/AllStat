@@ -1,10 +1,10 @@
 {
-    "version": "1.5.7",
-    "published": "2026-12-08T17:48:31Z",
-    "zip_url": "https://github.com/ffscz/AllStat/releases/download/v1.5.7/allstat-1.5.7.zip",
-    "sha256": "4fa857365fc9a205c30d3aaad4d240b05b1bdff67067b39ddd87604693e4ba3a",
-    "signature": "MEUCIHOpZA2WsAO7MepLm06pIICqPnSebziZS/W2QHXMTPkhAiEAv4zWSQKvDxavmAoOaIZNCduLHKAci+k9VSZDgkV1/DQ=",
+    "version": "1.5.8",
+    "published": "2026-12-09T19:21:55Z",
+    "zip_url": "https://github.com/ffscz/AllStat/releases/download/v1.5.8/allstat-1.5.8.zip",
+    "sha256": "20fab9e99e9b4349ec399bfeb856a7e7d174d2dcdcdc23d0ceb0554688902094",
+    "signature": "MEYCIQDCj5ya7xQuriGWbhq3e4dj7Xi3C8toVTbE8zL/brmGXwIhANAI2pSeTg1fxTovqMRStcJrZQQSDvltF43ud+uz+T47",
     "min_php": "8.1",
-    "html_url": "https://github.com/ffscz/AllStat/releases/tag/v1.5.7",
-    "notes": "* Oprava: tlačítka „Přidat účet“ a „Obnovit připojení“ v Google účtech a „Připojit přes\n   Facebook“ v Připojit Meta nic nedělala. Bezpečnostní pravidlo prohlížeče (Content Security\n   Policy) zablokovalo přechod na přihlášení Googlu a Facebooku. Na těchto dvou stránkách teď\n   smí formulář vést kromě AllStatu i na přihlášení Googlu, resp. Facebooku, ostatní stránky\n   zůstávají beze změny.\n * Bezpečnost: u instalace v kořeni webu (například subdoména) šlo po přihlášení přesměrovat\n   na cizí web adresou v parametru next. Návratová adresa teď smí vést jen dovnitř AllStatu."
+    "html_url": "https://github.com/ffscz/AllStat/releases/tag/v1.5.8",
+    "notes": "* Nové: kategorie zdrojů E-mailový marketing se zdroji Leadhub a Ecomail. AllStat stáhne\n   odeslané kampaně, A/B testy a SMS kampaně s čísly za celou dobu (doručeno, otevření,\n   prokliky, odhlášení, nedoručené, stížnosti na spam, objednávky a tržby), automatizace\n   a pop-upy, denní stav seznamů kontaktů a u Leadhubu i velikost segmentů. Detail zdroje\n   ukazuje dlaždice s grafem, kampaně v období, automatizace, seznamy a segmenty.\n * Leadhub: objednávky připsané kampaním podle zvoleného atribučního modelu. V souhrnu se\n   každá objednávka počítá jednou, i když ji Leadhub připíše více kampaním. AllStat ukládá jen\n   otisk čísla objednávky, žádné údaje zákazníka. Stačí jeden API token s oprávněními\n   campaigns:read, jobs:read, orders:read, interest_lists:read, subscriptions:read a\n   segments:read.\n * Ecomail: konverze a jejich hodnota z kampaní, počítané ke dni odeslání kampaně.\n * Připojení AI a report pro AI: e-mailové kampaně v get_source_metrics, nové datasety\n   email_campaigns a email_automations v query_data, oddíl E-mailový marketing v reportu\n   s vývojem po týdnech a návštěvami webu z e-mailů podle GA4, e-mail v Růstu kanálů\n   a v detect_changes.\n * Stahování historie e-mailových zdrojů pokračuje po dávkách, dokud není hotovo. Kampaň,\n   kterou poskytovatel opakovaně odmítne nebo u které selže, se odloží a nezdrží ostatní."
 }
