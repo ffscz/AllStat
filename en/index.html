@@ -35,7 +35,9 @@ a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
 .bars i{display:block;width:6px;border-radius:2px;background:#2563eb}.bars i:nth-child(1){height:13px;background:#60a5fa}.bars i:nth-child(2){height:22px}.bars i:nth-child(3){height:28px;background:#1d4ed8}
 h1{font-size:38px;line-height:1.15;margin:26px 0 10px;letter-spacing:-.01em}
 .lead{font-size:18px;color:var(--muted);max-width:44em;margin:0}
-.meta{margin-top:16px;color:var(--muted);font-size:14px}
+.meta{margin-top:16px;color:var(--muted);font-size:14px;display:flex;flex-wrap:wrap;gap:4px 20px}
+p,li,td,figcaption{text-wrap:pretty}
+h1,h2,h3,h4{text-wrap:balance}
 h2{font-size:26px;line-height:1.25;margin:60px 0 14px;padding-top:26px;border-top:1px solid var(--line);scroll-margin-top:16px}
 h2 .n{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 6px;border-radius:17px;background:var(--blue);color:#fff;font-size:16px;font-weight:700;margin-right:10px;vertical-align:3px}
 h3{font-size:19px;line-height:1.3;margin:32px 0 8px}
@@ -114,7 +116,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <div class="brand"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span> AllStat<nav class="lang no-print" aria-label="Language"><a href="../" hreflang="cs" lang="cs">Čeština</a><span aria-current="page" lang="en">English</span></nav></div>
   <h1>Installation guide</h1>
   <p class="lead">AllStat collects the statistics of your website and social networks in one place and stores them in your own database. This guide walks you through installing it on ordinary web hosting, step by step. Allow 30 minutes.</p>
-  <p class="meta">Guide for version 1.5.5 · <a href="https://github.com/ffscz/AllStat/releases/latest">Download AllStat</a> · <a href="https://github.com/ffscz/AllStat">Source code on GitHub</a><span class="no-print"> · <button type="button" class="print-btn" data-print>Print or save as PDF</button></span></p>
+  <p class="meta"><span>Guide for version 1.5.8</span><a href="https://github.com/ffscz/AllStat/releases/latest">Download AllStat</a><a href="https://github.com/ffscz/AllStat">Source code on GitHub</a><span class="no-print"><button type="button" class="print-btn" data-print>Print or save as PDF</button></span></p>
 </header>
 
 <nav class="toc" aria-label="Contents">
@@ -247,7 +249,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 
 <ol class="steps">
   <li><h4>Unpack the package on your computer</h4>
-    <p>Unpack the <code>allstat-1.5.5.zip</code> package (in Windows: right-click, “Extract All…”). This creates an <code>allstat</code> folder.</p></li>
+    <p>Unpack the <code>allstat-1.5.8.zip</code> package (in Windows: right-click, “Extract All…”). This creates an <code>allstat</code> folder.</p></li>
   <li><h4>Connect to your hosting</h4>
     <p>In FileZilla (or another FTP client), enter the host, user, password and port you got from your hosting provider. If your hosting offers an encrypted connection (FTPS or SFTP), choose it.</p></li>
   <li><h4>Open the website folder</h4>
@@ -331,7 +333,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 <h3>Running the installation</h3>
 <p>Click “Install AllStat”. Within a few seconds, the wizard does the following:</p>
 <ul>
-  <li>creates 40 tables in the database,</li>
+  <li>creates 43 tables in the database,</li>
   <li>saves the organization details and adds the first tracked website,</li>
   <li>saves the addresses for the AI connection based on your choice (you turn it on later in the “AI connectors” menu),</li>
   <li>creates the <code>config.php</code> file with the database access,</li>
@@ -505,6 +507,37 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <li>In Clarity you generate an access key (Settings, Data Export) and enter it in AllStat together with the project ID. Clarity allows only 10 requests per day per project.</li>
 </ul>
 
+<h3 id="email">Email marketing: Leadhub and&nbsp;Ecomail</h3>
+<p>Since version 1.5.8 AllStat has an Email marketing source category. It downloads sent campaigns (email, A/B test, SMS) with lifetime numbers since sending: delivered, opens, clicks, unsubscribes, bounces, spam complaints, orders and revenue. Also automations, pop-ups for Leadhub, and once a day the state of your contact lists. It writes nothing to the tools and stores no email addresses or contact names, only&nbsp;counts.</p>
+
+<h4 id="leadhub">Leadhub</h4>
+<ul>
+  <li>In Leadhub open Settings, Leadhub API. Only the business owner can see the token. If there is none, request one with the “Request a new token”&nbsp;button.</li>
+  <li>Open the token's detail, Edit, and in the Permissions field keep or add <code>campaigns:read</code>, <code>jobs:read</code>, <code>orders:read</code>, <code>interest_lists:read</code>, <code>subscriptions:read</code> and <code>segments:read</code>. One token is enough, even if another integration already uses it (for example sending orders from your e-shop). The permissions are only added, nothing else&nbsp;changes.</li>
+  <li>In AllStat paste the token into the API token field. Keep the attribution model at the default “24&nbsp;h after open, 7&nbsp;days after click” (the same one Leadhub shows), or choose a longer window. After a model change AllStat downloads the numbers of all campaigns&nbsp;again.</li>
+  <li>Click “Test connection” and then “Download history”. Leadhub needs a few seconds to compute the statistics of each campaign, so the download runs in batches and continues by itself. Whatever it does not finish, the daily cron&nbsp;completes.</li>
+  <li>Orders and revenue in the tiles count every order once. Leadhub, however, attributes an order to every campaign and automation the customer interacted with before buying, so the sum of the rows in the tables is often higher. AllStat stores only a hash of the order number, no customer&nbsp;data.</li>
+  <li>Revenue is in the main currency of the e-shop. Orders in another currency are not converted, the tile shows them separately (for example “1,500&nbsp;CZK +&nbsp;20&nbsp;EUR”).</li>
+</ul>
+
+<h4 id="ecomail">Ecomail</h4>
+<ul>
+  <li>In Ecomail open Account management, For developers, and copy the API key. <strong>Do not generate a new key</strong>: the old one would stop working, and so would other integrations that use it (e-shop,&nbsp;forms).</li>
+  <li>In AllStat paste the key into the API key field, the Account (name) field is only for your overview. Then click “Test connection” and “Download&nbsp;history”.</li>
+  <li>Orders and revenue are the conversions Ecomail attributed to the campaigns. They count on the day the campaign was sent, not on the day of purchase, so the last weeks may still grow. When Ecomail attributes one order to several campaigns, it counts for each of them. Ecomail does not state the currency of conversions, AllStat counts them in the website's main&nbsp;currency.</li>
+  <li>Ecomail knows conversions only when your e-shop is connected (integration or tracking code). Otherwise the effect of campaigns shows only in Google Analytics&nbsp;4 through the UTM parameters of the links (the “Website from emails” section of the&nbsp;report).</li>
+  <li>The Ecomail API does not provide segment&nbsp;sizes.</li>
+</ul>
+
+<h4 id="email-cisla">How to read the email&nbsp;numbers</h4>
+<ul>
+  <li>The open rate is approximate: Apple Mail and some mailboxes load images by themselves and inflate opens. The click rate is more reliable. Rates are computed from delivered&nbsp;emails.</li>
+  <li>SMS campaigns are listed among campaigns but do not count towards sent emails and&nbsp;rates.</li>
+  <li>AllStat records the trend of subscribers and segments only from the moment you connect, the tools do not provide historical&nbsp;counts.</li>
+  <li>Numbers of campaigns younger than 45&nbsp;days and of automations are refreshed on every download, older campaigns once every 7&nbsp;days. Campaigns older than the data retention period (3&nbsp;years by default) are not&nbsp;downloaded.</li>
+  <li>The note “odloženo po chybě” (postponed after an error) in the download summary means the tool returned an error for some campaigns. AllStat tries them again in an hour, after a repeated error later, at most in a week. The other campaigns keep downloading. The message “This connection is already downloading” means the cron or a download from another window is running right&nbsp;now.</li>
+</ul>
+
 <h3 id="google-ucty">Google accounts: many websites with one sign-in</h3>
 <p>If you manage many websites (an agency, many clients), you do not have to fill in the Property ID, Client ID and secret for each website. In the “Google accounts” menu, you connect one or more Google accounts and pick the websites from their Google Analytics 4 and Search Console from a list.</p>
 <ol>
@@ -610,7 +643,7 @@ RewriteRule ^\.well-known/oauth-protected-resource/allstat(?:/mcp)?/?$ /allstat/
     <tr><td><code>get_report</code></td><td>a ready-made analytics report for a website or a single source over a period</td></tr>
     <tr><td><code>get_channel_growth</code></td><td>the monthly trend of each channel’s main metric over 3, 6 or 12 months</td></tr>
     <tr><td><code>get_overview</code></td><td>an overview of a website from Google Analytics 4 and Search Console</td></tr>
-    <tr><td><code>get_source_metrics</code></td><td>metrics of one source: social networks, ads, YouTube, Clarity, Bing Webmaster, Google Business Profile, Seznam Webmaster</td></tr>
+    <tr><td><code>get_source_metrics</code></td><td>metrics of one source: social networks, ads, YouTube, Clarity, Bing Webmaster, Google Business Profile, Seznam Webmaster, email marketing (Leadhub, Ecomail)</td></tr>
     <tr><td><code>get_top_content</code></td><td>the best posts and videos over a period</td></tr>
     <tr><td><code>get_search_queries</code></td><td>queries and pages from Google search</td></tr>
     <tr><td><code>get_funnel</code></td><td>a website’s funnels: steps, drop-off between them and a breakdown by channel, source or campaign</td></tr>
@@ -803,11 +836,11 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
 <table>
   <thead><tr><th>Item</th><th>Value</th></tr></thead>
   <tbody>
-    <tr><td>Package version</td><td>1.5.5</td></tr>
+    <tr><td>Package version</td><td>1.5.8</td></tr>
     <tr><td>License</td><td>GNU GPL version 3 (the <code>LICENSE</code> file), source code and updates at github.com/ffscz/AllStat</td></tr>
     <tr><td>Application language</td><td>Czech, Slovak and English</td></tr>
     <tr><td>Server requirements</td><td>PHP 8.1 or newer (8.3 recommended), MySQL 5.7.8 or newer or MariaDB 10.3 or newer, Apache or LiteSpeed (nginx with custom rules, see chapter 10)</td></tr>
-    <tr><td>Database</td><td>40 tables, InnoDB, utf8mb4 encoding, utf8mb4_czech_ci collation</td></tr>
+    <tr><td>Database</td><td>43 tables, InnoDB, utf8mb4 encoding, utf8mb4_czech_ci collation</td></tr>
     <tr><td>Browsers</td><td>modern browsers (Chrome, Edge, Firefox, Safari), tested in Chrome</td></tr>
     <tr><td>Data storage</td><td>everything in your database. AllStat does not send your data to the author or to third parties, it only calls the services you connect yourself</td></tr>
     <tr><td>Encryption</td><td>sign-ins to services are stored encrypted (AES-256-GCM) with the key from the <code>config-keys.php</code> file, and user passwords as a secure hash</td></tr>
@@ -839,7 +872,7 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
 </main>
 
 <footer>
-  AllStat, version 1.5.5 · Installation guide. The screenshots show sample data.
+  AllStat installation guide, version 1.5.8. The screenshots show sample data.
 </footer>
 
 </div>

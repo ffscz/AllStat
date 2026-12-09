@@ -35,7 +35,9 @@ a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}
 .bars i{display:block;width:6px;border-radius:2px;background:#2563eb}.bars i:nth-child(1){height:13px;background:#60a5fa}.bars i:nth-child(2){height:22px}.bars i:nth-child(3){height:28px;background:#1d4ed8}
 h1{font-size:38px;line-height:1.15;margin:26px 0 10px;letter-spacing:-.01em}
 .lead{font-size:18px;color:var(--muted);max-width:44em;margin:0}
-.meta{margin-top:16px;color:var(--muted);font-size:14px}
+.meta{margin-top:16px;color:var(--muted);font-size:14px;display:flex;flex-wrap:wrap;gap:4px 20px}
+p,li,td,figcaption{text-wrap:pretty}
+h1,h2,h3,h4{text-wrap:balance}
 h2{font-size:26px;line-height:1.25;margin:60px 0 14px;padding-top:26px;border-top:1px solid var(--line);scroll-margin-top:16px}
 h2 .n{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 6px;border-radius:17px;background:var(--blue);color:#fff;font-size:16px;font-weight:700;margin-right:10px;vertical-align:3px}
 h3{font-size:19px;line-height:1.3;margin:32px 0 8px}
@@ -114,7 +116,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <div class="brand"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span> AllStat<nav class="lang no-print" aria-label="Jazyk"><span aria-current="page" lang="cs">Čeština</span><a href="en/" hreflang="en" lang="en">English</a></nav></div>
   <h1>Instalační příručka</h1>
   <p class="lead">AllStat sbírá na jednom místě statistiky vašeho webu a sociálních sítí a ukládá je do vaší vlastní databáze. Tahle příručka vás provede instalací na běžný webhosting, krok za krokem. Počítejte s 30 minutami.</p>
-  <p class="meta">Návod k verzi 1.5.5 · <a href="https://github.com/ffscz/AllStat/releases/latest">Stáhnout AllStat</a> · <a href="https://github.com/ffscz/AllStat">Zdrojový kód na GitHubu</a><span class="no-print"> · <button type="button" class="print-btn" data-print>Vytisknout nebo uložit jako PDF</button></span></p>
+  <p class="meta"><span>Návod k&nbsp;verzi 1.5.8</span><a href="https://github.com/ffscz/AllStat/releases/latest">Stáhnout AllStat</a><a href="https://github.com/ffscz/AllStat">Zdrojový kód na GitHubu</a><span class="no-print"><button type="button" class="print-btn" data-print>Vytisknout nebo uložit jako PDF</button></span></p>
 </header>
 
 <nav class="toc" aria-label="Obsah">
@@ -247,7 +249,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 
 <ol class="steps">
   <li><h4>Rozbalte balíček v počítači</h4>
-    <p>Balíček <code>allstat-1.5.5.zip</code> rozbalte (ve Windows: pravé tlačítko, „Extrahovat vše“). Vznikne složka <code>allstat</code>.</p></li>
+    <p>Balíček <code>allstat-1.5.8.zip</code> rozbalte (ve Windows: pravé tlačítko, „Extrahovat vše“). Vznikne složka <code>allstat</code>.</p></li>
   <li><h4>Připojte se k hostingu</h4>
     <p>V programu FileZilla (nebo jiném FTP klientu) zadejte server, uživatele, heslo a port, které jste dostali od poskytovatele hostingu. Když hosting nabízí šifrované spojení (FTPS nebo SFTP), zvolte ho.</p></li>
   <li><h4>Otevřete složku webu</h4>
@@ -331,7 +333,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 <h3>Spuštění instalace</h3>
 <p>Klikněte na „Nainstalovat AllStat“. Za několik sekund průvodce udělá tohle:</p>
 <ul>
-  <li>vytvoří v databázi 40 tabulek,</li>
+  <li>vytvoří v databázi 43 tabulek,</li>
   <li>uloží údaje o organizaci a přidá první sledovaný web,</li>
   <li>uloží adresy pro připojení AI podle vaší volby (zapnete je až v menu „AI konektory“),</li>
   <li>vytvoří soubor <code>config.php</code> s přístupem k databázi,</li>
@@ -505,6 +507,37 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <li>V Clarity vygenerujete přístupový klíč (Settings, Data Export) a vložíte ho do AllStatu spolu s ID projektu. Clarity povoluje jen 10 dotazů denně na projekt.</li>
 </ul>
 
+<h3 id="email">E-mailový marketing: Leadhub&nbsp;a&nbsp;Ecomail</h3>
+<p>Od verze 1.5.8 má AllStat kategorii zdrojů E-mailový marketing. Stáhne odeslané kampaně (e-mail, A/B&nbsp;test, SMS) s&nbsp;čísly za celou dobu od odeslání: doručeno, otevření, prokliky, odhlášení, nedoručené, stížnosti na spam, objednávky a&nbsp;tržby. K&nbsp;tomu automatizace, u&nbsp;Leadhubu i&nbsp;pop-upy, a&nbsp;jednou denně stav seznamů kontaktů. Do nástrojů nic nezapisuje a&nbsp;neukládá e-maily ani jména kontaktů, jen&nbsp;počty.</p>
+
+<h4 id="leadhub">Leadhub</h4>
+<ul>
+  <li>V&nbsp;Leadhubu otevřete Nastavení, Leadhub API. Token vidí jen vlastník podniku. Když tam žádný není, požádejte o&nbsp;něj tlačítkem „Zažádat o&nbsp;nový&nbsp;token“.</li>
+  <li>U&nbsp;tokenu otevřete detail, Upravit, a&nbsp;v&nbsp;poli Oprávnění nechte nebo přidejte <code>campaigns:read</code>, <code>jobs:read</code>, <code>orders:read</code>, <code>interest_lists:read</code>, <code>subscriptions:read</code> a&nbsp;<code>segments:read</code>. Stačí jeden token, i&nbsp;když ho už používá jiné napojení (například posílání objednávek z&nbsp;e-shopu). Oprávnění se jen přidají, nic jiného se&nbsp;nezmění.</li>
+  <li>V&nbsp;AllStatu vložte token do pole API token. Atribuční model nechte na výchozím „24&nbsp;h po otevření, 7&nbsp;dní po prokliku“ (stejný ukazuje Leadhub), nebo vyberte delší okno. Po změně modelu AllStat čísla všech kampaní stáhne&nbsp;znovu.</li>
+  <li>Klikněte na „Otestovat napojení“ a&nbsp;pak na „Stáhnout historii“. Leadhub počítá statistiky každé kampaně několik sekund, proto stahování běží po dávkách a&nbsp;samo pokračuje. Co nestihne, dotáhne denní&nbsp;cron.</li>
+  <li>Objednávky a&nbsp;tržby v&nbsp;dlaždicích počítají každou objednávku jednou. Leadhub ale objednávku připíše každé kampani a&nbsp;automatizaci, se kterou zákazník před nákupem pracoval, proto bývá součet řádků v&nbsp;tabulkách vyšší. AllStat ukládá jen otisk čísla objednávky, žádné údaje&nbsp;zákazníka.</li>
+  <li>Tržby jsou v&nbsp;hlavní měně e-shopu. Objednávky v&nbsp;jiné měně se nepřepočítávají, dlaždice je ukáže zvlášť (například „1&nbsp;500&nbsp;CZK +&nbsp;20&nbsp;EUR“).</li>
+</ul>
+
+<h4 id="ecomail">Ecomail</h4>
+<ul>
+  <li>V&nbsp;Ecomailu otevřete Správa účtu, Pro vývojáře, a&nbsp;zkopírujte API klíč. <strong>Nový klíč negenerujte</strong>: starý by přestal platit a&nbsp;s&nbsp;ním i&nbsp;jiná napojení, která ho používají (například e-shop nebo&nbsp;formuláře).</li>
+  <li>V&nbsp;AllStatu vložte klíč do pole API klíč, pole Účet (název) slouží jen pro přehled. Pak klikněte na „Otestovat napojení“ a&nbsp;„Stáhnout&nbsp;historii“.</li>
+  <li>Objednávky a&nbsp;tržby jsou konverze, které Ecomail připsal kampaním. Počítají se ke dni odeslání kampaně, ne ke dni nákupu, takže poslední týdny mohou ještě narůst. Když Ecomail připíše jednu objednávku více kampaním, započte se u&nbsp;každé z&nbsp;nich. Měnu konverzí Ecomail neuvádí, AllStat je počítá v&nbsp;hlavní měně&nbsp;webu.</li>
+  <li>Konverze Ecomail zná, jen když je napojený e-shop (integrace nebo trackovací kód). Jinak je účinek kampaní vidět jen v&nbsp;Google Analytics&nbsp;4&nbsp;podle UTM parametrů v&nbsp;odkazech (oddíl „Web z&nbsp;e-mailů“&nbsp;v&nbsp;reportu).</li>
+  <li>Velikost segmentů API Ecomailu&nbsp;nedává.</li>
+</ul>
+
+<h4 id="email-cisla">Jak číst e-mailová&nbsp;čísla</h4>
+<ul>
+  <li>Míra otevření je orientační: Apple Mail a&nbsp;některé schránky načítají obrázky samy a&nbsp;otevření nadsazují. Spolehlivější je míra prokliku. Míry se počítají z&nbsp;doručených&nbsp;e-mailů.</li>
+  <li>SMS kampaně jsou ve výpisu kampaní, do odeslaných e-mailů a&nbsp;měr se&nbsp;nepočítají.</li>
+  <li>Vývoj odběratelů a&nbsp;segmentů AllStat zaznamenává až od napojení, historii počtů nástroje&nbsp;nedávají.</li>
+  <li>Čísla kampaní mladších 45&nbsp;dní a&nbsp;automatizací se obnovují při každém stažení, starší kampaně jednou za 7&nbsp;dní. Kampaně starší než nastavená doba uchování dat (výchozí 3&nbsp;roky) se&nbsp;nestahují.</li>
+  <li>Hláška „odloženo po chybě“ znamená, že nástroj u&nbsp;některých kampaní vrátil chybu. AllStat je zkusí znovu za hodinu, při opakované chybě později, nejdéle za týden. Ostatní kampaně se stahují dál. Hláška „Stahování tohoto napojení už běží“ znamená, že právě běží cron nebo stahování z&nbsp;jiného&nbsp;okna.</li>
+</ul>
+
 <h3 id="google-ucty">Google účty: víc webů jedním přihlášením</h3>
 <p>Spravujete-li víc webů (agentura, víc klientů), nemusíte u každého webu vyplňovat Property ID, Client ID a secret. V menu „Google účty“ připojíte jeden nebo víc Google účtů a weby z jejich Google Analytics 4 a Search Console vyberete ze seznamu.</p>
 <ol>
@@ -610,7 +643,7 @@ RewriteRule ^\.well-known/oauth-protected-resource/allstat(?:/mcp)?/?$ /allstat/
     <tr><td><code>get_report</code></td><td>hotový analytický report webu nebo jednoho zdroje za období</td></tr>
     <tr><td><code>get_channel_growth</code></td><td>měsíční vývoj hlavní metriky každého kanálu za 3, 6 nebo 12 měsíců</td></tr>
     <tr><td><code>get_overview</code></td><td>přehled webu z Google Analytics 4 a Search Console</td></tr>
-    <tr><td><code>get_source_metrics</code></td><td>metriky jednoho zdroje: sociální sítě, reklamy, YouTube, Clarity, Bing Webmaster, Google Business Profile, Seznam Webmaster</td></tr>
+    <tr><td><code>get_source_metrics</code></td><td>metriky jednoho zdroje: sociální sítě, reklamy, YouTube, Clarity, Bing Webmaster, Google Business Profile, Seznam Webmaster, e-mailový marketing (Leadhub, Ecomail)</td></tr>
     <tr><td><code>get_top_content</code></td><td>nejlepší příspěvky a videa za období</td></tr>
     <tr><td><code>get_search_queries</code></td><td>dotazy a stránky z Google vyhledávání</td></tr>
     <tr><td><code>get_funnel</code></td><td>trychtýře webu: kroky, úbytek mezi nimi a rozpad podle kanálu, zdroje nebo kampaně</td></tr>
@@ -803,11 +836,11 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
 <table>
   <thead><tr><th>Údaj</th><th>Hodnota</th></tr></thead>
   <tbody>
-    <tr><td>Verze balíčku</td><td>1.5.5</td></tr>
+    <tr><td>Verze balíčku</td><td>1.5.8</td></tr>
     <tr><td>Licence</td><td>GNU GPL verze 3 (soubor <code>LICENSE</code>), zdrojový kód a aktualizace na github.com/ffscz/AllStat</td></tr>
     <tr><td>Jazyk aplikace</td><td>čeština, slovenština a angličtina</td></tr>
     <tr><td>Požadavky na server</td><td>PHP 8.1 a novější (doporučeno 8.3), MySQL 5.7.8 a novější nebo MariaDB 10.3 a novější, Apache nebo LiteSpeed (nginx s vlastními pravidly, viz kapitola 10)</td></tr>
-    <tr><td>Databáze</td><td>40 tabulek, InnoDB, kódování utf8mb4, kolace utf8mb4_czech_ci</td></tr>
+    <tr><td>Databáze</td><td>43 tabulek, InnoDB, kódování utf8mb4, kolace utf8mb4_czech_ci</td></tr>
     <tr><td>Prohlížeče</td><td>moderní prohlížeče (Chrome, Edge, Firefox, Safari), vyzkoušeno v Chrome</td></tr>
     <tr><td>Ukládání dat</td><td>vše ve vaší databázi. AllStat neposílá vaše data autorovi ani třetím stranám, volá jen služby, které sami napojíte</td></tr>
     <tr><td>Šifrování</td><td>přihlášení ke službám se ukládají šifrovaně (AES-256-GCM) klíčem ze souboru <code>config-keys.php</code>, hesla uživatelů jako bezpečný hash</td></tr>
@@ -839,7 +872,7 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
 </main>
 
 <footer>
-  AllStat, verze 1.5.5 · Instalační příručka. Obrázky ukazují ukázková data.
+  Instalační příručka AllStatu, verze 1.5.8. Obrázky ukazují ukázková data.
 </footer>
 
 </div>
