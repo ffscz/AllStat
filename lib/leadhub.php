@@ -186,7 +186,7 @@ function allstat_leadhub_campaigns(string $base, string $token): array
 /** Základní údaje kampaně ze seznamu → sloupce email_campaigns (bez statistik). */
 function allstat_leadhub_campaign_fields(array $c, string $kind): array
 {
-    $isSend = in_array($kind, ALLSTAT_EMAIL_SEND_KINDS, true);
+    $isSend = in_array($kind, ALLSTAT_EMAIL_ONE_OFF_KINDS, true);
     $when = allstat_leadhub_time($isSend ? ($c['scheduled_date'] ?? $c['created_date'] ?? null) : ($c['created_date'] ?? null));
     $utm = is_array($c['utm'] ?? null) ? $c['utm'] : [];
 

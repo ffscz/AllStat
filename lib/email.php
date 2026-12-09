@@ -11,7 +11,7 @@
  *
  * provider_metrics_daily, klíče přepočítává allstat_email_rebuild_daily z tabulek výše (dimension ''):
  *   emails_sent, delivered, unique_opens, unique_clicks, unsubscribes, bounces, spam_complaints:
- *     jednorázové kampaně (campaign, ab, sms) podle dne odeslání, celoživotní čísla kampaně;
+ *     jednorázové e-mailové kampaně (campaign, ab) podle dne odeslání, celoživotní čísla kampaně;
  *   orders, revenue: Leadhub připsané objednávky podle dne objednávky, každá jednou;
  *     Ecomail konverze jednorázových kampaní podle dne odeslání.
  * Denní snímky, stav k datu, NESČÍTAT (allstat_email_snapshot):
@@ -19,8 +19,10 @@
  *   segment_users (dimension = segment), automation_sent_total (odesláno všemi automatizacemi od začátku).
  */
 
-/** Druhy kampaní, které jsou jednorázovým odesláním a sčítají se do denních metrik. */
-const ALLSTAT_EMAIL_SEND_KINDS = ['campaign', 'ab', 'sms'];
+/** Jednorázově odeslané e-maily: sčítají se do denních metrik a měr (SMS ne, neměla by otevření a zkreslila by míry). */
+const ALLSTAT_EMAIL_SEND_KINDS = ['campaign', 'ab'];
+/** Všechna jednorázová odeslání (den odeslání, výpis kampaní), včetně SMS. */
+const ALLSTAT_EMAIL_ONE_OFF_KINDS = ['campaign', 'ab', 'sms'];
 /** Kampaně mladší než tolik dní se obnovují při každém běhu (atribuce objednávek je nejvýš 30 dní), starší jednou za REFRESH_DAYS. */
 const ALLSTAT_EMAIL_RECENT_DAYS = 45;
 const ALLSTAT_EMAIL_REFRESH_DAYS = 7;
@@ -95,8 +97,7 @@ function allstat_email_plan(array $eligible, array $known, string $today): array
         $k = $known[$id] ?? [];
         $statsAt = (string) ($k['stats_at'] ?? '');
         $ordersAt = (string) ($k['orders_at'] ?? '');
-        $isSend = in_array($kind, ALLSTAT_EMAIL_SEND_KINDS, true);
-        $live = !$isSend || $date >= $recentFrom;
+        $live = !in_array($kind, ALLSTAT_EMAIL_ONE_OFF_KINDS, true) || $date >= $recentFrom;
         $needStats = $statsAt === '' || $live || $statsAt < $staleBefore;
         $needOrders = $kind !== 'popup' && ($ordersAt === '' || $live || $ordersAt < $staleBefore);
         if (!$needStats && !$needOrders) {
@@ -305,10 +306,10 @@ function allstat_get_email_summary(PDO $pdo, int $connectionId, string $start, s
     return $row + allstat_email_rates($row) + ['currency' => allstat_email_currency($pdo, $connectionId)];
 }
 
-/** Jednorázové kampaně odeslané v období, nejnovější první, s mírami. */
+/** Jednorázové kampaně (i SMS) odeslané v období, nejnovější první, s mírami. */
 function allstat_get_email_campaigns(PDO $pdo, int $connectionId, string $start, string $end, int $limit = 50): array
 {
-    $kinds = "'" . implode("','", ALLSTAT_EMAIL_SEND_KINDS) . "'";
+    $kinds = "'" . implode("','", ALLSTAT_EMAIL_ONE_OFF_KINDS) . "'";
     $rows = allstat_fetch_all($pdo, "
         SELECT campaign_id, kind, name, subject, state, metric_date, sent_at, utm_campaign, recipients, delivered, opens, unique_opens,
                clicks, unique_clicks, bounces, spam_complaints, unsubscribes, orders, revenue, new_orders, new_revenue, currency, attribution_model, stats_at

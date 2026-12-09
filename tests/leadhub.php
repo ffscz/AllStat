@@ -36,7 +36,9 @@ $campaigns = [
     $campaign('E', 'incremental-emailing', 'active', null, 'Opuštěný košík'),
     $campaign('F', 'popup', 'active', null, 'Soutěž'),
     $campaign('G', 'incremental-emailing', 'draft', null, 'Rozpracovaná automatizace'),
+    $campaign('H', 'targeted-sms', 'sent', '2026-11-15T10:00:00Z', 'SMS výprodej'),
 ];
+$fillers = 22 - count($campaigns);
 for ($i = 1; count($campaigns) < 22; $i++) {
     $campaigns[] = $campaign('OLD' . $i, 'targeted-emailing', 'sent', sprintf('2025-03-%02dT08:00:00Z', $i), 'Stará ' . $i);
 }
@@ -50,6 +52,7 @@ $stats = [
     'A' => $stat(100, 98, 40, 10, 1, 2, 150000),
     'B' => $stat(200, 196, 60, 20, 2, 2, 52000),
     'E' => $stat(500, 490, 300, 80, 3, 1, 100000),
+    'H' => $stat(50, 49, 0, 5, 0, 0, 0),
     'F' => ['impressions_teaser_count' => 900, 'impressions_content_count' => 400, 'reach_count' => 350, 'leads_count' => 25],
 ];
 $order = static fn (string $id, string $date, int $cents, string $currency = 'CZK'): array => ['order_id' => $id, 'date' => $date, 'value_cents' => $cents, 'currency' => $currency];
@@ -165,7 +168,7 @@ try {
     $sum = static fn (string $key, string $dim = ''): float => (float) $pdo->query("SELECT COALESCE(SUM(metric_value), 0) FROM provider_metrics_daily WHERE connection_id = 21 AND metric_key = " . $pdo->quote($key) . ' AND dimension = ' . $pdo->quote($dim))->fetchColumn();
     $day = static fn (string $key, string $date): float => (float) $pdo->query("SELECT COALESCE(SUM(metric_value), 0) FROM provider_metrics_daily WHERE connection_id = 21 AND dimension = '' AND metric_key = " . $pdo->quote($key) . ' AND metric_date = ' . $pdo->quote($date))->fetchColumn();
     check($day('emails_sent', '2026-11-10') === 100.0 && $day('emails_sent', '2026-11-21') === 200.0, 'odeslané e-maily podle dne odeslání');
-    check($sum('emails_sent') === 300.0 + 100.0 * 15, 'automatizace se do denních odeslání nesčítají');
+    check($sum('emails_sent') === 300.0 + 100.0 * $fillers, 'automatizace ani SMS se do odeslaných e-mailů nesčítají');
     check($sum('orders') === 3.0, 'objednávka připsaná více kampaním se počítá jednou (3, ne 5)');
     check($sum('revenue') === 1500.0 && $sum('revenue', 'EUR') === 20.0, 'tržby v hlavní měně zvlášť od EUR (1 500 Kč + 20 EUR)');
     check($day('orders', '2026-11-10') === 1.0 && $day('orders', '2026-11-21') === 1.0, 'objednávky podle dne objednávky');
@@ -196,7 +199,7 @@ try {
     check($tiles['revenue'] === allstat_number(1500, 0) . ' CZK' && !isset($tiles['subscribers']), 'tržby s měnou, odběratelé jen když je snímek v období');
     check(count($kpis['labels']) === count($kpis['metrics'][0]['series']), 'řada grafu odpovídá popiskům');
     $camps = allstat_get_email_campaigns($pdo, 21, '2026-11-01', '2026-11-30');
-    check(array_column($camps, 'campaign_id') === ['B', 'A'] && $camps[1]['click_rate'] === round(10 / 98 * 100, 1), 'kampaně v období od nejnovější, míra prokliku');
+    check(array_column($camps, 'campaign_id') === ['B', 'H', 'A'] && $camps[2]['click_rate'] === round(10 / 98 * 100, 1), 'kampaně v období od nejnovější i s SMS, míra prokliku');
     $autos = allstat_get_email_automations($pdo, 21);
     check(array_column($autos, 'campaign_id') === ['E', 'F'], 'automatizace a pop-upy bez konceptů');
     $summary = allstat_get_email_summary($pdo, 21, '2026-11-01', '2026-11-30');
