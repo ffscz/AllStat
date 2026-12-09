@@ -376,5 +376,5 @@ function allstat_leadhub_test(array $connection, string $token): array
         return ['ok' => false, 'http' => (int) $resp['status'], 'message' => allstat_leadhub_error($resp)];
     }
 
-    return ['ok' => true, 'http' => 200, 'message' => t('Leadhub odpovídá, token čte kampaně ({count} na první stránce). Statistiky, listy a segmenty potřebují i oprávnění jobs:read, orders:read, interest_lists:read, subscriptions:read a segments:read.', ['count' => count($resp['json'])])];
+    return ['ok' => true, 'http' => 200, 'message' => t('Leadhub odpovídá a token čte kampaně. Když stahování nahlásí chybějící oprávnění, doplň u tokenu jobs:read, orders:read, interest_lists:read, subscriptions:read a segments:read.')];
 }
