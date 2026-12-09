@@ -387,6 +387,9 @@ function allstat_email_kind_label(string $kind): string
 /**
  * Záložky metrik a graf detailu e-mailového zdroje. Součty se sčítají po periodách, odběratelé jsou stav
  * (poslední hodnota v periodě, mezery dopočítané předchozí). Míry počítané ze součtů periody.
+ * Kampaně chodí jednou za čas: graf má každý den od prvních dat (dny bez odeslání = 0), jinak by čára
+ * spojila dvě kampaně a ukázala souvislé odesílání. Míra bez doručených e-mailů a odběratelé před prvním
+ * snímkem jsou null (graf je přeskočí).
  */
 function allstat_get_email_kpis(PDO $pdo, int $domainId, int $connectionId, string $start, string $end, string $granularity = 'day'): array
 {
@@ -423,6 +426,15 @@ function allstat_get_email_kpis(PDO $pdo, int $domainId, int $connectionId, stri
         $buckets[$pk][$k] = ($buckets[$pk][$k] ?? 0.0) + $v;
         $sum[$k] += $v;
     }
+    if ($rows !== []) {
+        $last = min($end, date('Y-m-d'));
+        for ($d = new DateTimeImmutable((string) $rows[0]['metric_date']); $d->format('Y-m-d') <= $last; $d = $d->modify('+1 day')) {
+            $day = $d->format('Y-m-d');
+            $pk = allstat_period_key($day, $granularity);
+            $buckets[$pk] ??= [];
+            $bounds[$pk] = [min($bounds[$pk][0] ?? $day, $day), max($bounds[$pk][1] ?? $day, $day)];
+        }
+    }
     ksort($buckets);
     $labels = [];
     $carry = null;
@@ -438,9 +450,10 @@ function allstat_get_email_kpis(PDO $pdo, int $domainId, int $connectionId, stri
 
     $series = static fn (string $k): array => array_map(static fn (array $b): float => round((float) ($b[$k] ?? 0), 2), array_values($buckets));
     $rateSeries = static fn (string $num): array => array_map(
-        static fn (array $b): float => (float) ($b['delivered'] ?? 0) > 0 ? round((float) ($b[$num] ?? 0) / (float) $b['delivered'] * 100, 2) : 0.0,
+        static fn (array $b): ?float => (float) ($b['delivered'] ?? 0) > 0 ? round((float) ($b[$num] ?? 0) / (float) $b['delivered'] * 100, 2) : null,
         array_values($buckets)
     );
+    $snapshotSeries = static fn (string $k): array => array_map(static fn (array $b): ?float => isset($b[$k]) ? round((float) $b[$k], 2) : null, array_values($buckets));
     $currency = allstat_email_currency($pdo, $connectionId);
     $meta = allstat_provider_metric_meta('leadhub');
     $defs = [
@@ -455,7 +468,7 @@ function allstat_get_email_kpis(PDO $pdo, int $domainId, int $connectionId, stri
             ['label' => t('Míra odhlášení'), 'icon' => 'user-minus', 'color' => 'rose', 'tooltip' => t('Odhlášení ÷ doručené e-maily. Nad 0,5 % na kampaň stojí za kontrolu obsahu nebo frekvence.')]],
     ];
     if ($lastSubscribers !== null) {
-        $defs[] = ['subscribers', $lastSubscribers, allstat_number($lastSubscribers, 0), $series('subscribers'), $meta['subscribers']];
+        $defs[] = ['subscribers', $lastSubscribers, allstat_number($lastSubscribers, 0), $snapshotSeries('subscribers'), $meta['subscribers']];
     }
 
     $metrics = [];

@@ -198,6 +198,9 @@ try {
     check($tiles['emails_sent'] === allstat_number(300, 0) && $tiles['open_rate'] === allstat_percent(round(100 / 294 * 100, 1), 1), 'dlaždice: odesláno 300, míra otevření z doručených');
     check($tiles['revenue'] === allstat_number(1500, 0) . ' CZK' && !isset($tiles['subscribers']), 'tržby s měnou, odběratelé jen když je snímek v období');
     check(count($kpis['labels']) === count($kpis['metrics'][0]['series']), 'řada grafu odpovídá popiskům');
+    check(count($kpis['labels']) === 21 && $kpis['metrics'][0]['series'][1] === 0.0, 'graf má každý den od prvních dat (10. až 30. 11.), dny bez odeslání jsou nula');
+    $openSeries = array_column($kpis['metrics'], 'series', 'key')['open_rate'];
+    check($openSeries[1] === null && $openSeries[0] === round(40 / 98 * 100, 2), 'míra otevření jen ve dnech s odeslanými e-maily');
     $camps = allstat_get_email_campaigns($pdo, 21, '2026-11-01', '2026-11-30');
     check(array_column($camps, 'campaign_id') === ['B', 'H', 'A'] && $camps[2]['click_rate'] === round(10 / 98 * 100, 1), 'kampaně v období od nejnovější i s SMS, míra prokliku');
     $autos = allstat_get_email_automations($pdo, 21);
