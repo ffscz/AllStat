@@ -1885,7 +1885,8 @@ function allstat_share_web_from_email(PDO $pdo, int $domainId, string $start, st
             WHERE domain_id = ? AND metric_date BETWEEN ? AND ? AND medium REGEXP 'e-?mail|newsletter'
             GROUP BY source, medium, campaign ORDER BY s DESC LIMIT 15", [$domainId, $start, $end]);
         foreach ($utm as $u) {
-            $rows[] = ['UTM ' . $u['source'] . ' / ' . $u['medium'] . ' / ' . ((string) $u['campaign'] !== '' ? $u['campaign'] : '(bez kampaně)'), allstat_number((int) $u['s']), allstat_number((int) $u['c'])];
+            $campaign = in_array(strtolower((string) $u['campaign']), ['', '(not set)'], true) ? '(bez kampaně)' : (string) $u['campaign'];
+            $rows[] = ['UTM ' . $u['source'] . ' / ' . $u['medium'] . ' / ' . $campaign, allstat_number((int) $u['s']), allstat_number((int) $u['c'])];
         }
         if (!$utm) {
             $rows[] = ['UTM s médiem email nebo newsletter', 'žádné (odkazy v e-mailech nenesou UTM, nebo mají jiné medium)', '–'];

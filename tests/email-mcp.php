@@ -166,6 +166,9 @@ try {
     check(!empty($err['isError']), 'neplatný filtr vrátí chybu');
 
     echo "get_report\n";
+    $pdo->exec("INSERT INTO traffic_sources_daily (domain_id, metric_date, source, sessions, conversions) VALUES (1, '2026-11-12', 'Email', 40, 3), (1, '2026-11-12', 'Organic Search', 500, 9)");
+    $pdo->exec("INSERT INTO utm_daily (domain_id, metric_date, campaign, source, medium, sessions, conversions) VALUES
+        (1, '2026-11-12', 'listopad', 'leadhub', 'newsletter', 30, 2), (1, '2026-11-12', '(not set)', 'leadhub', 'email', 10, 1), (1, '2026-11-12', 'brand', 'google', 'cpc', 99, 5)");
     $rep = mcp($pdo, 'get_report', $nov + ['source_id' => 21, 'format' => 'json']);
     $payload = $rep['report'] ?? $rep;
     $titles = array_column($payload['sections'] ?? [], 'title');
@@ -179,6 +182,8 @@ try {
     check(str_contains($md, 'Poznámka k e-mailům') && str_contains($md, 'nesčítají'), 'poznámka k e-mailům v Markdownu');
     $trend = array_values(array_filter($payload['sections'], static fn (array $sec): bool => str_starts_with($sec['title'], 'Vývoj po týdnech')))[0]['rows'] ?? [];
     check(count($trend) === 6 && $trend[1][0] === 'od 2. 11. 2026' && $trend[1][1] === '0' && $trend[2][1] === '100' && str_contains($trend[0][0], 'neúplný'), 'vývoj po týdnech i s týdny bez kampaně (nula)');
+    $web = array_values(array_filter($payload['sections'], static fn (array $sec): bool => str_starts_with($sec['title'], 'Web z e-mailů')))[0]['rows'] ?? [];
+    check(array_column($web, 1, 0) === ['Kanál Email (GA4)' => '40', 'UTM leadhub / newsletter / listopad' => '30', 'UTM leadhub / email / (bez kampaně)' => '10'], 'web z e-mailů: kanál Email a UTM s médiem e-mail, bez reklamy, (not set) jako bez kampaně');
     $ov = mcp($pdo, 'get_report', $nov + ['format' => 'json']);
     $ovPayload = $ov['report'] ?? $ov;
     $emailOv = array_values(array_filter($ovPayload['sections'], static fn (array $sec): bool => str_starts_with($sec['title'], 'E-mailový marketing')));
