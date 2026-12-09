@@ -393,7 +393,7 @@ function allstat_engine_ecomail(PDO $pdo, array $config, array $connection, stri
 
     // 4) Seznamy kontaktů: jednou denně, jen když zbývá čas.
     $lists = 0;
-    $hasToday = (bool) allstat_fetch_one($pdo, "SELECT 1 FROM provider_metrics_daily WHERE connection_id = ? AND metric_date = ? AND metric_key = 'subscribers' LIMIT 1", [$connectionId, $today]);
+    $hasToday = (bool) allstat_fetch_one($pdo, "SELECT 1 FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ? AND metric_key = 'subscribers' AND dimension = '' LIMIT 1", [(int) $connection['domain_id'], $connectionId, $today]);
     if (!$hasToday && microtime(true) < $deadline) {
         try {
             [$lists, $listNote] = allstat_ecomail_snapshots($pdo, $connection, $base, $key, $today, $deadline);
@@ -462,6 +462,7 @@ function allstat_ecomail_snapshots(PDO $pdo, array $connection, string $base, st
             continue;
         }
         if (!is_array($counts)) {
+            $failed++;
             continue;
         }
         $subscribed = (float) ($counts['subscribed'] ?? 0);
@@ -471,7 +472,7 @@ function allstat_ecomail_snapshots(PDO $pdo, array $connection, string $base, st
         $maxSubscribed = max($maxSubscribed ?? 0, $subscribed);
         $lists++;
     }
-    if ($complete && $maxSubscribed !== null) {
+    if ($complete && $failed === 0 && $maxSubscribed !== null) {
         allstat_email_snapshot($pdo, $connection, $today, 'subscribers', $maxSubscribed);
     }
 

@@ -3,7 +3,7 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 /**
- * Run: ALLSTAT_TEST_SOURCE_DB=ffscz_allstat php tests/leadhub.php
+ * Run: ALLSTAT_TEST_SOURCE_DB=allstat php tests/leadhub.php
  * Leadhub proti simulovanému API (žádná síť, žádný token): stránkování kampaní, joby s gzip JSONL,
  * opakování po 429, vyřazení konceptů, objednávky připsané více kampaním započtené jednou, měny,
  * snímky listů a segmentů, dlaždice a výpis detailu. Založí dočasnou databázi a na konci ji smaže.

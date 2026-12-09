@@ -3,7 +3,7 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 /**
- * Run: ALLSTAT_TEST_SOURCE_DB=ffscz_allstat php tests/ecomail.php
+ * Run: ALLSTAT_TEST_SOURCE_DB=allstat php tests/ecomail.php
  * Ecomail proti simulovanému API (žádná síť, žádný klíč): stránkování kampaní po 50, opakování po 429,
  * vyřazení konceptů, naplánovaných a jiných kanálů, den odeslání z UTC (i starý sent_at v místním čase),
  * A/B test, SMS mimo součty e-mailů, konverze podle dne odeslání, automatizace bez srážky id s kampaní,
@@ -263,7 +263,11 @@ try {
     $lists = array_reverse($lists);
     $res = $run();
     check(str_contains($res['summary'], '1 selhalo') && $res['progress'] > 0 && (int) $row('101')['recipients'] === 1000, 'chyba 5xx jedné kampaně nezastaví ostatní, čísla zůstanou');
-    check(str_contains($res['summary'], '1 seznamů selhalo') && $day('subscribers', $today) === 1502.0, 'seznam, který selže, nezablokuje snímek ostatních');
+    check(str_contains($res['summary'], '1 seznamů selhalo') && $day('list_subscribed', $today, 'Newsletter') === 1502.0, 'seznam, který selže, nezablokuje snímek ostatních');
+    check($day('subscribers', $today) === 0.0, 'odběratelé se nezapíšou z neúplných seznamů (selhaný seznam mohl být největší)');
+    $failures = [];
+    $run();
+    check($day('subscribers', $today) === 1502.0, 'další běh téhož dne seznamy dotáhne a odběratele zapíše');
     check($day('list_subscribed', $today, 'Newsletter') === 1502.0 && $day('list_subscribed', $today, 'Newsletter (#6)') === 125.0, 'stejné názvy seznamů nezávisí na pořadí odpovědi');
 
     $age('8 DAY');

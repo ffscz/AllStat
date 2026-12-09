@@ -221,10 +221,21 @@ function allstat_email_locked(PDO $pdo, array $connection, callable $run): array
     }
 }
 
-/** Otisk čísla objednávky: stačí k odstranění duplicit, číslo objednávky se neukládá. */
-function allstat_email_order_ref(int $connectionId, string $orderId): string
+/**
+ * Klíč otisku objednávek z nejstaršího šifrovacího klíče instalace (config-keys.php, ne databáze): výměna
+ * hlavního klíče otisky nezmění, takže odstranění duplicit mezi kampaněmi drží dál.
+ */
+function allstat_email_order_salt(array $config): string
 {
-    return substr(hash('sha256', $connectionId . '|' . $orderId), 0, 32);
+    $keys = allstat_crypto_raw_keys($config);
+
+    return hash('sha256', 'allstat-email-order|' . end($keys), true);
+}
+
+/** Otisk čísla objednávky: stačí k odstranění duplicit, číslo objednávky se neukládá. */
+function allstat_email_order_ref(string $salt, int $connectionId, string $orderId): string
+{
+    return substr(hash_hmac('sha256', $connectionId . '|' . $orderId, $salt), 0, 32);
 }
 
 /**
@@ -233,6 +244,7 @@ function allstat_email_order_ref(int $connectionId, string $orderId): string
 function allstat_email_replace_orders(PDO $pdo, array $connection, string $campaignId, array $orders): int
 {
     $connectionId = (int) $connection['id'];
+    $salt = (string) ($connection['order_salt'] ?? allstat_email_order_salt([]));
     $insert = $pdo->prepare('INSERT INTO email_campaign_orders (domain_id, connection_id, campaign_id, order_ref, metric_date, value, currency)
         VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE metric_date = VALUES(metric_date), value = VALUES(value), currency = VALUES(currency)');
     $written = 0;
@@ -246,7 +258,7 @@ function allstat_email_replace_orders(PDO $pdo, array $connection, string $campa
                 continue;
             }
             $currency = strtoupper(substr((string) ($o['currency'] ?? ''), 0, 3));
-            $insert->execute([(int) $connection['domain_id'], $connectionId, $campaignId, allstat_email_order_ref($connectionId, $orderId), $date,
+            $insert->execute([(int) $connection['domain_id'], $connectionId, $campaignId, allstat_email_order_ref($salt, $connectionId, $orderId), $date,
                 round((float) ($o['value'] ?? 0), 2), preg_match('/^[A-Z]{3}$/', $currency) ? $currency : null]);
             $written++;
         }
@@ -472,9 +484,9 @@ function allstat_get_email_snapshots(PDO $pdo, int $connectionId, string $key, s
     $rows = allstat_fetch_all($pdo, "
         SELECT dimension, metric_date, metric_value
         FROM provider_metrics_daily
-        WHERE connection_id = ? AND metric_key = ? AND dimension <> '' AND metric_date BETWEEN ? AND ?
+        WHERE domain_id = (SELECT domain_id FROM domain_sources WHERE id = ?) AND connection_id = ? AND metric_key = ? AND dimension <> '' AND metric_date BETWEEN ? AND ?
         ORDER BY metric_date ASC
-    ", [$connectionId, $key, $start, $end]);
+    ", [$connectionId, $connectionId, $key, $start, $end]);
     $out = [];
     foreach ($rows as $r) {
         $dim = (string) $r['dimension'];

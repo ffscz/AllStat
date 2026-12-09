@@ -256,6 +256,7 @@ function allstat_leadhub_stats_fields(array $s, string $kind): array
 
 function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, string $token, string $startDate, string $endDate, array $recipe): array
 {
+    $connection['order_salt'] = allstat_email_order_salt($config);
     $token = trim($token);
     if ($token === '') {
         throw new RuntimeException('Leadhub: vyplň API token.');

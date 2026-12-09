@@ -1587,12 +1587,12 @@ function allstat_share_section_seznam(PDO $pdo, int $domainId, int $viewSourceId
 function allstat_share_email_state(PDO $pdo, int $connectionId, string $key, string $start, string $end): ?array
 {
     $last = allstat_fetch_one($pdo, "SELECT metric_date, metric_value FROM provider_metrics_daily
-        WHERE connection_id = ? AND metric_key = ? AND dimension = '' AND metric_date <= ? ORDER BY metric_date DESC LIMIT 1", [$connectionId, $key, $end]);
+        WHERE domain_id = (SELECT domain_id FROM domain_sources WHERE id = ?) AND connection_id = ? AND metric_key = ? AND dimension = '' AND metric_date <= ? ORDER BY metric_date DESC LIMIT 1", [$connectionId, $connectionId, $key, $end]);
     if (!$last) {
         return null;
     }
     $first = allstat_fetch_one($pdo, "SELECT metric_date, metric_value FROM provider_metrics_daily
-        WHERE connection_id = ? AND metric_key = ? AND dimension = '' AND metric_date BETWEEN ? AND ? ORDER BY metric_date ASC LIMIT 1", [$connectionId, $key, $start, $end]);
+        WHERE domain_id = (SELECT domain_id FROM domain_sources WHERE id = ?) AND connection_id = ? AND metric_key = ? AND dimension = '' AND metric_date BETWEEN ? AND ? ORDER BY metric_date ASC LIMIT 1", [$connectionId, $connectionId, $key, $start, $end]);
     $value = (float) $last['metric_value'];
     $date = (string) $last['metric_date'];
     $hasChange = $first && (string) $first['metric_date'] < $date;
@@ -1613,12 +1613,7 @@ function allstat_share_email_state(PDO $pdo, int $connectionId, string $key, str
 function allstat_share_email_data(PDO $pdo, int $connectionId, string $start, string $end): array
 {
     [$prevStart, $prevEnd] = allstat_previous_range($start, $end);
-    $otherCurrencies = [];
-    foreach (allstat_fetch_all($pdo, "SELECT dimension, SUM(metric_value) AS v FROM provider_metrics_daily
-        WHERE connection_id = ? AND metric_key = 'revenue' AND dimension <> '' AND metric_date BETWEEN ? AND ?
-        GROUP BY dimension ORDER BY v DESC", [$connectionId, $start, $end]) as $r) {
-        $otherCurrencies[(string) $r['dimension']] = round((float) $r['v'], 2);
-    }
+    $otherCurrencies = allstat_email_revenue_other($pdo, $connectionId, $start, $end);
     $total = allstat_fetch_one($pdo, "SELECT COUNT(*) AS n FROM email_campaigns WHERE connection_id = ? AND kind IN ('" . implode("','", ALLSTAT_EMAIL_ONE_OFF_KINDS) . "')
         AND stats_at IS NOT NULL AND metric_date BETWEEN ? AND ?", [$connectionId, $start, $end]);
 

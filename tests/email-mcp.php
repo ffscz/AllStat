@@ -3,7 +3,7 @@
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 /**
- * Run: ALLSTAT_TEST_SOURCE_DB=ffscz_allstat php tests/email-mcp.php
+ * Run: ALLSTAT_TEST_SOURCE_DB=allstat php tests/email-mcp.php
  * E-mailové zdroje (Leadhub, Ecomail) ve výstupech pro AI: get_source_metrics, query_data, get_report,
  * get_channel_growth, detect_changes, get_sync_status a popisy nástrojů. Stav (odběratelé, seznamy) se nesčítá,
  * objednávka připsaná více kampaním se počítá jednou. Založí dočasnou databázi a na konci ji smaže.

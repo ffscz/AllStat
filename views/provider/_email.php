@@ -29,10 +29,11 @@ $emailChange = static function (?float $change): string {
             <thead><tr><th scope="col"><?= h(t('Kampaň')) ?></th><th class="col-num" scope="col"><?= h(t('Odesláno')) ?></th><th class="col-xs" scope="col"><?= h(t('Otevření')) ?></th><th class="col-xs" scope="col"><?= h(t('Prokliky')) ?></th><th class="col-xs" scope="col"><?= h(t('Odhlášení')) ?></th><th class="col-num" scope="col"><?= h(t('Objednávky')) ?></th><th class="col-sm" scope="col"><?= h(t('Tržby')) ?></th></tr></thead>
             <tbody>
                 <?php foreach ($emailCampaigns as $c): ?>
+                    <?php $isSms = in_array((string) $c['kind'], ['sms', 'sms_automation'], true); ?>
                     <tr>
                         <td><div class="post"><span class="post-text"><?= h((string) $c['name']) ?></span><span class="post-meta"><?= h(implode(', ', array_filter([$emailDate((string) $c['metric_date']), allstat_email_kind_label((string) $c['kind']), (string) ($c['subject'] ?? '')]))) ?></span></div></td>
                         <td class="num is-strong"><?= h(allstat_number((float) $c['recipients'], 0)) ?></td>
-                        <td class="num"><?= h($emailPct($c['open_rate'])) ?></td>
+                        <td class="num"><?= h($emailPct($isSms ? null : $c['open_rate'])) ?></td>
                         <td class="num"><?= h($emailPct($c['click_rate'])) ?></td>
                         <td class="num"><?= h($emailPct($c['unsubscribe_rate'])) ?></td>
                         <td class="num"><?= h(allstat_number((float) $c['orders'], 0)) ?></td>
@@ -53,12 +54,12 @@ $emailChange = static function (?float $change): string {
             <thead><tr><th scope="col"><?= h(t('Automatizace')) ?></th><th class="col-num" scope="col"><?= h(t('Odesláno')) ?></th><th class="col-xs" scope="col"><?= h(t('Otevření')) ?></th><th class="col-xs" scope="col"><?= h(t('Prokliky')) ?></th><th class="col-num" scope="col"><?= h(t('Objednávky')) ?></th><th class="col-sm" scope="col"><?= h(t('Tržby')) ?></th></tr></thead>
             <tbody>
                 <?php foreach ($emailAutomations as $a): ?>
-                    <?php $isPopup = $a['kind'] === 'popup'; ?>
+                    <?php $isPopup = $a['kind'] === 'popup'; $isSms = in_array((string) $a['kind'], ['sms', 'sms_automation'], true); ?>
                     <tr>
                         <td><div class="post"><span class="post-text"><?= h((string) $a['name']) ?></span><span class="post-meta"><?= h(implode(', ', array_filter([allstat_email_kind_label((string) $a['kind']), $emailState((string) ($a['state'] ?? '')),
                             $isPopup ? t('zobrazeno {reach}, kontaktů {leads}', ['reach' => allstat_number((float) ($a['extra']['reach'] ?? 0), 0), 'leads' => allstat_number((float) ($a['extra']['leads'] ?? 0), 0)]) : '']))) ?></span></div></td>
                         <td class="num is-strong"><?= h($isPopup ? '–' : allstat_number((float) $a['recipients'], 0)) ?></td>
-                        <td class="num"><?= h($isPopup ? '–' : $emailPct($a['open_rate'])) ?></td>
+                        <td class="num"><?= h($isPopup ? '–' : $emailPct($isSms ? null : $a['open_rate'])) ?></td>
                         <td class="num"><?= h($isPopup ? '–' : $emailPct($a['click_rate'])) ?></td>
                         <td class="num"><?= h(allstat_number((float) $a['orders'], 0)) ?></td>
                         <td class="num"><?= h(allstat_number((float) $a['revenue'], 0)) ?></td>
