@@ -34,7 +34,9 @@ if ($mode === 'backfill') {
         $start = allstat_incremental_start_date();
         $end = allstat_incremental_end_date();
         $result = allstat_sync_connection($pdo, $config, $connection, $start, $end, 'backfill');
-        if ($result['ok']) {
+        // Resumable (Leadhub, Ecomail): běh má časový rozpočet; dokud zbývá práce a běh pokročil, frontend volá znovu.
+        $more = $result['ok'] && !empty($recipe['resumable']) && (int) ($result['stats']['pending'] ?? 0) > 0 && (int) ($result['stats']['progress'] ?? 0) > 0;
+        if ($result['ok'] && !$more) {
             $pdo->prepare('UPDATE domain_sources SET backfill_completed_at = NOW() WHERE id = ?')->execute([$id]);
         }
         echo json_encode([
@@ -42,8 +44,8 @@ if ($mode === 'backfill') {
             'mode' => 'backfill',
             'message' => $result['message'],
             'chunk' => ['start' => $start, 'end' => $end],
-            'next_chunk_start' => null,
-            'done' => true,
+            'next_chunk_start' => $more ? $start : null,
+            'done' => !$more,
             'single_shot' => true,
             'backfill_start' => $start,
             'stats' => $result['stats'],

@@ -294,6 +294,8 @@ function allstat_help_anchor_for_provider(string $providerKey): string
         'bing_wmt' => 'bing',
         'google_business' => 'google-business',
         'clarity' => 'clarity',
+        'leadhub' => 'leadhub',
+        'ecomail' => 'ecomail',
         default => 'sluzby',
     };
 }

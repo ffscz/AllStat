@@ -287,6 +287,12 @@ function allstat_test_connection(PDO $pdo, array $config, array $connection): ar
         return allstat_openai_ads_test($connection, (string) allstat_decrypt_secret($connection['access_token_enc'] ?? null, $config));
     }
 
+    if ($providerKey === 'leadhub' || $providerKey === 'ecomail') {
+        require_once __DIR__ . '/' . $providerKey . '.php';
+        $key = (string) allstat_decrypt_secret($connection['access_token_enc'] ?? null, $config);
+        return $providerKey === 'leadhub' ? allstat_leadhub_test($connection, $key) : allstat_ecomail_test($connection, $key);
+    }
+
     if ($providerKey === 'bing_wmt') {
         require_once __DIR__ . '/bing-wmt.php';
         $key = (string) allstat_decrypt_secret($connection['access_token_enc'] ?? null, $config);

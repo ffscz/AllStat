@@ -16,6 +16,8 @@ require_once __DIR__ . '/openai-ads.php';
 require_once __DIR__ . '/bing-wmt.php';
 require_once __DIR__ . '/google-business.php';
 require_once __DIR__ . '/tiktok-ads.php';
+require_once __DIR__ . '/leadhub.php';
+require_once __DIR__ . '/ecomail.php';
 
 require_once __DIR__ . '/oauth.php';
 require_once __DIR__ . '/microsoft-ads.php';
@@ -163,6 +165,20 @@ function allstat_sync_recipe(string $providerKey): ?array
             'engine' => 'seznam_wmt',
             'metrics' => ['indexed' => 'indexed', 'content' => 'content', 'downloaded' => 'downloaded', 'error' => 'error', 'redirected' => 'redirected', 'doc_count' => 'doc_count'],
         ],
+        'leadhub' => [
+            'engine' => 'leadhub',
+            // Kampaně mají celoživotní čísla, období se nepoužívá. Běh má časový rozpočet; co nestihne
+            // (stats['pending']), doplní další běh, „Stáhnout historii“ proto volá znovu, dokud něco zbývá.
+            'single_shot' => true,
+            'resumable' => true,
+            'metrics' => [],
+        ],
+        'ecomail' => [
+            'engine' => 'ecomail',
+            'single_shot' => true,
+            'resumable' => true,
+            'metrics' => [],
+        ],
         'youtube' => [
             'engine' => 'youtube',
             // YouTube Analytics (dimensions=day) → lokální klíče; všechno denní COUNTY kromě
@@ -214,6 +230,8 @@ function allstat_run_engine(string $engine, PDO $pdo, array $config, array $conn
         'google_business' => allstat_engine_google_business($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
         'tiktok_ads' => allstat_engine_tiktok_ads($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
         'youtube' => allstat_engine_youtube($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
+        'leadhub' => allstat_engine_leadhub($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
+        'ecomail' => allstat_engine_ecomail($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
         default => throw new RuntimeException('Neznámý engine: ' . $engine),
     };
 }

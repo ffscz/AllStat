@@ -87,7 +87,7 @@ $labelStack = static function (string $attr, string $label, array $sizers): stri
         $rangeLinkTail = $isGenericView ? '' : ($isFunnelView ? '&view=funnel&funnel_id=' . (int) $funnel['id'] . '&breakdown=' . rawurlencode($funnelBreakdownKey) : ($isAdsView ? '&view=ads' : '&view=overview'));
 
         // Výběr zdroje: připojené služby po kategoriích, aby organické sítě a reklama byly zvlášť.
-        $catGroupCz = ['social' => t('Sociální sítě'), 'ppc' => t('Reklama (PPC)'), 'analytics' => t('Analytika'), 'seo' => 'SEO'];
+        $catGroupCz = ['social' => t('Sociální sítě'), 'ppc' => t('Reklama (PPC)'), 'analytics' => t('Analytika'), 'seo' => 'SEO', 'email' => t('E-mailový marketing')];
         $genericByGroup = [];
         foreach ($providerOptions as $opt) {
             if (empty($opt['generic'])) { continue; }

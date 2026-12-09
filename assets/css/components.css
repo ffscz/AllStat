@@ -320,6 +320,8 @@
 .src-oa { background: var(--src-oa-bg); color: var(--src-oa-fg); }
 .src-tt { background: var(--src-tt-bg); color: var(--src-tt-fg); }
 .src-bw { background: var(--src-bw-bg); color: var(--src-bw-fg); }
+.src-lh { background: var(--src-lh-bg); color: var(--src-lh-fg); }
+.src-ec { background: var(--src-ec-bg); color: var(--src-ec-fg); }
 .src-gb { background: var(--src-gb-bg); color: var(--src-gb-fg); }
 .src-sz { background: var(--src-sz-bg); color: var(--src-sz-fg); }
 

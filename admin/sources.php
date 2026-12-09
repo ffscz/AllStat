@@ -31,7 +31,7 @@ foreach ($domains as $domain) {
     }
 }
 $connections = allstat_source_connections($pdo, $domainId);
-$categories = ['analytics' => t('Analytika'), 'seo' => t('Vyhledávání'), 'social' => t('Sociální sítě'), 'ppc' => t('Reklama')];
+$categories = ['analytics' => t('Analytika'), 'seo' => t('Vyhledávání'), 'social' => t('Sociální sítě'), 'ppc' => t('Reklama'), 'email' => t('E-mailový marketing')];
 // Katalog ve stejném pořadí kategorií jako skupiny v tabulce.
 $sources = allstat_data_sources($pdo);
 $categoryOrder = array_flip(array_keys($categories));

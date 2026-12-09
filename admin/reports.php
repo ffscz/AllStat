@@ -101,6 +101,7 @@ if (allstat_table_exists($pdo, 'provider_metrics_daily')) {
         INNER JOIN data_sources s ON s.id = pm.source_id
         LEFT JOIN domain_sources conn ON conn.id = pm.connection_id
         WHERE pm.domain_id = ? AND pm.metric_date BETWEEN ? AND ? AND COALESCE(pm.dimension, '') = ''
+          AND pm.metric_key NOT IN ('subscribers', 'automation_sent_total')
         GROUP BY pm.connection_id, source_name, s.provider_key, provider_name, s.category, pm.metric_key
         ORDER BY source_name ASC, pm.metric_key ASC
     ", [$domainId, $start, $end]);
@@ -126,6 +127,7 @@ $pmCatMeta = [
     'social' => ['tab' => t('Sociální sítě'), 'title' => t('Sociální sítě'), 'desc' => t('Dosah, zapojení a sledující na napojených profilech (Facebook, Instagram, LinkedIn…).')],
     'analytics' => ['tab' => 'MS Clarity', 'title' => t('MS Clarity (chování na webu)'), 'desc' => t('Chování návštěvníků na webu z Microsoft Clarity, relace, boti, čas na webu, scroll.')],
     'ppc' => ['tab' => t('Reklama (PPC)'), 'title' => t('Reklama (PPC)'), 'desc' => t('Výkon placených kampaní (Meta Ads…), útrata, zobrazení, prokliky, konverze.')],
+    'email' => ['tab' => t('E-mailový marketing'), 'title' => t('E-mailový marketing'), 'desc' => t('Odeslané e-maily, otevření, prokliky, odhlášení a objednávky připsané e-mailovým kampaním (Leadhub, Ecomail).')],
     'seo' => ['tab' => t('SEO nástroje'), 'title' => t('SEO nástroje'), 'desc' => t('Indexace a viditelnost z napojených SEO nástrojů.')],
     'other' => ['tab' => t('Další služby'), 'title' => t('Další služby'), 'desc' => t('Metriky z ostatních napojených služeb.')],
 ];

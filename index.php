@@ -163,6 +163,11 @@ $youtubeCatalog = null;
 $bingQueries = [];
 $bingPages = [];
 $gbpKeywords = null;
+$emailCampaigns = [];
+$emailAutomations = [];
+$emailLists = [];
+$emailSegments = [];
+$emailCurrency = 'CZK';
 if ($isGenericView) {
     if (($selectedProvider['provider_key'] ?? '') === 'clarity') {
         // Graf po dnech/týdnech/měsících podle délky období jako u ostatních zdrojů (dlaždice počítají ze součtů, nezmění se).
@@ -221,6 +226,23 @@ if ($isGenericView) {
             'chartKeys' => $isBing ? ['clicks', 'impressions'] : ['impressions', 'website_clicks'],
             'showChart' => count($pv['labels']) > 1,
             'hasData' => $pv['hasData'],
+        ];
+    } elseif (in_array(($selectedProvider['provider_key'] ?? ''), ['leadhub', 'ecomail'], true)) {
+        // E-mailový marketing (lib/email.php): dlaždice z denních metrik, kampaně odeslané v období,
+        // automatizace s celoživotními čísly, seznamy a segmenty se změnou v období.
+        require_once __DIR__ . '/lib/email.php';
+        $emailKpis = allstat_get_email_kpis($pdo, (int) $domainId, $viewSourceId, $start, $end, $granularity);
+        $emailCampaigns = allstat_get_email_campaigns($pdo, $viewSourceId, $start, $end, 50);
+        $emailAutomations = allstat_get_email_automations($pdo, $viewSourceId, 50);
+        $emailLists = allstat_get_email_snapshots($pdo, $viewSourceId, 'list_subscribed', $start, $end);
+        $emailSegments = allstat_get_email_snapshots($pdo, $viewSourceId, 'segment_users', $start, $end);
+        $emailCurrency = (string) ($emailKpis['currency'] ?? 'CZK');
+        $providerPayload = [
+            'labels' => $emailKpis['labels'],
+            'metrics' => $emailKpis['metrics'],
+            'chartKeys' => ['emails_sent', 'orders'],
+            'showChart' => count($emailKpis['labels']) > 1,
+            'hasData' => $emailKpis['hasData'] || $emailCampaigns !== [] || $emailAutomations !== [],
         ];
     } elseif (($selectedProvider['provider_key'] ?? '') === 'seznam_wmt') {
         // Seznam Webmaster: indexation snapshot KPIs (latest day) + trend over time.

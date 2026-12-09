@@ -2157,6 +2157,20 @@ function allstat_provider_metric_labels(string $providerKey): array
 function allstat_provider_metric_meta(string $providerKey): array
 {
     return match ($providerKey) {
+        // E-mailové zdroje (lib/email.php): součty z jednorázových kampaní podle dne odeslání, objednávky
+        // podle dne objednávky (Leadhub) nebo odeslání (Ecomail); subscribers je stav k datu.
+        'leadhub', 'ecomail' => [
+            'emails_sent' => ['label' => t('Odeslané e-maily'), 'icon' => 'activity', 'color' => 'blue', 'tooltip' => t('Kolik e-mailů odešlo v jednorázových kampaních s datem odeslání v období. Automatizace jsou ve vlastní tabulce.')],
+            'delivered' => ['label' => t('Doručené'), 'icon' => 'check-circle-2', 'color' => 'green', 'tooltip' => t('Kolik e-mailů z kampaní v období bylo doručeno.')],
+            'unique_opens' => ['label' => t('Otevření'), 'icon' => 'eye', 'color' => 'cyan', 'tooltip' => t('Kolik příjemců e-mail otevřelo (každý jednou). Otevření je jen orientační, Apple a některé schránky obrázky načítají samy.')],
+            'unique_clicks' => ['label' => t('Prokliky'), 'icon' => 'mouse-pointer-click', 'color' => 'violet', 'tooltip' => t('Kolik příjemců kliklo na odkaz v e-mailu (každý jednou).')],
+            'unsubscribes' => ['label' => t('Odhlášení'), 'icon' => 'user-minus', 'color' => 'rose', 'tooltip' => t('Kolik příjemců se z kampaní v období odhlásilo.')],
+            'bounces' => ['label' => t('Nedoručené'), 'icon' => 'alert-triangle', 'color' => 'orange', 'tooltip' => t('Odmítnuté e-maily (neexistující nebo plná schránka).')],
+            'spam_complaints' => ['label' => t('Stížnosti na spam'), 'icon' => 'alert-triangle', 'color' => 'rose', 'tooltip' => t('Kolik příjemců označilo e-mail jako spam.')],
+            'orders' => ['label' => t('Objednávky z e-mailů'), 'icon' => 'shopping-cart', 'color' => 'teal', 'tooltip' => t('Objednávky, které e-mailový nástroj připsal kampaním a automatizacím, každá jednou.')],
+            'revenue' => ['label' => t('Tržby z e-mailů'), 'icon' => 'banknote', 'color' => 'green', 'tooltip' => t('Hodnota objednávek připsaných e-mailům, každá objednávka jednou.')],
+            'subscribers' => ['label' => t('Odběratelé'), 'icon' => 'users', 'color' => 'blue', 'tooltip' => t('Přihlášení odběratelé největšího seznamu, stav k poslednímu dni období.')],
+        ],
         'seznam_wmt' => [
             'indexed' => ['label' => t('Indexované'), 'icon' => 'check-circle-2', 'color' => 'green', 'tooltip' => t('Počet stránek webu zařazených v indexu Seznam.cz (aktuální stav k poslednímu dni). Trend ukazuje vývoj, propad = problém s indexací.')],
             'content' => ['label' => t('Obsahové stránky'), 'icon' => 'file-text', 'color' => 'blue', 'tooltip' => t('Stránky s obsahem (skutečné indexovatelné stránky, ne obrázky/přesměrování). Aktuální stav.')],
@@ -2302,7 +2316,7 @@ function allstat_get_provider_view(PDO $pdo, int $domainId, int $connectionId, s
     // Snapshot metriky (stavové hodnoty typu „sledující celkem") se NESMÍ sčítat po dnech:
     // total = poslední známá hodnota v období, série = poslední hodnota v každé periodě
     // (chybějící periody se dopočítají poslední známou hodnotou, ať graf neskáče na nulu).
-    $snapshotKeys = ['followers_total', 'fans_total', 'views_total', 'videos_total', 'in_index', 'inlinks'];
+    $snapshotKeys = ['followers_total', 'fans_total', 'views_total', 'videos_total', 'in_index', 'inlinks', 'subscribers', 'automation_sent_total'];
     $snapTotals = [];
     try {
         $snapRows = allstat_fetch_all($pdo, "

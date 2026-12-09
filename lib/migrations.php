@@ -11,7 +11,7 @@ require_once __DIR__ . '/providers.php';
  * v allstat_default_providers, nové výchozí settings) ZVEDNI tuhle konstantu — jinak se změna na
  * produkci neprovede. Formát: YYYY-MM-DD.N.
  */
-const ALLSTAT_SCHEMA_VERSION = '2026-11-03.4';
+const ALLSTAT_SCHEMA_VERSION = '2026-12-09.1';
 
 function allstat_schema_is_current(PDO $pdo): bool
 {
@@ -813,6 +813,59 @@ function allstat_migrate(PDO $pdo): void
         CONSTRAINT allstat_totp_backup_codes_user_fk FOREIGN KEY (user_id) REFERENCES allstat_users (id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
 
+    // E-mailové kampaně (2026-12-09.1, lib/email.php): jedna řada na kampaň nebo automatizaci, celoživotní čísla.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS email_campaigns (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        domain_id INT UNSIGNED NOT NULL,
+        connection_id INT UNSIGNED NOT NULL,
+        campaign_id VARCHAR(100) NOT NULL,
+        kind VARCHAR(20) NOT NULL DEFAULT 'campaign',
+        name VARCHAR(255) NOT NULL DEFAULT '',
+        subject VARCHAR(255) NULL,
+        state VARCHAR(30) NULL,
+        metric_date DATE NOT NULL,
+        sent_at DATETIME NULL,
+        utm_campaign VARCHAR(190) NULL,
+        recipients INT UNSIGNED NOT NULL DEFAULT 0,
+        delivered INT UNSIGNED NOT NULL DEFAULT 0,
+        opens INT UNSIGNED NOT NULL DEFAULT 0,
+        unique_opens INT UNSIGNED NOT NULL DEFAULT 0,
+        clicks INT UNSIGNED NOT NULL DEFAULT 0,
+        unique_clicks INT UNSIGNED NOT NULL DEFAULT 0,
+        bounces INT UNSIGNED NOT NULL DEFAULT 0,
+        spam_complaints INT UNSIGNED NOT NULL DEFAULT 0,
+        unsubscribes INT UNSIGNED NOT NULL DEFAULT 0,
+        orders INT UNSIGNED NOT NULL DEFAULT 0,
+        revenue DECIMAL(14,2) NOT NULL DEFAULT 0,
+        new_orders INT UNSIGNED NOT NULL DEFAULT 0,
+        new_revenue DECIMAL(14,2) NOT NULL DEFAULT 0,
+        currency CHAR(3) NULL,
+        attribution_model VARCHAR(20) NULL,
+        extra_json TEXT NULL,
+        stats_at DATETIME NULL,
+        orders_at DATETIME NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY email_campaigns_unique (connection_id, campaign_id),
+        KEY email_campaigns_conn_date_idx (connection_id, metric_date),
+        KEY email_campaigns_domain_date_idx (domain_id, metric_date),
+        CONSTRAINT email_campaigns_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+
+    // Objednávky připsané kampaním (Leadhub): jen otisk čísla objednávky, aby šly tržby sečíst bez dvojího započtení.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS email_campaign_orders (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        domain_id INT UNSIGNED NOT NULL,
+        connection_id INT UNSIGNED NOT NULL,
+        campaign_id VARCHAR(100) NOT NULL,
+        order_ref CHAR(32) NOT NULL,
+        metric_date DATE NOT NULL,
+        value DECIMAL(14,2) NOT NULL DEFAULT 0,
+        currency CHAR(3) NULL,
+        UNIQUE KEY email_campaign_orders_unique (connection_id, campaign_id, order_ref),
+        KEY email_campaign_orders_conn_date_idx (connection_id, metric_date),
+        CONSTRAINT email_campaign_orders_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+
     allstat_seed_provider_catalog($pdo);
     allstat_setting_default($pdo, 'security.enforce_2fa', '0');
     allstat_setting_default($pdo, 'sync.cron_secret', bin2hex(random_bytes(16)));
@@ -922,7 +975,7 @@ function allstat_run_light_maintenance(PDO $pdo): void
         allstat_batched_delete($pdo, 'DELETE FROM period_users WHERE end_date < ?', [$metricCutoff]);
     }
 
-    foreach (['search_queries_daily', 'landing_pages_daily', 'pages_daily', 'device_daily', 'traffic_sources_daily', 'ai_sources_daily', 'referrers_daily', 'metrics_daily', 'geo_daily', 'events_daily', 'events_source_daily', 'gsc_pages_daily', 'provider_metrics_daily', 'items_daily', 'demographics_daily', 'utm_daily', 'social_posts'] as $table) {
+    foreach (['search_queries_daily', 'landing_pages_daily', 'pages_daily', 'device_daily', 'traffic_sources_daily', 'ai_sources_daily', 'referrers_daily', 'metrics_daily', 'geo_daily', 'events_daily', 'events_source_daily', 'gsc_pages_daily', 'provider_metrics_daily', 'items_daily', 'demographics_daily', 'utm_daily', 'social_posts', 'email_campaigns', 'email_campaign_orders'] as $table) {
         if (allstat_table_exists($pdo, $table)) {
             allstat_batched_delete($pdo, "DELETE FROM $table WHERE metric_date < ?", [$metricCutoff]);
 

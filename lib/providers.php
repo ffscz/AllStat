@@ -180,6 +180,30 @@ function allstat_default_providers(): array
             'api_base_url' => 'https://youtubeanalytics.googleapis.com',
             'docs_url' => 'https://developers.google.com/youtube/analytics',
         ],
+        [
+            // E-mailový marketing e-shopů: kampaně, automatizace, připsané objednávky, listy a segmenty. Token z nastavení Leadhubu.
+            'provider_key' => 'leadhub',
+            'name' => 'Leadhub',
+            'category' => 'email',
+            'supports_oauth' => 0,
+            'default_scopes' => '',
+            'auth_url' => '',
+            'token_url' => '',
+            'api_base_url' => 'https://api.leadhub.co',
+            'docs_url' => 'https://api.leadhub.co/docs',
+        ],
+        [
+            // E-mailový marketing: kampaně, automatizace a seznamy kontaktů. API klíč z účtu Ecomail (Pro vývojáře).
+            'provider_key' => 'ecomail',
+            'name' => 'Ecomail',
+            'category' => 'email',
+            'supports_oauth' => 0,
+            'default_scopes' => '',
+            'auth_url' => '',
+            'token_url' => '',
+            'api_base_url' => 'https://api2.ecomailapp.cz',
+            'docs_url' => 'https://docs.ecomail.cz/',
+        ],
     ];
 }
 
@@ -355,6 +379,43 @@ function allstat_provider_setup_guide(string $providerKey): array
                 t('V nastavení webu najdi „Klíč k API" a vygeneruj/zkopíruj 40znakový klíč.'),
                 t('Klíč vlož do pole API klíč. Client ID/Secret nech prázdné, Seznam nepoužívá OAuth.'),
                 t('Do pole Web (URL) můžeš dát adresu webu (nepovinné). Ulož a spusť „Stáhnout historii", jedním voláním se natáhne celá historie indexace.'),
+            ],
+        ],
+        'leadhub' => [
+            'console_url' => 'https://app.leadhub.co/',
+            'console_label' => 'Leadhub',
+            'enable_apis' => [],
+            'property_id_format' => t('název podniku v Leadhubu (volitelné, jen pro přehled)'),
+            'property_id_where' => t('Token patří k jednomu podniku v Leadhubu, AllStat čte data právě toho podniku.'),
+            'pricing_note' => t('API je součástí Leadhubu. Statistiky počítá Leadhub na pozadí, jedna kampaň trvá pár sekund, proto první stažení u účtu se stovkami kampaní dokončí až další běhy synchronizace.'),
+            'steps' => [
+                t('V Leadhubu otevři Nastavení → Leadhub API. Token vidí jen vlastník podniku. Když tam žádný není, požádej podporu Leadhubu tlačítkem „Zažádat o nový token“.'),
+                t('U tokenu klikni na „detail“ → „Upravit“ a v poli Oprávnění nech nebo přidej: campaigns:read, segments:read, subscriptions:read, interest_lists:read, jobs:read a orders:read. Ulož. Stačí jeden token, i když ho už používá jiné napojení (například objednávky z e-shopu).'),
+                t('„Zobrazit token“ a token zkopíruj do pole API token. Ukládá se šifrovaně.'),
+                t('Atribuční model nech „24 h / 7 dní“, jako ukazuje Leadhub, nebo vyber delší okno. Ulož a klikni „Otestovat napojení“.'),
+                t('„Stáhnout historii“ načte všechny odeslané kampaně a automatizace s jejich čísly, připsané objednávky, stav listů a segmentů. Pak běží denní synchronizace.'),
+            ],
+            'troubleshooting' => [
+                t('„Token nemá oprávnění“: v Leadhubu u tokenu doplň chybějící oprávnění z kroku 2 a znovu otestuj.'),
+                t('Tržby z kampaní se nesčítají: jedna objednávka se v Leadhubu připíše každé kampani, se kterou zákazník před nákupem pracoval. AllStat proto tržby za období počítá z připsaných objednávek a každou započte jen jednou.'),
+                t('Vývoj odběratelů a segmentů vzniká až od napojení, Leadhub historii počtů nedává.'),
+            ],
+        ],
+        'ecomail' => [
+            'console_url' => 'https://www.ecomail.cz/',
+            'console_label' => 'Ecomail',
+            'enable_apis' => [],
+            'property_id_format' => t('název účtu Ecomail (volitelné, jen pro přehled)'),
+            'property_id_where' => t('API klíč patří k jednomu účtu Ecomail.'),
+            'pricing_note' => t('API je součástí každého účtu Ecomail, limit 1 000 dotazů za minutu. Statistiky kampaní jdou zpětně nejvýš rok.'),
+            'steps' => [
+                t('V Ecomailu otevři Správa účtu → Pro vývojáře a zkopíruj API klíč. Nový klíč negeneruj, kvůli tomu by přestala fungovat jiná napojení, která ho používají.'),
+                t('Klíč vlož do pole API klíč. Ukládá se šifrovaně.'),
+                t('Ulož a klikni „Otestovat napojení“, pak „Stáhnout historii“: načtou se odeslané kampaně s jejich čísly, automatizace a stav seznamů kontaktů.'),
+            ],
+            'troubleshooting' => [
+                t('„API klíč neplatí“: klíč se v Ecomailu změnil. Zkopíruj aktuální a ulož ho do napojení.'),
+                t('Vývoj počtu odběratelů vzniká až od napojení, Ecomail historii počtů nedává.'),
             ],
         ],
         'facebook_pages', 'instagram_business', 'meta_ads' => [
@@ -619,6 +680,29 @@ function allstat_provider_form_schema(string $providerKey): array
                  'help' => t('reporter.seznam.cz → tvůj web → Nastavení → „Klíč k API" (40 znaků). Ukládá se šifrovaně. Seznam nepoužívá OAuth.'), 'required' => true],
             ],
         ],
+        'leadhub' => [
+            'connect' => 'token',
+            'intro' => t('Výkon e-mailových a SMS kampaní a automatizací z Leadhubu: doručení, otevření, prokliky, odhlášení, připsané objednávky a tržby, vývoj listů a segmentů.'),
+            'fields' => [
+                ['name' => 'property_id', 'label' => t('Podnik (název)'), 'type' => 'text', 'placeholder' => 'Můj e-shop',
+                 'help' => t('Jen pro přehled, token patří k jednomu podniku.'), 'required' => false],
+                ['name' => 'access_token', 'label' => t('API token'), 'type' => 'password', 'secret' => 'access_token_enc',
+                 'help' => t('Leadhub → Nastavení → Leadhub API → Zobrazit token. Potřebná oprávnění jsou v návodu níže. Ukládá se šifrovaně.'), 'required' => true],
+                ['name' => 'attribution_model', 'label' => t('Atribuční model'), 'type' => 'select', 'config' => 'attribution_model',
+                 'options' => allstat_leadhub_attribution_models(),
+                 'help' => t('Jak dlouho po otevření nebo prokliku se objednávka připíše kampani. Výchozí je stejný jako v Leadhubu.'), 'required' => false],
+            ],
+        ],
+        'ecomail' => [
+            'connect' => 'token',
+            'intro' => t('Výkon e-mailových kampaní a automatizací z Ecomailu: doručení, otevření, prokliky, odhlášení, konverze a tržby, vývoj seznamů kontaktů.'),
+            'fields' => [
+                ['name' => 'property_id', 'label' => t('Účet (název)'), 'type' => 'text', 'placeholder' => 'firma.ecomailapp.cz',
+                 'help' => t('Jen pro přehled, klíč patří k jednomu účtu.'), 'required' => false],
+                ['name' => 'access_token', 'label' => t('API klíč'), 'type' => 'password', 'secret' => 'access_token_enc',
+                 'help' => t('Ecomail → Správa účtu → Pro vývojáře. Ukládá se šifrovaně.'), 'required' => true],
+            ],
+        ],
         'facebook_pages', 'instagram_business', 'meta_ads' => [
             'connect' => 'meta',
             'intro' => match ($providerKey) {
@@ -691,6 +775,18 @@ function allstat_compose_config_json(string $providerKey, array $post, ?string $
     return $out ? json_encode($out, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) : '';
 }
 
+/** Atribuční modely Leadhubu (okno po otevření, okno po prokliku). Výchozí v24h7d je i výchozí Leadhubu. */
+function allstat_leadhub_attribution_models(): array
+{
+    return [
+        'v24h7d' => t('24 h po otevření, 7 dní po prokliku (výchozí)'),
+        'v48h14d' => t('48 h po otevření, 14 dní po prokliku'),
+        'v72h30d' => t('72 h po otevření, 30 dní po prokliku'),
+        'v30d30d' => t('30 dní po otevření i prokliku'),
+        'v30dn' => t('30 dní po otevření, prokliky se nepočítají'),
+    ];
+}
+
 function allstat_provider_categories(): array
 {
     return [
@@ -698,6 +794,7 @@ function allstat_provider_categories(): array
         'seo' => 'SEO',
         'social' => t('Social'),
         'ppc' => 'PPC',
+        'email' => t('E-mail'),
     ];
 }
 
@@ -751,6 +848,12 @@ function allstat_provider_allowed_hosts(string $providerKey): array
         ],
         'tiktok_ads' => [
             'business-api.tiktok.com',
+        ],
+        'leadhub' => [
+            'api.leadhub.co',
+        ],
+        'ecomail' => [
+            'api2.ecomailapp.cz',
         ],
         default => [],
     };
@@ -861,6 +964,10 @@ function allstat_provider_icon_svg(string $providerKey): string
         // TikTok: nota s posunutým azurovým a růžovým stínem.
         'tiktok_ads' => $svg('<path d="M13 3h3c.3 2 1.6 3.4 3.5 3.6v3c-1.3 0-2.5-.4-3.5-1.1v6.3a5 5 0 1 1-5-5v3a2 2 0 1 0 2 2z" fill="#25F4EE" transform="translate(-.8 -.6)"/><path d="M13 3h3c.3 2 1.6 3.4 3.5 3.6v3c-1.3 0-2.5-.4-3.5-1.1v6.3a5 5 0 1 1-5-5v3a2 2 0 1 0 2 2z" fill="#FE2C55" transform="translate(.8 .6)"/><path d="M13 3h3c.3 2 1.6 3.4 3.5 3.6v3c-1.3 0-2.5-.4-3.5-1.1v6.3a5 5 0 1 1-5-5v3a2 2 0 1 0 2 2z" fill="#111"/>'),
         'youtube' => $svg('<rect x="2" y="5" width="20" height="14" rx="4" fill="#FF0000"/><path d="M10 9v6l5-3z" fill="#fff"/>'),
+        // Leadhub: zelená obálka se šipkou nahoru (růst z e-mailu).
+        'leadhub' => $svg('<rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="#16A34A"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>'),
+        // Ecomail: tyrkysová obálka.
+        'ecomail' => $svg('<rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="#00A5A0"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>'),
         'seznam_wmt' => $svg('<circle cx="12" cy="12" r="9.5" fill="#CC0000"/><path d="M15.6 8.4c-.8-.8-2-1.2-3.4-1.2-2.3 0-3.9 1.2-3.9 3 0 3.4 5.6 2.3 5.6 4.1 0 .7-.7 1.1-1.8 1.1-1.2 0-2.3-.5-3.1-1.3l-1.3 1.7c1.1 1 2.7 1.6 4.4 1.6 2.4 0 4-1.2 4-3 0-3.5-5.6-2.5-5.6-4.2 0-.6.6-1 1.6-1 1 0 1.9.4 2.6 1z" fill="#fff"/>'),
         default => $svg('<path d="M4 19V5m0 14h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m7 14 4-4 3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
     };

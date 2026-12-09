@@ -7,7 +7,7 @@
  */
 require_once __DIR__ . '/_ui.php';
 
-$provGroupCz = ['social' => t('Sociální sítě'), 'ppc' => t('Reklama (PPC)'), 'analytics' => t('Analytika'), 'seo' => 'SEO'];
+$provGroupCz = ['social' => t('Sociální sítě'), 'ppc' => t('Reklama (PPC)'), 'analytics' => t('Analytika'), 'seo' => 'SEO', 'email' => t('E-mailový marketing')];
 $provGroup = $provGroupCz[$selectedProvider['category']] ?? ($selectedProvider['categoryLabel'] ?? '');
 $provIsAds = ($selectedProvider['category'] ?? '') === 'ppc';
 $provKey = (string) ($selectedProvider['provider_key'] ?? '');

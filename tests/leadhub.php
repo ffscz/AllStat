@@ -1,0 +1,224 @@
+<?php
+
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+
+/**
+ * Run: ALLSTAT_TEST_SOURCE_DB=ffscz_allstat php tests/leadhub.php
+ * Leadhub proti simulovanému API (žádná síť, žádný token): stránkování kampaní, joby s gzip JSONL,
+ * opakování po 429, vyřazení konceptů, objednávky připsané více kampaním započtené jednou, měny,
+ * snímky listů a segmentů, dlaždice a výpis detailu. Založí dočasnou databázi a na konci ji smaže.
+ */
+require_once __DIR__ . '/../lib/helpers.php';
+require_once __DIR__ . '/../lib/database.php';
+require_once __DIR__ . '/../lib/oauth.php';
+require_once __DIR__ . '/../lib/sync-engines.php';
+require_once __DIR__ . '/../lib/migrations.php';
+require_once __DIR__ . '/../lib/repository.php';
+require_once __DIR__ . '/../lib/email.php';
+
+function check(bool $condition, string $message): void
+{
+    if (!$condition) { throw new RuntimeException($message); }
+    echo "  ok  $message\n";
+}
+
+date_default_timezone_set('Europe/Prague');
+
+$campaign = static fn (string $id, string $type, string $state, ?string $sent, string $name, string $created = '2026-10-01T08:00:00Z'): array => array_filter([
+    'campaign_id' => $id, 'campaign_type' => $type, 'state' => $state, 'name' => $name, 'created_date' => $created,
+    'scheduled_date' => $sent, 'subject_preview' => 'Předmět ' . $name, 'utm_enabled' => true, 'utm' => ['utm_campaign' => 'utm_' . $id],
+], static fn ($v): bool => $v !== null);
+$campaigns = [
+    $campaign('A', 'targeted-emailing', 'sent', '2026-11-10T09:00:00Z', 'Listopad 1'),
+    $campaign('B', 'targeted-emailing', 'sent', '2026-11-20T23:30:00Z', 'Listopad 2'), // v Praze už 21. 11.
+    $campaign('C', 'targeted-emailing', 'draft', null, 'Koncept'),
+    $campaign('D', 'targeted-emailing', 'scheduled', '2026-12-17T08:00:00Z', 'Naplánovaná'),
+    $campaign('E', 'incremental-emailing', 'active', null, 'Opuštěný košík'),
+    $campaign('F', 'popup', 'active', null, 'Soutěž'),
+    $campaign('G', 'incremental-emailing', 'draft', null, 'Rozpracovaná automatizace'),
+];
+for ($i = 1; count($campaigns) < 22; $i++) {
+    $campaigns[] = $campaign('OLD' . $i, 'targeted-emailing', 'sent', sprintf('2025-03-%02dT08:00:00Z', $i), 'Stará ' . $i);
+}
+$stat = static fn (int $recipients, int $delivered, int $opens, int $clicks, int $unsub, int $orders, int $cents): array => [
+    'recipients_count' => $recipients, 'delivered_count' => $delivered, 'opens_count' => $opens * 2, 'unique_opens_count' => $opens,
+    'clicks_count' => $clicks * 2, 'unique_clicks_count' => $clicks, 'bounces_count' => $recipients - $delivered, 'spam_complaints_count' => 0,
+    'unsubscribes_count' => $unsub, 'orders_count' => $orders, 'orders_revenue_cents' => $cents, 'new_orders_count' => 1, 'new_orders_revenue_cents' => 50000,
+    'attribution_model' => 'v48h14d',
+];
+$stats = [
+    'A' => $stat(100, 98, 40, 10, 1, 2, 150000),
+    'B' => $stat(200, 196, 60, 20, 2, 2, 52000),
+    'E' => $stat(500, 490, 300, 80, 3, 1, 100000),
+    'F' => ['impressions_teaser_count' => 900, 'impressions_content_count' => 400, 'reach_count' => 350, 'leads_count' => 25],
+];
+$order = static fn (string $id, string $date, int $cents, string $currency = 'CZK'): array => ['order_id' => $id, 'date' => $date, 'value_cents' => $cents, 'currency' => $currency];
+$orders = [
+    'A' => [$order('O1', '2026-11-10T12:00:00Z', 100000), $order('O2', '2026-11-11', 50000)],
+    'B' => [$order('O2', '2026-11-11', 50000), $order('O3', '2026-11-21', 2000, 'EUR')],
+    'E' => [$order('O1', '2026-11-10T12:00:00Z', 100000)],
+];
+
+$calls = [];
+$jobs = [];
+$pending = [];
+$rateLimitOnce = true;
+$GLOBALS['allstat_http_mock'] = static function (string $method, string $url, array $headers, ?string $body) use (&$calls, &$jobs, &$pending, &$rateLimitOnce, $campaigns, $stats, $orders): array {
+    $calls[] = $url;
+    $path = (string) parse_url($url, PHP_URL_PATH);
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+    if (($headers['Authorization'] ?? '') !== 'LH_TOKEN') {
+        return ['status' => 401, 'json' => ['error' => 'unauthorized', 'message' => 'Invalid token'], 'body' => '', 'headers' => []];
+    }
+    $json = static fn (int $status, array $data): array => ['status' => $status, 'json' => $data, 'body' => json_encode($data), 'headers' => []];
+    $job = static function (array $rows) use (&$jobs, &$pending, $json): array {
+        $id = 'job' . (count($jobs) + 1);
+        $jobs[$id] = $rows;
+        $pending[$id] = count($jobs) === 1; // první job je při prvním dotazu ještě rozpracovaný
+        return $json(202, ['job_id' => $id]);
+    };
+
+    if ($path === '/campaigns') {
+        if ($rateLimitOnce) {
+            $rateLimitOnce = false;
+            return ['status' => 429, 'json' => null, 'body' => 'Too Many Requests', 'headers' => ['retry-after' => '1']];
+        }
+        return $json(200, array_slice($campaigns, (int) ($q['page'] ?? 0) * 20, 20));
+    }
+    if (preg_match('~^/campaigns/([^/]+)/(statistics|attributed-orders)$~', $path, $m)) {
+        if (($q['attribution_model'] ?? '') !== 'v48h14d') {
+            throw new RuntimeException('Chybí atribuční model z nastavení: ' . $url);
+        }
+        $rows = $m[2] === 'statistics'
+            ? [['campaign_id' => $m[1]] + ($stats[$m[1]] ?? $stats['A'])]
+            : array_map(static fn (array $o): array => ['campaign_id' => $m[1], 'attribution_model' => 'v48h14d'] + $o, $orders[$m[1]] ?? []);
+        return $job($rows);
+    }
+    if (preg_match('~^/jobs/(job\d+)(/result)?$~', $path, $m)) {
+        if (empty($m[2])) {
+            $state = $pending[$m[1]] ? 'running' : 'done';
+            $pending[$m[1]] = false;
+            return $json(200, ['job_id' => $m[1], 'state' => $state]);
+        }
+        $jsonl = implode("\n", array_map('json_encode', $jobs[$m[1]])) . "\n";
+        return ['status' => 200, 'json' => null, 'body' => gzencode($jsonl), 'headers' => []];
+    }
+    if ($path === '/interest-lists') {
+        return $json(200, [['interest_list_code' => 'newsletters', 'name' => 'Newsletter', 'interest_list_type' => 'email'],
+            ['interest_list_code' => 'sms', 'name' => 'SMS', 'interest_list_type' => 'sms']]);
+    }
+    if ($path === '/interest-lists/newsletters/statistics') {
+        return $job([['total_entities_cnt' => 1150, 'subscribed_cnt' => 696, 'unsubscribed_cnt' => 454]]);
+    }
+    if ($path === '/segments') {
+        return $json(200, [['id' => 's1', 'name' => 'VIP zákazníci']]);
+    }
+    if ($path === '/segments/s1/statistics') {
+        return $job([['total_user_count' => 70]]);
+    }
+
+    throw new RuntimeException('Neočekávaný požadavek: ' . $method . ' ' . $url); // pojistka: nikdy skutečná síť
+};
+
+$dbName = 'allstat_test_leadhub_' . getmypid();
+$root = new PDO(getenv('ALLSTAT_TEST_DSN') ?: 'mysql:host=127.0.0.1;charset=utf8mb4', getenv('ALLSTAT_TEST_USER') ?: 'root', getenv('ALLSTAT_TEST_PASS') ?: '',
+    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+$root->exec("CREATE DATABASE `$dbName` CHARACTER SET utf8mb4 COLLATE utf8mb4_czech_ci");
+try {
+    $pdo = $root;
+    $pdo->exec("USE `$dbName`");
+    $srcDb = getenv('ALLSTAT_TEST_SOURCE_DB') ?: 'allstat';
+    foreach ($pdo->query("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = " . $pdo->quote($srcDb))->fetchAll() as $t) {
+        $pdo->exec("CREATE TABLE `{$t['t']}` LIKE `$srcDb`.`{$t['t']}`");
+    }
+    $pdo->exec("INSERT INTO data_sources SELECT * FROM `$srcDb`.data_sources");
+    allstat_migrate($pdo);
+    allstat_migrate($pdo);
+    $sid = static fn (string $pk): int => (int) $pdo->query("SELECT id FROM data_sources WHERE provider_key = " . $pdo->quote($pk))->fetchColumn();
+    check($sid('leadhub') > 0 && $sid('ecomail') > 0, 'migrace založila Leadhub a Ecomail v kategorii e-mail');
+    check(allstat_table_exists($pdo, 'email_campaigns') && allstat_table_exists($pdo, 'email_campaign_orders'), 'migrace založila tabulky kampaní a objednávek (i při druhém běhu)');
+    $pdo->exec("INSERT INTO domains (id, name, url) VALUES (1, 'Test', 'example.org')");
+    $pdo->prepare("INSERT INTO domain_sources (id, domain_id, source_id, property_id, api_base_url, config_json, status, is_enabled) VALUES (21, 1, ?, 'Test', 'https://api.leadhub.co', ?, 'ok', 1)")
+        ->execute([$sid('leadhub'), json_encode(['attribution_model' => 'v48h14d'])]);
+    $conn = $pdo->query('SELECT ds.*, s.provider_key FROM domain_sources ds JOIN data_sources s ON s.id = ds.source_id WHERE ds.id = 21')->fetch();
+    check(allstat_connection_urls_error($conn) === null, 'API adresa Leadhubu je povolená');
+
+    echo "Test napojení\n";
+    $rateLimitOnce = false;
+    check(allstat_leadhub_test($conn, 'LH_TOKEN')['ok'] === true, 'platný token projde');
+    $bad = allstat_leadhub_test($conn, 'WRONG');
+    check($bad['ok'] === false && str_contains($bad['message'], 'campaigns:read'), 'neplatný token vypíše potřebná oprávnění');
+
+    echo "Synchronizace\n";
+    $rateLimitOnce = true;
+    $res = allstat_engine_leadhub($pdo, [], $conn, 'LH_TOKEN', '2026-12-01', '2026-12-09', allstat_sync_recipe('leadhub'));
+    check(count(array_filter($calls, static fn (string $u): bool => str_contains($u, '/campaigns?page=1'))) === 1, 'kampaně načtené ze dvou stránek');
+    check($res['pending'] === 0 && $res['progress'] > 0, 'vše stihnuto v jednom běhu');
+    $ids = $pdo->query('SELECT campaign_id FROM email_campaigns WHERE connection_id = 21')->fetchAll(PDO::FETCH_COLUMN);
+    check(!array_intersect(['C', 'D', 'G'], $ids) && in_array('A', $ids, true) && in_array('F', $ids, true), 'koncepty a naplánované kampaně se neukládají');
+    $b = $pdo->query("SELECT * FROM email_campaigns WHERE connection_id = 21 AND campaign_id = 'B'")->fetch();
+    check($b['metric_date'] === '2026-11-21' && $b['sent_at'] === '2026-11-21 00:30:00', 'čas odeslání převedený do zóny aplikace (den odeslání 21. 11.)');
+    check((float) $b['revenue'] === 520.0 && $b['attribution_model'] === 'v48h14d' && $b['utm_campaign'] === 'utm_B', 'statistiky, tržby z haléřů a UTM kampaně');
+    $f = $pdo->query("SELECT * FROM email_campaigns WHERE connection_id = 21 AND campaign_id = 'F'")->fetch();
+    check($f['kind'] === 'popup' && json_decode($f['extra_json'], true)['leads'] === 25, 'pop-up má dosah a získané kontakty');
+
+    $sum = static fn (string $key, string $dim = ''): float => (float) $pdo->query("SELECT COALESCE(SUM(metric_value), 0) FROM provider_metrics_daily WHERE connection_id = 21 AND metric_key = " . $pdo->quote($key) . ' AND dimension = ' . $pdo->quote($dim))->fetchColumn();
+    $day = static fn (string $key, string $date): float => (float) $pdo->query("SELECT COALESCE(SUM(metric_value), 0) FROM provider_metrics_daily WHERE connection_id = 21 AND dimension = '' AND metric_key = " . $pdo->quote($key) . ' AND metric_date = ' . $pdo->quote($date))->fetchColumn();
+    check($day('emails_sent', '2026-11-10') === 100.0 && $day('emails_sent', '2026-11-21') === 200.0, 'odeslané e-maily podle dne odeslání');
+    check($sum('emails_sent') === 300.0 + 100.0 * 15, 'automatizace se do denních odeslání nesčítají');
+    check($sum('orders') === 3.0, 'objednávka připsaná více kampaním se počítá jednou (3, ne 5)');
+    check($sum('revenue') === 1500.0 && $sum('revenue', 'EUR') === 20.0, 'tržby v hlavní měně zvlášť od EUR (1 500 Kč + 20 EUR)');
+    check($day('orders', '2026-11-10') === 1.0 && $day('orders', '2026-11-21') === 1.0, 'objednávky podle dne objednávky');
+    $today = date('Y-m-d');
+    check($day('subscribers', $today) === 696.0, 'odběratelé = přihlášení největšího e-mailového listu');
+    check((float) $pdo->query("SELECT metric_value FROM provider_metrics_daily WHERE connection_id = 21 AND metric_key = 'segment_users' AND dimension = 'VIP zákazníci'")->fetchColumn() === 70.0, 'velikost segmentu podle názvu');
+    check((int) $pdo->query("SELECT COUNT(*) FROM provider_metrics_daily WHERE connection_id = 21 AND metric_key = 'list_subscribed' AND dimension = 'SMS'")->fetchColumn() === 0, 'SMS list se do odběratelů e-mailů nepočítá');
+    check($day('automation_sent_total', $today) === 500.0, 'snímek odeslaných e-mailů automatizací');
+    check(!preg_match('/O[123]/', (string) $pdo->query('SELECT GROUP_CONCAT(order_ref) FROM email_campaign_orders')->fetchColumn()), 'čísla objednávek se neukládají, jen otisk');
+
+    echo "Opakovaný běh\n";
+    $calls = [];
+    allstat_engine_leadhub($pdo, [], $conn, 'LH_TOKEN', '2026-12-01', '2026-12-09', allstat_sync_recipe('leadhub'));
+    check($sum('orders') === 3.0 && (int) $pdo->query('SELECT COUNT(*) FROM email_campaign_orders WHERE connection_id = 21')->fetchColumn() === 5, 'opakovaný běh nic nezdvojí');
+    check(count(array_filter($calls, static fn (string $u): bool => str_contains($u, '/campaigns/OLD1/'))) === 0, 'staré kampaně se čerstvými čísly se znovu nestahují');
+    check(count(array_filter($calls, static fn (string $u): bool => str_contains($u, '/campaigns/E/statistics'))) === 1, 'automatizace se obnovuje při každém běhu');
+    check(count(array_filter($calls, static fn (string $u): bool => str_contains($u, '/interest-lists'))) === 0, 'listy a segmenty jen jednou denně');
+
+    echo "Pořadí práce\n";
+    $plan = allstat_leadhub_plan(['X' => ['campaign', '2024-01-01'], 'Y' => ['campaign', '2026-12-01'], 'Z' => ['automation', '2026-01-01']],
+        ['Y' => ['stats_at' => date('Y-m-d H:i:s'), 'orders_at' => date('Y-m-d H:i:s')], 'Z' => ['stats_at' => date('Y-m-d H:i:s'), 'orders_at' => date('Y-m-d H:i:s')]], $today);
+    check(array_column($plan, 'id') === ['X', 'Y', 'Z'] || array_column($plan, 'id') === ['X', 'Z', 'Y'], 'kampaně bez statistik mají přednost');
+
+    echo "Zobrazení\n";
+    $kpis = allstat_get_email_kpis($pdo, 1, 21, '2026-11-01', '2026-11-30', 'day');
+    $tiles = array_column($kpis['metrics'], 'displayValue', 'key');
+    check($tiles['emails_sent'] === allstat_number(300, 0) && $tiles['open_rate'] === allstat_percent(round(100 / 294 * 100, 1), 1), 'dlaždice: odesláno 300, míra otevření z doručených');
+    check($tiles['revenue'] === allstat_number(1500, 0) . ' CZK' && !isset($tiles['subscribers']), 'tržby s měnou, odběratelé jen když je snímek v období');
+    check(count($kpis['labels']) === count($kpis['metrics'][0]['series']), 'řada grafu odpovídá popiskům');
+    $camps = allstat_get_email_campaigns($pdo, 21, '2026-11-01', '2026-11-30');
+    check(array_column($camps, 'campaign_id') === ['B', 'A'] && $camps[1]['click_rate'] === round(10 / 98 * 100, 1), 'kampaně v období od nejnovější, míra prokliku');
+    $autos = allstat_get_email_automations($pdo, 21);
+    check(array_column($autos, 'campaign_id') === ['E', 'F'], 'automatizace a pop-upy bez konceptů');
+    $summary = allstat_get_email_summary($pdo, 21, '2026-11-01', '2026-11-30');
+    check($summary['campaigns'] === 2.0 && $summary['orders'] === 3.0 && $summary['currency'] === 'CZK', 'souhrn období');
+
+    $_SESSION = [];
+    require_once __DIR__ . '/../views/_ui.php';
+    $selectedProvider = ['name' => 'Leadhub', 'provider_key' => 'leadhub'];
+    $emailCampaigns = $camps;
+    $emailAutomations = $autos;
+    $emailLists = allstat_get_email_snapshots($pdo, 21, 'list_subscribed', '2026-11-01', $today);
+    $emailSegments = allstat_get_email_snapshots($pdo, 21, 'segment_users', '2026-11-01', $today);
+    $emailCurrency = 'CZK';
+    set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { throw new ErrorException($msg, 0, $no, $file, $line); });
+    ob_start();
+    include __DIR__ . '/../views/provider/leadhub.php';
+    $html = (string) ob_get_clean();
+    restore_error_handler();
+    check(str_contains($html, 'Listopad 2') && str_contains($html, 'Opuštěný košík') && str_contains($html, 'Newsletter') && str_contains($html, 'VIP zákazníci'), 'výpis detailu bez varování PHP');
+    check(!preg_match('/[\x{2014}\x{2022}\x{00B7}]/u', $html), 'výpis bez dlouhé pomlčky a puntíků');
+
+    echo "Hotovo: všechny kontroly prošly.\n";
+} finally {
+    $root->exec("DROP DATABASE IF EXISTS `$dbName`");
+}

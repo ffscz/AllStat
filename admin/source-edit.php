@@ -366,7 +366,11 @@ if (is_array($quota) && isset($quota['meta_usage_pct'])):
             ?>
             <label class="field">
                 <span class="field-label"><?= h($f['label']) ?><?php if (!empty($f['required'])): ?> <small class="is-muted">· <?= h(t('nutné')) ?></small><?php else: ?> <small class="is-muted">(<?= h(t('volitelné')) ?>)</small><?php endif; ?></span>
+                <?php if ($type === 'select'): $selected = $basicValue($f) !== '' ? $basicValue($f) : (string) array_key_first($f['options'] ?? []); ?>
+                <select class="input" name="<?= h($f['name']) ?>"><?php foreach (($f['options'] ?? []) as $optValue => $optLabel): ?><option value="<?= h((string) $optValue) ?>" <?= (string) $optValue === $selected ? 'selected' : '' ?>><?= h($optLabel) ?></option><?php endforeach; ?></select>
+                <?php else: ?>
                 <input class="input" type="<?= h($type) ?>" name="<?= h($f['name']) ?>" value="<?= h($basicValue($f)) ?>" placeholder="<?= h($basicPlaceholder($f)) ?>" autocomplete="<?= $type === 'password' ? 'new-password' : 'off' ?>">
+                <?php endif; ?>
                 <?php if (!empty($f['help'])): ?><span class="field-help"><?= h($f['help']) ?></span><?php endif; ?>
             </label>
             <?php endforeach; ?>

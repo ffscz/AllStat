@@ -1,0 +1,436 @@
+<?php
+
+/**
+ * E-mailový marketing (Leadhub, Ecomail): společné ukládání a čtení dat kampaní.
+ *
+ * email_campaigns: jedna řada na kampaň nebo automatizaci s celoživotními čísly, sync je přepisuje.
+ *   kind: campaign (jednorázová kampaň), ab (A/B test), sms, automation, sms_automation, popup.
+ *   metric_date: den odeslání, u automatizace a popupu den založení.
+ * email_campaign_orders: objednávky připsané kampaním (Leadhub). Místo čísla objednávky jen otisk,
+ *   aby šly tržby sečíst bez dvojího započtení (jedna objednávka bývá připsaná více kampaním).
+ *
+ * provider_metrics_daily, klíče přepočítává allstat_email_rebuild_daily z tabulek výše (dimension ''):
+ *   emails_sent, delivered, unique_opens, unique_clicks, unsubscribes, bounces, spam_complaints:
+ *     jednorázové kampaně (campaign, ab, sms) podle dne odeslání, celoživotní čísla kampaně;
+ *   orders, revenue: Leadhub připsané objednávky podle dne objednávky, každá jednou;
+ *     Ecomail konverze jednorázových kampaní podle dne odeslání.
+ * Denní snímky, stav k datu, NESČÍTAT (allstat_email_snapshot):
+ *   subscribers (největší list), list_subscribed, list_unsubscribed, list_total (dimension = název listu),
+ *   segment_users (dimension = segment), automation_sent_total (odesláno všemi automatizacemi od začátku).
+ */
+
+/** Druhy kampaní, které jsou jednorázovým odesláním a sčítají se do denních metrik. */
+const ALLSTAT_EMAIL_SEND_KINDS = ['campaign', 'ab', 'sms'];
+/** Denní klíče, které přepočítává allstat_email_rebuild_daily. */
+const ALLSTAT_EMAIL_DAILY_KEYS = ['emails_sent', 'delivered', 'unique_opens', 'unique_clicks', 'unsubscribes', 'bounces', 'spam_complaints', 'orders', 'revenue'];
+/** Snímkové klíče (poslední hodnota v období, ne součet). */
+const ALLSTAT_EMAIL_SNAPSHOT_KEYS = ['subscribers', 'list_subscribed', 'list_unsubscribed', 'list_total', 'segment_users', 'automation_sent_total'];
+/** Sloupce email_campaigns, které smí engine zapsat. */
+const ALLSTAT_EMAIL_CAMPAIGN_COLUMNS = ['kind', 'name', 'subject', 'state', 'metric_date', 'sent_at', 'utm_campaign',
+    'recipients', 'delivered', 'opens', 'unique_opens', 'clicks', 'unique_clicks', 'bounces', 'spam_complaints', 'unsubscribes',
+    'orders', 'revenue', 'new_orders', 'new_revenue', 'currency', 'attribution_model', 'extra_json', 'stats_at', 'orders_at'];
+
+/**
+ * Založí nebo doplní kampaň. Mění jen předané sloupce, takže základní údaje ze seznamu kampaní
+ * a statistiky ze samostatného volání jdou zapisovat zvlášť.
+ */
+function allstat_email_campaign_upsert(PDO $pdo, array $connection, string $campaignId, array $fields): void
+{
+    $fields = array_intersect_key($fields, array_flip(ALLSTAT_EMAIL_CAMPAIGN_COLUMNS));
+    if ($campaignId === '' || !$fields) {
+        return;
+    }
+    foreach (['name' => 255, 'subject' => 255, 'utm_campaign' => 190, 'state' => 30, 'kind' => 20] as $col => $len) {
+        if (isset($fields[$col])) {
+            $fields[$col] = mb_substr((string) $fields[$col], 0, $len);
+        }
+    }
+    $cols = array_keys($fields);
+    $insertCols = array_merge(['domain_id', 'connection_id', 'campaign_id'], $cols);
+    $values = array_merge([(int) $connection['domain_id'], (int) $connection['id'], mb_substr($campaignId, 0, 100)], array_values($fields));
+    if (!isset($fields['metric_date'])) {
+        // Nová řada potřebuje datum; u existující se nepřepíše (není v UPDATE).
+        $insertCols[] = 'metric_date';
+        $values[] = date('Y-m-d');
+    }
+    $update = implode(', ', array_map(static fn (string $c): string => "$c = VALUES($c)", $cols));
+    $pdo->prepare('INSERT INTO email_campaigns (' . implode(', ', $insertCols) . ') VALUES (' . implode(', ', array_fill(0, count($insertCols), '?')) . ')
+        ON DUPLICATE KEY UPDATE ' . $update)->execute($values);
+}
+
+/**
+ * Časový rozpočet jednoho běhu v sekundách. Na webu krátký (proxy hostingu často utne požadavek po 100 s
+ * a „Stáhnout historii“ se stejně volá znovu, dokud něco zbývá), v cronu delší.
+ */
+function allstat_email_time_budget(): int
+{
+    return PHP_SAPI === 'cli' ? 900 : 80;
+}
+
+/** Uložené kampaně napojení: campaign_id => řada (kvůli rozhodnutí, co znovu stáhnout). */
+function allstat_email_campaigns_known(PDO $pdo, int $connectionId): array
+{
+    $out = [];
+    foreach (allstat_fetch_all($pdo, 'SELECT campaign_id, kind, state, metric_date, stats_at, orders_at, recipients FROM email_campaigns WHERE connection_id = ?', [$connectionId]) as $row) {
+        $out[(string) $row['campaign_id']] = $row;
+    }
+
+    return $out;
+}
+
+/** Otisk čísla objednávky: stačí k odstranění duplicit, číslo objednávky se neukládá. */
+function allstat_email_order_ref(int $connectionId, string $orderId): string
+{
+    return substr(hash('sha256', $connectionId . '|' . $orderId), 0, 32);
+}
+
+/**
+ * Nahradí objednávky připsané kampani. $orders = [['order_id' => , 'date' => 'Y-m-d', 'value' => float, 'currency' => ]].
+ */
+function allstat_email_replace_orders(PDO $pdo, array $connection, string $campaignId, array $orders): int
+{
+    $connectionId = (int) $connection['id'];
+    $insert = $pdo->prepare('INSERT INTO email_campaign_orders (domain_id, connection_id, campaign_id, order_ref, metric_date, value, currency)
+        VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE metric_date = VALUES(metric_date), value = VALUES(value), currency = VALUES(currency)');
+    $written = 0;
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('DELETE FROM email_campaign_orders WHERE connection_id = ? AND campaign_id = ?')->execute([$connectionId, $campaignId]);
+        foreach ($orders as $o) {
+            $orderId = trim((string) ($o['order_id'] ?? ''));
+            $date = (string) ($o['date'] ?? '');
+            if ($orderId === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) {
+                continue;
+            }
+            $currency = strtoupper(substr((string) ($o['currency'] ?? ''), 0, 3));
+            $insert->execute([(int) $connection['domain_id'], $connectionId, $campaignId, allstat_email_order_ref($connectionId, $orderId), $date,
+                round((float) ($o['value'] ?? 0), 2), preg_match('/^[A-Z]{3}$/', $currency) ? $currency : null]);
+            $written++;
+        }
+        $pdo->prepare('UPDATE email_campaigns SET orders_at = NOW() WHERE connection_id = ? AND campaign_id = ?')->execute([$connectionId, $campaignId]);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    return $written;
+}
+
+/** Zapíše denní snímek (stav k datu). */
+function allstat_email_snapshot(PDO $pdo, array $connection, string $date, string $key, float $value, string $dimension = ''): void
+{
+    static $stmt = null;
+    static $stmtPdo = null;
+    if ($stmt === null || $stmtPdo !== $pdo) {
+        $stmt = allstat_pm_statement($pdo);
+        $stmtPdo = $pdo;
+    }
+    allstat_pm_put($stmt, (int) $connection['domain_id'], (int) $connection['source_id'], (int) $connection['id'], $date, $key, $value, $dimension);
+}
+
+/**
+ * Přepočítá denní klíče napojení z email_campaigns (a u Leadhubu z email_campaign_orders).
+ * Počítá se vždy celé napojení: kampaní je málo a čísla starších kampaní se dál mění.
+ */
+function allstat_email_rebuild_daily(PDO $pdo, array $connection, bool $ordersFromAttribution): int
+{
+    $domainId = (int) $connection['domain_id'];
+    $sourceId = (int) $connection['source_id'];
+    $connectionId = (int) $connection['id'];
+    $kinds = "'" . implode("','", ALLSTAT_EMAIL_SEND_KINDS) . "'";
+
+    $days = allstat_fetch_all($pdo, "
+        SELECT metric_date, SUM(recipients) AS emails_sent, SUM(delivered) AS delivered, SUM(unique_opens) AS unique_opens,
+               SUM(unique_clicks) AS unique_clicks, SUM(unsubscribes) AS unsubscribes, SUM(bounces) AS bounces,
+               SUM(spam_complaints) AS spam_complaints, SUM(orders) AS orders, SUM(revenue) AS revenue
+        FROM email_campaigns
+        WHERE connection_id = ? AND kind IN ($kinds) AND stats_at IS NOT NULL
+        GROUP BY metric_date
+    ", [$connectionId]);
+
+    // Každá objednávka jednou: den a hodnota z kterékoli kampaně (v Leadhubu jsou u všech shodné).
+    // Tržby v hlavní měně jdou do revenue bez dimenze, v jiné měně (e-shop v EUR i CZK) do revenue s dimenzí = měna.
+    $orderDays = [];
+    $mainCurrency = allstat_email_currency($pdo, $connectionId);
+    if ($ordersFromAttribution) {
+        foreach (allstat_fetch_all($pdo, "
+            SELECT d AS metric_date, COALESCE(c, '') AS currency, COUNT(*) AS orders, SUM(v) AS revenue
+            FROM (SELECT order_ref, MIN(metric_date) AS d, MAX(value) AS v, MAX(currency) AS c FROM email_campaign_orders WHERE connection_id = ? GROUP BY order_ref) o
+            GROUP BY d, c
+        ", [$connectionId]) as $row) {
+            $date = (string) $row['metric_date'];
+            $currency = (string) $row['currency'];
+            $orderDays[$date]['orders'] = ($orderDays[$date]['orders'] ?? 0) + (float) $row['orders'];
+            $dimension = $currency === '' || $currency === $mainCurrency ? '' : $currency;
+            $orderDays[$date]['revenue'][$dimension] = ($orderDays[$date]['revenue'][$dimension] ?? 0) + (float) $row['revenue'];
+        }
+    }
+
+    $stmt = allstat_pm_statement($pdo);
+    $written = 0;
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND (dimension = '' OR metric_key = 'revenue') AND metric_key IN ('" . implode("','", ALLSTAT_EMAIL_DAILY_KEYS) . "')")
+            ->execute([$domainId, $connectionId]);
+        foreach ($days as $row) {
+            $date = (string) $row['metric_date'];
+            foreach (['emails_sent', 'delivered', 'unique_opens', 'unique_clicks', 'unsubscribes', 'bounces', 'spam_complaints'] as $key) {
+                if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $key, (float) $row[$key])) {
+                    $written++;
+                }
+            }
+            if (!$ordersFromAttribution) {
+                foreach (['orders', 'revenue'] as $key) {
+                    if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $key, (float) $row[$key])) {
+                        $written++;
+                    }
+                }
+            }
+        }
+        foreach ($orderDays as $date => $row) {
+            if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, (string) $date, 'orders', (float) $row['orders'])) {
+                $written++;
+            }
+            foreach ($row['revenue'] as $dimension => $value) {
+                if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, (string) $date, 'revenue', (float) $value, (string) $dimension)) {
+                    $written++;
+                }
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+
+    return $written;
+}
+
+/** Hlavní měna tržeb napojení: nejčastější u připsaných objednávek, jinak u kampaní, jinak CZK. */
+function allstat_email_currency(PDO $pdo, int $connectionId): string
+{
+    $currency = (string) (allstat_fetch_one($pdo, 'SELECT currency FROM email_campaign_orders WHERE connection_id = ? AND currency IS NOT NULL GROUP BY currency ORDER BY COUNT(*) DESC LIMIT 1', [$connectionId])['currency']
+        ?? allstat_fetch_one($pdo, 'SELECT currency FROM email_campaigns WHERE connection_id = ? AND currency IS NOT NULL GROUP BY currency ORDER BY COUNT(*) DESC LIMIT 1', [$connectionId])['currency']
+        ?? '');
+
+    return preg_match('/^[A-Z]{3}$/', $currency) ? $currency : 'CZK';
+}
+
+/** Podíl v procentech na 1 desetinné místo, null když jmenovatel chybí. */
+function allstat_email_rate(float $part, float $whole): ?float
+{
+    return $whole > 0 ? round($part / $whole * 100, 1) : null;
+}
+
+/** Odvozené míry jedné kampaně nebo souhrnu (doručení, otevření, prokliky, odhlášení, tržba na doručený e-mail). */
+function allstat_email_rates(array $row): array
+{
+    $delivered = (float) ($row['delivered'] ?? 0);
+    $basis = $delivered > 0 ? $delivered : (float) ($row['recipients'] ?? 0);
+
+    return [
+        'delivery_rate' => allstat_email_rate($delivered, (float) ($row['recipients'] ?? 0)),
+        'open_rate' => allstat_email_rate((float) ($row['unique_opens'] ?? 0), $basis),
+        'click_rate' => allstat_email_rate((float) ($row['unique_clicks'] ?? 0), $basis),
+        'click_to_open' => allstat_email_rate((float) ($row['unique_clicks'] ?? 0), (float) ($row['unique_opens'] ?? 0)),
+        'unsubscribe_rate' => allstat_email_rate((float) ($row['unsubscribes'] ?? 0), $basis),
+        'bounce_rate' => allstat_email_rate((float) ($row['bounces'] ?? 0), (float) ($row['recipients'] ?? 0)),
+        'revenue_per_email' => $basis > 0 && isset($row['revenue']) ? round((float) $row['revenue'] / $basis, 2) : null,
+    ];
+}
+
+/**
+ * Souhrn za období: jednorázové kampaně odeslané v období (součty a míry), objednávky a tržby z denních metrik,
+ * počet kampaní. Objednávky u Leadhubu jsou podle dne objednávky (každá jednou), u Ecomailu podle dne odeslání.
+ */
+function allstat_get_email_summary(PDO $pdo, int $connectionId, string $start, string $end): array
+{
+    $kinds = "'" . implode("','", ALLSTAT_EMAIL_SEND_KINDS) . "'";
+    $sums = allstat_fetch_one($pdo, "
+        SELECT COUNT(*) AS campaigns, COALESCE(SUM(recipients), 0) AS recipients, COALESCE(SUM(delivered), 0) AS delivered,
+               COALESCE(SUM(unique_opens), 0) AS unique_opens, COALESCE(SUM(unique_clicks), 0) AS unique_clicks,
+               COALESCE(SUM(unsubscribes), 0) AS unsubscribes, COALESCE(SUM(bounces), 0) AS bounces,
+               COALESCE(SUM(spam_complaints), 0) AS spam_complaints
+        FROM email_campaigns
+        WHERE connection_id = ? AND kind IN ($kinds) AND stats_at IS NOT NULL AND metric_date BETWEEN ? AND ?
+    ", [$connectionId, $start, $end]) ?? [];
+    $orders = allstat_fetch_one($pdo, "
+        SELECT COALESCE(SUM(CASE WHEN metric_key = 'orders' THEN metric_value END), 0) AS orders,
+               COALESCE(SUM(CASE WHEN metric_key = 'revenue' THEN metric_value END), 0) AS revenue
+        FROM provider_metrics_daily
+        WHERE connection_id = ? AND dimension = '' AND metric_key IN ('orders', 'revenue') AND metric_date BETWEEN ? AND ?
+    ", [$connectionId, $start, $end]) ?? [];
+    $row = array_map('floatval', $sums) + ['orders' => (float) ($orders['orders'] ?? 0), 'revenue' => (float) ($orders['revenue'] ?? 0)];
+
+    return $row + allstat_email_rates($row) + ['currency' => allstat_email_currency($pdo, $connectionId)];
+}
+
+/** Jednorázové kampaně odeslané v období, nejnovější první, s mírami. */
+function allstat_get_email_campaigns(PDO $pdo, int $connectionId, string $start, string $end, int $limit = 50): array
+{
+    $kinds = "'" . implode("','", ALLSTAT_EMAIL_SEND_KINDS) . "'";
+    $rows = allstat_fetch_all($pdo, "
+        SELECT campaign_id, kind, name, subject, state, metric_date, sent_at, utm_campaign, recipients, delivered, opens, unique_opens,
+               clicks, unique_clicks, bounces, spam_complaints, unsubscribes, orders, revenue, new_orders, new_revenue, currency, attribution_model, stats_at
+        FROM email_campaigns
+        WHERE connection_id = ? AND kind IN ($kinds) AND stats_at IS NOT NULL AND metric_date BETWEEN ? AND ?
+        ORDER BY metric_date DESC, sent_at DESC, name ASC
+        LIMIT " . max(1, min(500, $limit)), [$connectionId, $start, $end]);
+
+    return array_map(static fn (array $r): array => $r + allstat_email_rates($r), $rows);
+}
+
+/** Automatizace (a popupy) s celoživotními čísly, bez konceptů. */
+function allstat_get_email_automations(PDO $pdo, int $connectionId, int $limit = 50): array
+{
+    $rows = allstat_fetch_all($pdo, "
+        SELECT campaign_id, kind, name, state, metric_date, utm_campaign, recipients, delivered, unique_opens, unique_clicks,
+               unsubscribes, bounces, orders, revenue, currency, extra_json, stats_at
+        FROM email_campaigns
+        WHERE connection_id = ? AND kind IN ('automation', 'sms_automation', 'popup') AND stats_at IS NOT NULL
+          AND COALESCE(state, '') NOT IN ('draft', 'deleted')
+        ORDER BY recipients DESC, name ASC
+        LIMIT " . max(1, min(200, $limit)), [$connectionId]);
+
+    return array_map(static function (array $r): array {
+        $extra = json_decode((string) ($r['extra_json'] ?? ''), true);
+        unset($r['extra_json']);
+        return $r + allstat_email_rates($r) + ['extra' => is_array($extra) ? $extra : []];
+    }, $rows);
+}
+
+/**
+ * Snímky podle dimenze (listy, segmenty) v období: poslední hodnota a změna proti první hodnotě v období.
+ * $key = list_subscribed | segment_users.
+ */
+function allstat_get_email_snapshots(PDO $pdo, int $connectionId, string $key, string $start, string $end): array
+{
+    $rows = allstat_fetch_all($pdo, "
+        SELECT dimension, metric_date, metric_value
+        FROM provider_metrics_daily
+        WHERE connection_id = ? AND metric_key = ? AND dimension <> '' AND metric_date BETWEEN ? AND ?
+        ORDER BY metric_date ASC
+    ", [$connectionId, $key, $start, $end]);
+    $out = [];
+    foreach ($rows as $r) {
+        $dim = (string) $r['dimension'];
+        $value = (float) $r['metric_value'];
+        if (!isset($out[$dim])) {
+            $out[$dim] = ['name' => $dim, 'first' => $value, 'first_date' => (string) $r['metric_date']];
+        }
+        $out[$dim]['value'] = $value;
+        $out[$dim]['date'] = (string) $r['metric_date'];
+    }
+    foreach ($out as &$row) {
+        $row['change'] = $row['first_date'] < $row['date'] ? $row['value'] - $row['first'] : null;
+    }
+    unset($row);
+    usort($out, static fn (array $a, array $b): int => $b['value'] <=> $a['value']);
+
+    return $out;
+}
+
+/** Názvy druhů kampaní pro výpis. */
+function allstat_email_kind_label(string $kind): string
+{
+    return match ($kind) {
+        'ab' => t('A/B test'),
+        'sms' => t('SMS'),
+        'automation' => t('Automatizace'),
+        'sms_automation' => t('SMS automatizace'),
+        'popup' => t('Pop-up'),
+        default => t('Kampaň'),
+    };
+}
+
+/**
+ * Záložky metrik a graf detailu e-mailového zdroje. Součty se sčítají po periodách, odběratelé jsou stav
+ * (poslední hodnota v periodě, mezery dopočítané předchozí). Míry počítané ze součtů periody.
+ */
+function allstat_get_email_kpis(PDO $pdo, int $domainId, int $connectionId, string $start, string $end, string $granularity = 'day'): array
+{
+    [$start, $end] = allstat_limited_range($start, $end);
+    $granularity = allstat_normalize_granularity($granularity);
+    $countKeys = ['emails_sent', 'delivered', 'unique_opens', 'unique_clicks', 'unsubscribes', 'orders', 'revenue'];
+    $keys = array_merge($countKeys, ['subscribers']);
+    try {
+        $rows = allstat_fetch_all($pdo, "
+            SELECT metric_date, metric_key, metric_value
+            FROM provider_metrics_daily
+            WHERE domain_id = ? AND connection_id = ? AND dimension = '' AND metric_key IN ('" . implode("','", $keys) . "') AND metric_date BETWEEN ? AND ?
+            ORDER BY metric_date ASC
+        ", [$domainId, $connectionId, $start, $end]);
+    } catch (Throwable) {
+        return ['labels' => [], 'metrics' => [], 'hasData' => false];
+    }
+
+    $buckets = [];
+    $bounds = [];
+    $sum = array_fill_keys($countKeys, 0.0);
+    $lastSubscribers = null;
+    foreach ($rows as $r) {
+        $d = (string) $r['metric_date'];
+        $k = (string) $r['metric_key'];
+        $v = (float) $r['metric_value'];
+        $pk = allstat_period_key($d, $granularity);
+        $bounds[$pk] = [min($bounds[$pk][0] ?? $d, $d), max($bounds[$pk][1] ?? $d, $d)];
+        if ($k === 'subscribers') {
+            $buckets[$pk][$k] = $v;
+            $lastSubscribers = $v;
+            continue;
+        }
+        $buckets[$pk][$k] = ($buckets[$pk][$k] ?? 0.0) + $v;
+        $sum[$k] += $v;
+    }
+    ksort($buckets);
+    $labels = [];
+    $carry = null;
+    foreach ($buckets as $pk => &$bucket) {
+        $labels[] = allstat_series_label(['period_start' => $bounds[$pk][0], 'period_end' => $bounds[$pk][1]], $granularity);
+        if (isset($bucket['subscribers'])) {
+            $carry = $bucket['subscribers'];
+        } elseif ($carry !== null) {
+            $bucket['subscribers'] = $carry;
+        }
+    }
+    unset($bucket);
+
+    $series = static fn (string $k): array => array_map(static fn (array $b): float => round((float) ($b[$k] ?? 0), 2), array_values($buckets));
+    $rateSeries = static fn (string $num): array => array_map(
+        static fn (array $b): float => (float) ($b['delivered'] ?? 0) > 0 ? round((float) ($b[$num] ?? 0) / (float) $b['delivered'] * 100, 2) : 0.0,
+        array_values($buckets)
+    );
+    $currency = allstat_email_currency($pdo, $connectionId);
+    $meta = allstat_provider_metric_meta('leadhub');
+    $defs = [
+        ['emails_sent', $sum['emails_sent'], allstat_number($sum['emails_sent'], 0), $series('emails_sent'), $meta['emails_sent']],
+        ['open_rate', 0, allstat_email_rate($sum['unique_opens'], $sum['delivered']), $rateSeries('unique_opens'),
+            ['label' => t('Míra otevření'), 'icon' => 'eye', 'color' => 'cyan', 'tooltip' => t('Unikátní otevření ÷ doručené e-maily kampaní v období. Orientační, Apple a některé schránky obrázky načítají samy a nadsazují ji.')]],
+        ['click_rate', 0, allstat_email_rate($sum['unique_clicks'], $sum['delivered']), $rateSeries('unique_clicks'),
+            ['label' => t('Míra prokliku'), 'icon' => 'mouse-pointer-click', 'color' => 'violet', 'tooltip' => t('Unikátní prokliky ÷ doručené e-maily. Spolehlivější ukazatel zájmu než otevření.')]],
+        ['orders', $sum['orders'], allstat_number($sum['orders'], 0), $series('orders'), $meta['orders']],
+        ['revenue', $sum['revenue'], allstat_number($sum['revenue'], 0) . ' ' . $currency, $series('revenue'), $meta['revenue']],
+        ['unsubscribe_rate', 0, allstat_email_rate($sum['unsubscribes'], $sum['delivered']), $rateSeries('unsubscribes'),
+            ['label' => t('Míra odhlášení'), 'icon' => 'user-minus', 'color' => 'rose', 'tooltip' => t('Odhlášení ÷ doručené e-maily. Nad 0,5 % na kampaň stojí za kontrolu obsahu nebo frekvence.')]],
+    ];
+    if ($lastSubscribers !== null) {
+        $defs[] = ['subscribers', $lastSubscribers, allstat_number($lastSubscribers, 0), $series('subscribers'), $meta['subscribers']];
+    }
+
+    $metrics = [];
+    foreach ($defs as [$key, $value, $display, $points, $m]) {
+        if (is_float($display) || $display === null) {
+            $value = (float) ($display ?? 0);
+            $display = $display === null ? '–' : allstat_percent($display, 1);
+        }
+        $metrics[] = ['key' => $key, 'label' => $m['label'], 'icon' => $m['icon'], 'color' => $m['color'], 'value' => (float) $value,
+            'displayValue' => (string) $display, 'series' => $points, 'tooltip' => $m['tooltip']];
+    }
+
+    return ['labels' => $labels, 'metrics' => $metrics, 'hasData' => $rows !== [], 'currency' => $currency];
+}
