@@ -307,6 +307,9 @@ try {
     $res = $run($conn);
     check($called('/segments') === 0 && $called('/campaigns/A/statistics') === 0 && $res['pending'] > 0 && str_contains($res['summary'], 'nedokončené'),
         'token drží nedoběhlý job nebo je vyčerpaný limit: snímky i kampaně počkají na další běh');
+    $faults = ['/interest-lists' => ['status' => 429, 'json' => ['error' => 'too_many_requests'], 'body' => '', 'headers' => []]];
+    $res = $run($conn);
+    check(str_contains($res['summary'], 'jednou za minutu') && !str_contains($res['summary'], 'HTTP 429') && $res['pending'] > 0, 'limit seznamu listů: srozumitelná poznámka, dotáhne další běh');
     $faults = ['/segments/s1/statistics' => 'empty'];
     $run($conn);
     $vipToday = (float) $pdo->query("SELECT metric_value FROM provider_metrics_daily WHERE connection_id = 21 AND metric_key = 'segment_users' AND dimension = 'VIP zákazníci' AND metric_date = CURDATE()")->fetchColumn();

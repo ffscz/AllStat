@@ -329,7 +329,10 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
             if ($e instanceof PDOException) {
                 throw $e;
             }
-            $snap['note'] = ', listy a segmenty: ' . mb_substr($e->getMessage(), 0, 80);
+            // Seznam listů a segmentů Leadhub dovolí jednou za minutu: běh hned po předchozím je jen odložený.
+            $limited = (int) $e->getCode() === 429;
+            $snap['missing'] = (int) $limited;
+            $snap['note'] = $limited ? ', listy a segmenty doplní další běh (Leadhub dovolí jejich seznam jednou za minutu)' : ', listy a segmenty: ' . mb_substr($e->getMessage(), 0, 80);
         }
     }
 
