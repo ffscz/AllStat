@@ -185,7 +185,7 @@ try {
     check(count(array_filter($calls, static fn (string $u): bool => str_contains($u, '/interest-lists'))) === 0, 'listy a segmenty jen jednou denně');
 
     echo "Pořadí práce\n";
-    $plan = allstat_leadhub_plan(['X' => ['campaign', '2024-01-01'], 'Y' => ['campaign', '2026-12-01'], 'Z' => ['automation', '2026-01-01']],
+    $plan = allstat_email_plan(['X' => ['campaign', '2024-01-01'], 'Y' => ['campaign', '2026-12-01'], 'Z' => ['automation', '2026-01-01']],
         ['Y' => ['stats_at' => date('Y-m-d H:i:s'), 'orders_at' => date('Y-m-d H:i:s')], 'Z' => ['stats_at' => date('Y-m-d H:i:s'), 'orders_at' => date('Y-m-d H:i:s')]], $today);
     check(array_column($plan, 'id') === ['X', 'Y', 'Z'] || array_column($plan, 'id') === ['X', 'Z', 'Y'], 'kampaně bez statistik mají přednost');
 

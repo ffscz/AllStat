@@ -11,8 +11,8 @@
  * s odstupem a sync má časový rozpočet: co nestihne, doplní další běh (kampaně bez statistik mají přednost).
  *
  * Jednorázové kampaně (targeted-*) vrací vždy celoživotní čísla (období API u nich ignoruje). Atribuce
- * objednávek je nejvýš 30 dní, takže kampaně mladší než ALLSTAT_LEADHUB_RECENT_DAYS se obnovují při každém
- * běhu, starší jednou za ALLSTAT_LEADHUB_REFRESH_DAYS (zrušená objednávka zmizí z atribuce i zpětně).
+ * objednávek je nejvýš 30 dní, takže kampaně mladší než ALLSTAT_EMAIL_RECENT_DAYS se obnovují při každém
+ * běhu, starší jednou za ALLSTAT_EMAIL_REFRESH_DAYS (zrušená objednávka zmizí z atribuce i zpětně).
  * Automatizace (incremental-*) a pop-upy mají celoživotní čísla, obnovují se při každém běhu; denní vývoj
  * odeslaných e-mailů automatizací vzniká ze snímku automation_sent_total. Ukládání a přepočet: lib/email.php.
  */
@@ -22,8 +22,6 @@ require_once __DIR__ . '/email.php';
 const ALLSTAT_LEADHUB_BASE = 'https://api.leadhub.co';
 /** Odstup mezi voláními v mikrosekundách (limit 1 dotaz za sekundu na endpoint). */
 const ALLSTAT_LEADHUB_SPACING_US = 1100000;
-const ALLSTAT_LEADHUB_RECENT_DAYS = 45;
-const ALLSTAT_LEADHUB_REFRESH_DAYS = 7;
 const ALLSTAT_LEADHUB_SEGMENTS_MAX = 50;
 /** Nejdelší čekání na jeden job v sekundách. */
 const ALLSTAT_LEADHUB_JOB_WAIT = 90;
@@ -235,37 +233,6 @@ function allstat_leadhub_stats_fields(array $s, string $kind): array
     ];
 }
 
-/**
- * Pořadí práce: nejdřív kampaně bez statistik, pak mladé kampaně a automatizace, nakonec starší kampaně
- * s prošlou obnovou. Vrací seznam [campaign_id, kind, stats?, orders?].
- */
-function allstat_leadhub_plan(array $eligible, array $known, string $today): array
-{
-    $recentFrom = (new DateTimeImmutable($today))->modify('-' . ALLSTAT_LEADHUB_RECENT_DAYS . ' days')->format('Y-m-d');
-    $staleBefore = (new DateTimeImmutable($today))->modify('-' . ALLSTAT_LEADHUB_REFRESH_DAYS . ' days')->format('Y-m-d H:i:s');
-    $tiers = [[], [], []];
-    foreach ($eligible as $id => [$kind, $date]) {
-        $k = $known[$id] ?? [];
-        $statsAt = (string) ($k['stats_at'] ?? '');
-        $ordersAt = (string) ($k['orders_at'] ?? '');
-        $isSend = in_array($kind, ALLSTAT_EMAIL_SEND_KINDS, true);
-        $live = !$isSend || $date >= $recentFrom;
-        $needStats = $statsAt === '' || $live || $statsAt < $staleBefore;
-        $needOrders = $kind !== 'popup' && ($ordersAt === '' || $live || $ordersAt < $staleBefore);
-        if (!$needStats && !$needOrders) {
-            continue;
-        }
-        $tier = $statsAt === '' ? 0 : ($live ? 1 : 2);
-        $tiers[$tier][] = ['id' => $id, 'kind' => $kind, 'date' => $date, 'stats' => $needStats, 'orders' => $needOrders];
-    }
-    foreach ($tiers as &$tier) {
-        usort($tier, static fn (array $a, array $b): int => strcmp($b['date'], $a['date']));
-    }
-    unset($tier);
-
-    return array_merge(...$tiers);
-}
-
 function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, string $token, string $startDate, string $endDate, array $recipe): array
 {
     $token = trim($token);
@@ -296,7 +263,7 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
     }
 
     // 2) Statistiky a připsané objednávky podle priority, dokud stačí čas.
-    $plan = allstat_leadhub_plan($eligible, allstat_email_campaigns_known($pdo, $connectionId), $today);
+    $plan = allstat_email_plan($eligible, allstat_email_campaigns_known($pdo, $connectionId), $today);
     $statsDone = 0;
     $ordersDone = 0;
     $pending = 0;

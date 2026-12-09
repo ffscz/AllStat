@@ -21,6 +21,9 @@
 
 /** Druhy kampaní, které jsou jednorázovým odesláním a sčítají se do denních metrik. */
 const ALLSTAT_EMAIL_SEND_KINDS = ['campaign', 'ab', 'sms'];
+/** Kampaně mladší než tolik dní se obnovují při každém běhu (atribuce objednávek je nejvýš 30 dní), starší jednou za REFRESH_DAYS. */
+const ALLSTAT_EMAIL_RECENT_DAYS = 45;
+const ALLSTAT_EMAIL_REFRESH_DAYS = 7;
 /** Denní klíče, které přepočítává allstat_email_rebuild_daily. */
 const ALLSTAT_EMAIL_DAILY_KEYS = ['emails_sent', 'delivered', 'unique_opens', 'unique_clicks', 'unsubscribes', 'bounces', 'spam_complaints', 'orders', 'revenue'];
 /** Snímkové klíče (poslední hodnota v období, ne součet). */
@@ -76,6 +79,38 @@ function allstat_email_campaigns_known(PDO $pdo, int $connectionId): array
     }
 
     return $out;
+}
+
+/**
+ * Pořadí práce: nejdřív kampaně bez statistik, pak mladé kampaně a automatizace, nakonec starší kampaně
+ * s prošlou obnovou. $eligible = [campaign_id => [kind, Y-m-d]], $known z allstat_email_campaigns_known.
+ * Vrací [['id', 'kind', 'date', 'stats' => bool, 'orders' => bool]]; pop-up objednávky nemá.
+ */
+function allstat_email_plan(array $eligible, array $known, string $today): array
+{
+    $recentFrom = (new DateTimeImmutable($today))->modify('-' . ALLSTAT_EMAIL_RECENT_DAYS . ' days')->format('Y-m-d');
+    $staleBefore = (new DateTimeImmutable($today))->modify('-' . ALLSTAT_EMAIL_REFRESH_DAYS . ' days')->format('Y-m-d H:i:s');
+    $tiers = [[], [], []];
+    foreach ($eligible as $id => [$kind, $date]) {
+        $k = $known[$id] ?? [];
+        $statsAt = (string) ($k['stats_at'] ?? '');
+        $ordersAt = (string) ($k['orders_at'] ?? '');
+        $isSend = in_array($kind, ALLSTAT_EMAIL_SEND_KINDS, true);
+        $live = !$isSend || $date >= $recentFrom;
+        $needStats = $statsAt === '' || $live || $statsAt < $staleBefore;
+        $needOrders = $kind !== 'popup' && ($ordersAt === '' || $live || $ordersAt < $staleBefore);
+        if (!$needStats && !$needOrders) {
+            continue;
+        }
+        $tier = $statsAt === '' ? 0 : ($live ? 1 : 2);
+        $tiers[$tier][] = ['id' => $id, 'kind' => $kind, 'date' => $date, 'stats' => $needStats, 'orders' => $needOrders];
+    }
+    foreach ($tiers as &$tier) {
+        usort($tier, static fn (array $a, array $b): int => strcmp($b['date'], $a['date']));
+    }
+    unset($tier);
+
+    return array_merge(...$tiers);
 }
 
 /** Otisk čísla objednávky: stačí k odstranění duplicit, číslo objednávky se neukládá. */
