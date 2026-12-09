@@ -250,7 +250,6 @@ function allstat_leadhub_stats_fields(array $s, string $kind): array
         'revenue' => round($n('orders_revenue_cents') / 100, 2),
         'new_orders' => $n('new_orders_count'),
         'new_revenue' => round($n('new_orders_revenue_cents') / 100, 2),
-        'attribution_model' => mb_substr((string) ($s['attribution_model'] ?? ''), 0, 20) ?: null,
         'stats_at' => date('Y-m-d H:i:s'),
     ];
 }
@@ -270,8 +269,10 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
     $retentionStart = allstat_email_retention_start($pdo);
     $floor = (new DateTimeImmutable($retentionStart))->modify('+30 days')->format('Y-m-d');
 
-    // Změněný atribuční model: čísla i objednávky stáhnout znovu, jinak by se míchala ze dvou modelů.
-    $pdo->prepare('UPDATE email_campaigns SET stats_at = NULL, orders_at = NULL WHERE connection_id = ? AND attribution_model IS NOT NULL AND attribution_model <> ?')
+    // Změněný atribuční model: čísla i objednávky stáhnout znovu, jinak by se míchala ze dvou modelů. Stará značka
+    // místo NULL nechá kampaně do obnovy v reportech a v plánu je zařadí dopředu.
+    $pdo->prepare("UPDATE email_campaigns SET stats_at = '2000-01-01 00:00:00', orders_at = '2000-01-01 00:00:00'
+        WHERE connection_id = ? AND attribution_model IS NOT NULL AND attribution_model <> ?")
         ->execute([$connectionId, $model]);
     $known = allstat_email_campaigns_known($pdo, $connectionId);
 
@@ -312,17 +313,42 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
         }
     }
 
-    // 2) Statistiky a připsané objednávky podle priority, dokud stačí čas. Chyba jedné kampaně běh nezastaví.
+    // 2) Listy a segmenty jednou denně, před kampaněmi: stav k datu později doplnit nejde, statistiky kampaní ano.
+    // Nedokončený den je zbývající práce, takže „Stáhnout historii“ pokračuje další dávkou.
+    $snap = ['lists' => 0, 'segments' => 0, 'fetched' => 0, 'missing' => 0, 'blocked' => false, 'note' => ''];
+    $dayKey = 'email.snapshot_day.' . $connectionId;
+    $snapshotDay = (string) (allstat_fetch_one($pdo, 'SELECT setting_value FROM allstat_settings WHERE setting_key = ?', [$dayKey])['setting_value'] ?? '');
+    if ($snapshotDay !== $today) {
+        try {
+            $snap = allstat_leadhub_snapshots($pdo, $connection, $base, $token, $today, $deadline);
+            if ($snap['note'] === '') {
+                $pdo->prepare('INSERT INTO allstat_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
+                    ->execute([$dayKey, $today]);
+            }
+        } catch (RuntimeException $e) {
+            if ($e instanceof PDOException) {
+                throw $e;
+            }
+            $snap['note'] = ', listy a segmenty: ' . mb_substr($e->getMessage(), 0, 80);
+        }
+    }
+
+    // 3) Statistiky a připsané objednávky podle priority, dokud stačí čas. Kampaň, která selže, se odloží
+    // (allstat_email_defer), takže neblokuje ostatní a běh pokračuje.
     $run = ['stats' => 0, 'orders' => 0, 'pending' => 0, 'refused' => 0, 'failed' => 0, 'error' => '', 'fatal' => null, 'orders_blocked' => ''];
     $failedInRow = 0;
-    $stopped = false;
-    foreach (allstat_email_plan($eligible, allstat_email_campaigns_known($pdo, $connectionId), $today) as $item) {
+    // Nedoběhlý job ze snímků drží token (jeden čekající job), kampaně by jen čekaly.
+    $stopped = $snap['blocked'];
+    $known = allstat_email_campaigns_known($pdo, $connectionId);
+    $deferred = count(array_filter(array_intersect_key($known, $eligible), static fn (array $r): bool => (int) ($r['retry_until'] ?? 0) > time()));
+    foreach (allstat_email_plan($eligible, $known, $today) as $item) {
         if ($stopped || microtime(true) + ALLSTAT_LEADHUB_ITEM_RESERVE > $deadline) {
             $run['pending']++;
             continue;
         }
         try {
             allstat_leadhub_sync_item($pdo, $connection, $base, $token, $item, $model, $stopAt, $run);
+            allstat_email_undefer($pdo, $connectionId, $item['id']);
             $failedInRow = 0;
         } catch (RuntimeException $e) {
             if ($e instanceof PDOException) {
@@ -333,14 +359,19 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
                 $run['fatal'] = $e->getMessage();
                 $stopped = true;
                 $run['pending']++;
-            } elseif (in_array($code, [404, 410, 422], true)) {
-                // Kampaň zmizela nebo ji Leadhub odmítl: počkat na další obnovu, jinak by šla v každém běhu první.
-                $now = date('Y-m-d H:i:s');
-                allstat_email_campaign_upsert($pdo, $connection, $item['id'], ['stats_at' => $now] + ($item['kind'] !== 'popup' ? ['orders_at' => $now] : []));
+            } elseif (in_array($code, [400, 404, 410, 422], true)) {
+                // Kampaň zmizela nebo ji Leadhub odmítl. Dřív stažená čísla zůstanou do další obnovy; kampaň bez čísel
+                // se odloží, aby se neukazovala s nulami.
+                if ($item['new']) {
+                    allstat_email_defer($pdo, $connectionId, $item['id']);
+                } else {
+                    $now = date('Y-m-d H:i:s');
+                    allstat_email_campaign_upsert($pdo, $connection, $item['id'], ['stats_at' => $now] + ($item['kind'] !== 'popup' ? ['orders_at' => $now] : []));
+                }
                 $run['refused']++;
             } else {
+                allstat_email_defer($pdo, $connectionId, $item['id']);
                 $run['failed']++;
-                $run['pending']++;
                 $run['error'] = $e->getMessage();
                 // Nedoběhlý job blokuje token (jeden čekající job), limit a výpadky se nemají zahlcovat.
                 $stopped = $code === 408 || $code === 429 || ++$failedInRow >= ALLSTAT_LEADHUB_MAX_FAILURES;
@@ -348,31 +379,9 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
         }
     }
 
-    // 3) Listy a segmenty jednou denně (seznamy mají limit 1 dotaz za minutu), jen když zbývá čas. Nedokončený
-    // den je zbývající práce, takže „Stáhnout historii“ pokračuje další dávkou.
-    $snap = ['lists' => 0, 'segments' => 0, 'fetched' => 0, 'missing' => 0, 'note' => ''];
-    $dayKey = 'email.snapshot_day.' . $connectionId;
-    $snapshotDay = (string) (allstat_fetch_one($pdo, 'SELECT setting_value FROM allstat_settings WHERE setting_key = ?', [$dayKey])['setting_value'] ?? '');
-    if ($run['fatal'] === null && $snapshotDay !== $today) {
-        if (microtime(true) + ALLSTAT_LEADHUB_ITEM_RESERVE > $deadline) {
-            $snap['missing'] = 1;
-        } else {
-            try {
-                $snap = allstat_leadhub_snapshots($pdo, $connection, $base, $token, $today, $deadline);
-                if ($snap['note'] === '') {
-                    $pdo->prepare('INSERT INTO allstat_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
-                        ->execute([$dayKey, $today]);
-                }
-            } catch (RuntimeException $e) {
-                if ($e instanceof PDOException) {
-                    throw $e;
-                }
-                $snap['note'] = ', listy a segmenty: ' . mb_substr($e->getMessage(), 0, 80);
-            }
-        }
-    }
+    // Smazané automatizace zůstávají v součtu, jinak by celoživotní počet klesl a přírůstek vyšel záporný.
     $autoTotal = allstat_fetch_one($pdo, "SELECT COUNT(*) AS n, COALESCE(SUM(recipients), 0) AS sent FROM email_campaigns
-        WHERE connection_id = ? AND kind = 'automation' AND stats_at IS NOT NULL AND COALESCE(state, '') <> 'deleted'", [$connectionId]);
+        WHERE connection_id = ? AND kind = 'automation' AND stats_at IS NOT NULL", [$connectionId]);
     if ((int) ($autoTotal['n'] ?? 0) > 0) {
         allstat_email_snapshot($pdo, $connection, $today, 'automation_sent_total', (float) $autoTotal['sent']);
     }
@@ -382,7 +391,7 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
     if ($run['fatal'] !== null) {
         throw new RuntimeException($run['fatal']);
     }
-    if ($run['failed'] > 0 && $run['stats'] + $run['orders'] === 0) {
+    if ($run['failed'] > 0 && $run['stats'] + $run['orders'] + $snap['fetched'] === 0) {
         throw new RuntimeException($run['error']);
     }
 
@@ -394,6 +403,7 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
             . ($run['pending'] > 0 ? sprintf(', %d nestihnuto (doplní další běh)', $run['pending']) : '')
             . ($snap['missing'] > 0 && $snap['note'] === '' ? ', listy a segmenty doplní další běh' : '')
             . ($run['refused'] > 0 ? sprintf(', %d bez statistik (Leadhub je odmítl)', $run['refused']) : '')
+            . ($deferred > 0 ? sprintf(', %d odloženo po chybě', $deferred) : '')
             . ($run['failed'] > 0 ? sprintf(', %d selhalo: %s', $run['failed'], mb_substr($run['error'], 0, 80)) : '')
             . ($run['orders_blocked'] !== '' ? ', objednávky: ' . mb_substr($run['orders_blocked'], 0, 120) : '')
             . $snap['note'],
@@ -402,17 +412,28 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
 
 /**
  * Statistiky a připsané objednávky jedné kampaně, počty zapíše do $run. Prázdný výsledek statistik se bere jako
- * stažený (jinak by kampaň šla v každém běhu první). Token bez orders:read objednávky vypne, statistiky jedou dál.
+ * stažený. Token bez orders:read objednávky vypne, statistiky jedou dál. Na job objednávek bez času nezačne.
  */
 function allstat_leadhub_sync_item(PDO $pdo, array $connection, string $base, string $token, array $item, string $model, float $stopAt, array &$run): void
 {
     $path = '/campaigns/' . rawurlencode($item['id']);
     if ($item['stats']) {
         $rows = allstat_leadhub_job($base, $token, $path . '/statistics', ['attribution_model' => $model], $stopAt);
-        allstat_email_campaign_upsert($pdo, $connection, $item['id'], isset($rows[0]) ? allstat_leadhub_stats_fields($rows[0], $item['kind']) : ['stats_at' => date('Y-m-d H:i:s')]);
+        $fields = isset($rows[0]) ? allstat_leadhub_stats_fields($rows[0], $item['kind']) : ['stats_at' => date('Y-m-d H:i:s')];
+        if ($item['kind'] !== 'popup') {
+            // Požadovaný model, ne tvar z odpovědi: podle něj engine pozná změnu modelu.
+            $fields['attribution_model'] = $model;
+        }
+        allstat_email_campaign_upsert($pdo, $connection, $item['id'], $fields);
         $run['stats']++;
     }
     if (!$item['orders'] || $run['orders_blocked'] !== '') {
+        return;
+    }
+    if (microtime(true) + ALLSTAT_LEADHUB_ITEM_RESERVE > $stopAt) {
+        // Job by nestihl doběhnout a zůstal by na Leadhubu čekat (blokuje token), objednávky vezme další běh.
+        $run['pending']++;
+
         return;
     }
     try {
@@ -440,7 +461,7 @@ function allstat_leadhub_sync_item(PDO $pdo, array $connection, string $base, st
  * Denní snímek e-mailových listů a segmentů po částech: co už je dnes uložené, se přeskočí, takže běh přerušený
  * časem nebo chybou dokončí další běh. Odběratelé (největší list) se zapíšou až po všech listech, jinak by den
  * ukázal neúplné číslo. Vrací počty dnes uložených listů a segmentů, kolik jich stáhl tento běh (fetched), kolik
- * nestihl (missing) a poznámku do souhrnu; prázdná poznámka = den hotový.
+ * nestihl (missing), zda token drží nedoběhlý job (blocked) a poznámku do souhrnu; prázdná poznámka = den hotový.
  */
 function allstat_leadhub_snapshots(PDO $pdo, array $connection, string $base, string $token, string $today, float $deadline): array
 {
@@ -454,11 +475,12 @@ function allstat_leadhub_snapshots(PDO $pdo, array $connection, string $base, st
     $missing = 0;
     $failed = 0;
     $fetched = 0;
-    $take = static function (string $what, string $key, string $name, callable $store) use (&$have, &$missing, &$failed, &$fetched, $base, $token, $deadline, $stopAt): void {
+    $blocked = false;
+    $take = static function (string $what, string $key, string $name, callable $store) use (&$have, &$missing, &$failed, &$fetched, &$blocked, $base, $token, $deadline, $stopAt): void {
         if (isset($have[$key][$name])) {
             return;
         }
-        if (microtime(true) + ALLSTAT_LEADHUB_ITEM_RESERVE > $deadline) {
+        if ($blocked || microtime(true) + ALLSTAT_LEADHUB_ITEM_RESERVE > $deadline) {
             $missing++;
 
             return;
@@ -466,17 +488,19 @@ function allstat_leadhub_snapshots(PDO $pdo, array $connection, string $base, st
         try {
             $stats = allstat_leadhub_job($base, $token, $what, [], $stopAt)[0] ?? null;
         } catch (RuntimeException $e) {
-            if (in_array((int) $e->getCode(), [401, 403], true)) {
+            $code = (int) $e->getCode();
+            if ($code === 401 || $code === 403) {
                 throw $e;
             }
-            $failed++;
+            // Nedoběhlý job drží token, limit dotazů je vyčerpaný: další joby by jen čekaly.
+            $blocked = $code === 408 || $code === 429;
+            $blocked ? $missing++ : $failed++;
 
             return;
         }
         $fetched++;
-        if (is_array($stats)) {
-            $have[$key][$name] = $store($stats);
-        }
+        // Prázdný výsledek = prázdný list nebo segment, jinak by se stahoval v každém běhu znovu.
+        $have[$key][$name] = $store(is_array($stats) ? $stats : []);
     };
 
     $names = [];
@@ -502,7 +526,7 @@ function allstat_leadhub_snapshots(PDO $pdo, array $connection, string $base, st
         allstat_email_snapshot($pdo, $connection, $today, 'subscribers', max($have['list_subscribed']));
     }
 
-    if (microtime(true) + ALLSTAT_LEADHUB_ITEM_RESERVE < $deadline) {
+    if (!$blocked && microtime(true) + ALLSTAT_LEADHUB_ITEM_RESERVE < $deadline) {
         foreach (array_slice(allstat_leadhub_get($base, $token, '/segments', [], $stopAt), 0, ALLSTAT_LEADHUB_SEGMENTS_MAX) as $segment) {
             $id = (string) ($segment['id'] ?? '');
             if ($id === '') {
@@ -524,6 +548,7 @@ function allstat_leadhub_snapshots(PDO $pdo, array $connection, string $base, st
         'segments' => count($have['segment_users'] ?? []),
         'fetched' => $fetched,
         'missing' => $missing,
+        'blocked' => $blocked,
         'note' => ($failed > 0 ? sprintf(', %d listů nebo segmentů selhalo', $failed) : '') . ($missing > 0 ? ', listy a segmenty nedokončené (doplní další běh)' : ''),
     ];
 }

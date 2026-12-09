@@ -324,6 +324,8 @@ function allstat_engine_ecomail(PDO $pdo, array $config, array $connection, stri
     }
 
     // 3) Statistiky podle priority (bez statistik, pak od nejdéle neobnovené, viz allstat_email_plan), dokud stačí čas.
+    // Položka, která selže, se odloží (allstat_email_defer), takže neblokuje ostatní.
+    $deferred = count(array_filter(array_intersect_key($known, $eligible), static fn (array $r): bool => (int) ($r['retry_until'] ?? 0) > time()));
     $statsDone = 0;
     $pending = 0;
     $refused = 0;
@@ -352,20 +354,26 @@ function allstat_engine_ecomail(PDO $pdo, array $config, array $connection, stri
             $lastError = allstat_ecomail_error($resp);
             continue;
         }
-        // Odmítnutou kampaň (smazaná, nepodporovaný kanál) si zapamatovat, jinak by bez statistik šla v každém
-        // běhu jako první a vyčerpala čas. Případná dřív stažená čísla zůstanou, znovu se zkusí s další obnovou.
+        // Odmítnutá kampaň (smazaná, nepodporovaný kanál): dřív stažená čísla zůstanou do další obnovy, kampaň bez
+        // čísel se odloží, aby se neukazovala s nulami a nešla v každém běhu první.
         if (in_array($status, [400, 403, 404, 422], true)) {
-            allstat_email_campaign_upsert($pdo, $connection, $id, ['stats_at' => $now, 'orders_at' => $now]);
+            if ($item['new']) {
+                allstat_email_defer($pdo, $connectionId, $id);
+            } else {
+                allstat_email_campaign_upsert($pdo, $connection, $id, ['stats_at' => $now, 'orders_at' => $now]);
+            }
             $refused++;
             continue;
         }
         if ($status !== 200 || !is_array($resp['json']['stats'] ?? null)) {
+            allstat_email_defer($pdo, $connectionId, $id);
             $failed++;
             $lastError = allstat_ecomail_error($resp);
             $stopped = ++$failedInRow >= ALLSTAT_ECOMAIL_MAX_FAILURES;
             continue;
         }
         $failedInRow = 0;
+        allstat_email_undefer($pdo, $connectionId, $id);
         $fields = allstat_ecomail_stats_fields($resp['json']['stats']);
         if ($fields['recipients'] === 0 && (int) ($known[$id]['recipients'] ?? 0) > 0) {
             // Prázdné statistiky dřív odeslané kampaně nepřepíšou uložená čísla.
@@ -391,8 +399,9 @@ function allstat_engine_ecomail(PDO $pdo, array $config, array $connection, stri
             $notes .= ', seznamy: ' . mb_substr($e->getMessage(), 0, 80);
         }
     }
+    // Smazané automatizace zůstávají v součtu, jinak by celoživotní počet klesl a přírůstek vyšel záporný.
     $autoTotal = allstat_fetch_one($pdo, "SELECT COUNT(*) AS n, COALESCE(SUM(recipients), 0) AS sent FROM email_campaigns
-        WHERE connection_id = ? AND kind = 'automation' AND stats_at IS NOT NULL AND COALESCE(state, '') <> 'deleted'", [$connectionId]);
+        WHERE connection_id = ? AND kind = 'automation' AND stats_at IS NOT NULL", [$connectionId]);
     if ((int) ($autoTotal['n'] ?? 0) > 0) {
         allstat_email_snapshot($pdo, $connection, $today, 'automation_sent_total', (float) $autoTotal['sent']);
     }
@@ -407,9 +416,10 @@ function allstat_engine_ecomail(PDO $pdo, array $config, array $connection, stri
         'rows' => $statsDone + $lists * 3 + $daily,
         'pending' => $pending,
         'progress' => $statsDone,
-        'summary' => sprintf('kampaně %d, automatizace %d, statistiky %d, seznamy %d%s%s%s', $campaignCount, count($automations), $statsDone, $lists,
+        'summary' => sprintf('kampaně %d, automatizace %d, statistiky %d, seznamy %d%s%s%s%s', $campaignCount, count($automations), $statsDone, $lists,
             $pending > 0 ? sprintf(', %d nestihnuto (doplní další běh)', $pending) : '',
-            $refused > 0 ? sprintf(', %d bez statistik (Ecomail je odmítl)', $refused) : '', $notes),
+            $refused > 0 ? sprintf(', %d bez statistik (Ecomail je odmítl)', $refused) : '',
+            $deferred > 0 ? sprintf(', %d odloženo po chybě', $deferred) : '', $notes),
     ];
 }
 

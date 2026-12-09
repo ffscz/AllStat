@@ -242,15 +242,20 @@ try {
     check($called('/campaigns/1001/stats') === 0 && $called('/campaigns/103/stats') === 0, 'staré kampaně se čerstvými čísly se znovu nestahují');
     check($called('/pipelines/1/stats') === 1 && $called('/pipelines/2/stats') === 0, 'automatizace se obnovují při každém běhu, smazaná už ne');
     check($called('/lists') === 0, 'seznamy jen jednou denně');
-    check($row('pipeline-2')['state'] === 'deleted' && $day('automation_sent_total', $today) === 700.0, 'smazaná automatizace se skryje a nepočítá do snímku');
+    check($row('pipeline-2')['state'] === 'deleted' && $day('automation_sent_total', $today) === 1000.0, 'smazaná automatizace se skryje, celoživotní snímek neklesne');
     check($row('101')['metric_date'] === '2026-11-10' && $row('101')['sent_at'] === '2026-11-10 09:00:05', 'den odeslání uložené kampaně se už nemění');
 
     echo "Chyby API\n";
-    $pdo->exec("UPDATE email_campaigns SET stats_at = NULL WHERE connection_id = 22 AND campaign_id = '1'");
-    $failures = ['~^/campaigns/1/stats$~' => 404];
+    $pdo->exec("UPDATE email_campaigns SET stats_at = '2000-01-01 00:00:00' WHERE connection_id = 22 AND campaign_id = '1'");
+    $campaigns[] = $campaign(112, 3, '2026-12-05 09:00:00', '2026-12-05 09:00:00', 'Nová, Ecomail ji odmítne');
+    $failures = ['~^/campaigns/1/stats$~' => 404, '~^/campaigns/112/stats$~' => 404];
     $res = $run();
-    check(str_contains($res['summary'], '1 bez statistik') && $sum('emails_sent') === (float) $expectedSent, 'kampaň odmítnutá API nezastaví ostatní a zachová čísla');
-    check($row('1')['stats_at'] !== null && (int) $row('1')['recipients'] === 100, 'odmítnutí se zapamatuje, kampaň nepůjde v každém běhu první');
+    check(str_contains($res['summary'], '2 bez statistik') && $sum('emails_sent') === (float) $expectedSent, 'kampaň odmítnutá API nezastaví ostatní a zachová čísla');
+    check($row('1')['stats_at'] > '2000-01-01 00:00:00' && (int) $row('1')['recipients'] === 100, 'odmítnutí se zapamatuje, kampaň nepůjde v každém běhu první');
+    check($row('112')['stats_at'] === null && isset(allstat_email_retry_get($pdo, 22)['112']), 'nová odmítnutá kampaň se odloží a neukazuje se s nulami');
+    array_pop($campaigns);
+    $pdo->exec("DELETE FROM email_campaigns WHERE connection_id = 22 AND campaign_id = '112'");
+    $pdo->exec("DELETE FROM allstat_settings WHERE setting_key = 'email.retry.22'");
 
     $age('8 DAY'); // všechny kampaně k obnově
     $pdo->exec("DELETE FROM provider_metrics_daily WHERE connection_id = 22 AND metric_key = 'subscribers'");

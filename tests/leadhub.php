@@ -66,8 +66,9 @@ $calls = [];
 $jobs = [];
 $pending = [];
 $rateLimitOnce = true;
-$faults = []; // cesta => odpověď, 'corrupt' (nečitelný výsledek jobu) nebo 'failjob' (job skončí stavem failed)
-$GLOBALS['allstat_http_mock'] = static function (string $method, string $url, array $headers, ?string $body) use (&$calls, &$jobs, &$pending, &$rateLimitOnce, &$faults, &$campaigns, $stats, $orders): array {
+$faults = []; // cesta => odpověď, 'corrupt' (nečitelný výsledek jobu), 'failjob' (job skončí stavem failed) nebo 'empty' (prázdný výsledek)
+$modelEcho = null; // jak API vrátí atribuční model ve statistikách (null = stejně, jak přišel v dotazu)
+$GLOBALS['allstat_http_mock'] = static function (string $method, string $url, array $headers, ?string $body) use (&$calls, &$jobs, &$pending, &$rateLimitOnce, &$faults, &$campaigns, &$modelEcho, $stats, $orders): array {
     $calls[] = $url;
     $path = (string) parse_url($url, PHP_URL_PATH);
     parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
@@ -102,7 +103,7 @@ $GLOBALS['allstat_http_mock'] = static function (string $method, string $url, ar
             throw new RuntimeException('Chybí atribuční model z nastavení: ' . $url);
         }
         $rows = $m[2] === 'statistics'
-            ? [['campaign_id' => $m[1], 'attribution_model' => $model] + ($stats[$m[1]] ?? $stats['A'])]
+            ? [['campaign_id' => $m[1], 'attribution_model' => $modelEcho ? $modelEcho($model) : $model] + ($stats[$m[1]] ?? $stats['A'])]
             : array_map(static fn (array $o): array => ['campaign_id' => $m[1], 'attribution_model' => 'v48h14d'] + $o, $orders[$m[1]] ?? []);
         return $job($rows);
     }
@@ -118,7 +119,7 @@ $GLOBALS['allstat_http_mock'] = static function (string $method, string $url, ar
         if ($jobs[$m[1]] === 'corrupt') {
             return ['status' => 200, 'json' => null, 'body' => gzencode("<html>chyba</html>\n"), 'headers' => []];
         }
-        $jsonl = implode("\n", array_map('json_encode', $jobs[$m[1]])) . "\n";
+        $jsonl = $jobs[$m[1]] === 'empty' ? '' : implode("\n", array_map('json_encode', $jobs[$m[1]])) . "\n";
         return ['status' => 200, 'json' => null, 'body' => gzencode($jsonl), 'headers' => []];
     }
     if ($path === '/interest-lists') {
@@ -217,8 +218,20 @@ try {
     $calls = [];
     $faults = ['/campaigns/A/statistics' => ['status' => 500, 'json' => null, 'body' => 'Server error', 'headers' => []], '/campaigns/E/attributed-orders' => 'corrupt'];
     $res = $run($conn);
-    check(str_contains($res['summary'], '2 selhalo') && $res['progress'] > 0 && $res['pending'] === 2, 'chyba jedné kampaně běh nezastaví, ohlásí se v souhrnu');
+    check(str_contains($res['summary'], '2 selhalo') && $res['progress'] > 0 && $res['pending'] === 0, 'chyba jedné kampaně běh nezastaví, ohlásí se v souhrnu');
     check($orderRows('E') === 1 && $sum('orders') === 3.0, 'nečitelný výsledek jobu objednávky kampaně nesmaže, denní čísla zůstanou');
+    $retry = allstat_email_retry_get($pdo, 21);
+    check(isset($retry['A'], $retry['E']) && $retry['A'][0] > time() + 3000 && $retry['A'][1] === 1, 'kampaně, které selhaly, se odloží asi o hodinu');
+    $age(20);
+    $faults = [];
+    $calls = [];
+    $res = $run($conn);
+    check($called('/campaigns/A/') === 0 && $called('/campaigns/E/') === 0 && str_contains($res['summary'], '2 odloženo po chybě'), 'odložené kampaně další běh přeskočí a jdou ostatní');
+    $pdo->exec("UPDATE allstat_settings SET setting_value = REPLACE(setting_value, '" . $retry['A'][0] . "', '1') WHERE setting_key = 'email.retry.21'");
+    $calls = [];
+    $run($conn);
+    check($called('/campaigns/A/statistics') === 1 && !isset(allstat_email_retry_get($pdo, 21)['A']), 'po odkladu se kampaň zkusí znovu a po úspěchu odklad zmizí');
+    $pdo->exec("DELETE FROM allstat_settings WHERE setting_key = 'email.retry.21'");
     $age(20);
     $faults = ['/campaigns/F/statistics' => 'failjob'];
     $calls = [];
@@ -227,6 +240,11 @@ try {
     $calls = [];
     $run($conn);
     check($called('/campaigns/F/') === 0, 'odmítnutá kampaň se hned znovu nezkouší');
+    $age(20);
+    $faults = ['/campaigns/B/statistics' => ['status' => 400, 'json' => ['error' => 'bad_request'], 'body' => '', 'headers' => []]];
+    $res = $run($conn);
+    check(str_contains($res['summary'], '1 bez statistik') && !str_contains($res['summary'], 'selhalo') && !isset(allstat_email_retry_get($pdo, 21)['B']),
+        'HTTP 400 je odmítnutí jako u Ecomailu: dřív stažená čísla zůstanou, běh se nezastaví');
     $age(20);
     $faults = ['/campaigns/B/attributed-orders' => ['status' => 403, 'json' => ['error' => 'forbidden'], 'body' => '', 'headers' => []]];
     $calls = [];
@@ -245,6 +263,8 @@ try {
     $faults = [];
     $lock = new PDO(getenv('ALLSTAT_TEST_DSN') ?: 'mysql:host=127.0.0.1;charset=utf8mb4', getenv('ALLSTAT_TEST_USER') ?: 'root', getenv('ALLSTAT_TEST_PASS') ?: '');
     $lock->query("SELECT GET_LOCK('allstat_email_21', 0)");
+    check(allstat_email_locked($pdo, $conn, static fn (): array => ['ok']) === ['ok'], 'zámek jiné instalace na stejném serveru MySQL stahování neblokuje');
+    $lock->query("SELECT GET_LOCK('allstat_email_" . substr(md5((string) $pdo->query('SELECT DATABASE()')->fetchColumn()), 0, 12) . "_21', 0)");
     try {
         allstat_email_locked($pdo, $conn, static fn (): array => []);
         check(false, 'souběžné stahování téhož napojení se odmítne');
@@ -267,6 +287,39 @@ try {
     $calls = [];
     $run($conn);
     check($called('/interest-lists') === 0 && $called('/segments') === 0, 'hotový den se už nestahuje');
+    $resetDay = static function () use ($pdo): void {
+        $pdo->exec("DELETE FROM provider_metrics_daily WHERE connection_id = 21 AND metric_date = CURDATE() AND metric_key IN ('subscribers', 'list_subscribed', 'list_unsubscribed', 'list_total', 'segment_users')");
+        $pdo->exec("DELETE FROM allstat_settings WHERE setting_key = 'email.snapshot_day.21'");
+    };
+    $resetDay();
+    $age(20);
+    $calls = [];
+    $run($conn);
+    $firstCall = static function (string $part) use (&$calls): ?int {
+        return array_key_first(array_filter($calls, static fn (string $u): bool => str_contains($u, $part)));
+    };
+    check($firstCall('/interest-lists/newsletters/statistics') !== null && $firstCall('/campaigns/A/statistics') !== null
+        && $firstCall('/interest-lists/newsletters/statistics') < $firstCall('/campaigns/A/statistics'), 'listy a segmenty jdou před kampaněmi (stav k datu později doplnit nejde)');
+    $resetDay();
+    $age(20);
+    $faults = ['/interest-lists/newsletters/statistics' => ['status' => 429, 'json' => ['error' => 'too_many_requests'], 'body' => '', 'headers' => []]];
+    $calls = [];
+    $res = $run($conn);
+    check($called('/segments') === 0 && $called('/campaigns/A/statistics') === 0 && $res['pending'] > 0 && str_contains($res['summary'], 'nedokončené'),
+        'token drží nedoběhlý job nebo je vyčerpaný limit: snímky i kampaně počkají na další běh');
+    $faults = ['/segments/s1/statistics' => 'empty'];
+    $run($conn);
+    $vipToday = (float) $pdo->query("SELECT metric_value FROM provider_metrics_daily WHERE connection_id = 21 AND metric_key = 'segment_users' AND dimension = 'VIP zákazníci' AND metric_date = CURDATE()")->fetchColumn();
+    check($vipToday === 0.0 && $day('subscribers', $today) === 696.0, 'prázdný výsledek segmentu se uloží jako 0');
+    $faults = [];
+    $calls = [];
+    $run($conn);
+    check($called('/segments') === 0, 'den s prázdným segmentem je hotový, znovu se nestahuje');
+    $calls = [];
+    $r = ['stats' => 0, 'orders' => 0, 'pending' => 0, 'orders_blocked' => ''];
+    allstat_leadhub_sync_item($pdo, $conn, 'https://api.leadhub.co', 'LH_TOKEN', ['id' => 'A', 'kind' => 'campaign', 'date' => '2026-11-10', 'stats' => true, 'orders' => true, 'new' => false], 'v48h14d', microtime(true) + 5, $r);
+    check($r['stats'] === 1 && $r['orders'] === 0 && $r['pending'] === 1 && $called('/attributed-orders') === 0,
+        'job objednávek se bez času nespustí (nedoběhlý job by blokoval token), statistiky se uloží');
 
     echo "Pořadí práce\n";
     $ago = static fn (string $modify): array => ['stats_at' => date('Y-m-d H:i:s', strtotime($modify)), 'orders_at' => date('Y-m-d H:i:s', strtotime($modify))];
@@ -309,19 +362,34 @@ try {
 
     echo "Změna atribučního modelu\n";
     $conn24 = ['config_json' => json_encode(['attribution_model' => 'v24h7d'])] + $conn;
+    $sentBefore = $sum('emails_sent');
+    $resetDay();
+    $faults = ['/interest-lists/newsletters/statistics' => ['status' => 429, 'json' => ['error' => 'too_many_requests'], 'body' => '', 'headers' => []]];
+    $run($conn24);
+    check($sum('emails_sent') === $sentBefore && (int) $pdo->query("SELECT COUNT(*) FROM email_campaigns WHERE connection_id = 21 AND stats_at = '2000-01-01 00:00:00'")->fetchColumn() > 0,
+        'po změně modelu zůstanou čísla vidět, dokud se kampaně znovu nestáhnou');
+    $faults = [];
+    $modelEcho = 'strtoupper';
     $calls = [];
     $run($conn24);
     check($called('/campaigns/OLD1/statistics') === 1 && (int) $pdo->query("SELECT COUNT(*) FROM email_campaigns WHERE connection_id = 21 AND attribution_model = 'v48h14d'")->fetchColumn() === 0,
         'jiný model: všechno se stáhne znovu, nic nezůstane ze starého modelu');
+    $age(20);
+    $calls = [];
+    $run($conn24);
+    check($called('/campaigns/OLD1/statistics') === 0, 'model se ukládá podle nastavení, ne podle tvaru v odpovědi API (jinak by se stahovalo pořád dokola)');
+    $modelEcho = null;
 
     echo "Retence a smazané automatizace\n";
     $pdo->exec("INSERT INTO allstat_settings (setting_key, setting_value) VALUES ('storage.metric_retention_days', '30') ON DUPLICATE KEY UPDATE setting_value = '30'");
     $retentionStart = allstat_email_retention_start($pdo);
     $run($conn24);
     $pdo->prepare('DELETE FROM email_campaigns WHERE connection_id = 21 AND metric_date < ?')->execute([$retentionStart]); // údržba
+    $autoBefore = $day('automation_sent_total', $today);
     $campaigns = array_values(array_filter($campaigns, static fn (array $c): bool => $c['campaign_id'] !== 'E'));
     $calls = [];
     $run($conn24);
+    check($autoBefore === 500.0 && $day('automation_sent_total', $today) === $autoBefore, 'smazaná automatizace zůstává v celoživotním součtu, přírůstek nevyjde záporný');
     check((int) $pdo->query("SELECT COUNT(*) FROM email_campaigns WHERE connection_id = 21 AND campaign_id LIKE 'OLD%'")->fetchColumn() === 0 && $called('/campaigns/OLD1/') === 0,
         'kampaně starší než retence se po údržbě znovu nezakládají ani nestahují');
     $floor = (new DateTimeImmutable($retentionStart))->modify('+30 days')->format('Y-m-d');

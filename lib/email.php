@@ -28,6 +28,8 @@ const ALLSTAT_EMAIL_RECENT_DAYS = 45;
 const ALLSTAT_EMAIL_REFRESH_DAYS = 7;
 /** Položka obnovená před méně než tolika minutami se znovu nestahuje: „Stáhnout historii“ volá běhy za sebou, dokud něco zbývá. */
 const ALLSTAT_EMAIL_FRESH_MINUTES = 15;
+/** Odklad položky po chybě v sekundách: poprvé hodina, s každým dalším selháním dvojnásobek, nejvýš REFRESH_DAYS. */
+const ALLSTAT_EMAIL_RETRY_FIRST = 3600;
 /** Denní klíče, které přepočítává allstat_email_rebuild_daily. */
 const ALLSTAT_EMAIL_DAILY_KEYS = ['emails_sent', 'delivered', 'unique_opens', 'unique_clicks', 'unsubscribes', 'bounces', 'spam_complaints', 'orders', 'revenue'];
 /** Snímkové klíče (poslední hodnota v období, ne součet). */
@@ -82,16 +84,56 @@ function allstat_email_campaigns_known(PDO $pdo, int $connectionId): array
     foreach (allstat_fetch_all($pdo, 'SELECT campaign_id, kind, state, metric_date, stats_at, orders_at, recipients FROM email_campaigns WHERE connection_id = ?', [$connectionId]) as $row) {
         $out[(string) $row['campaign_id']] = $row;
     }
+    foreach (allstat_email_retry_get($pdo, $connectionId) as $id => $entry) {
+        if (isset($out[(string) $id])) {
+            $out[(string) $id]['retry_until'] = (int) ($entry[0] ?? 0);
+        }
+    }
 
     return $out;
+}
+
+/** Odklady položek po chybě: [campaign_id => [odloženo do (unix), počet selhání za sebou]]. */
+function allstat_email_retry_get(PDO $pdo, int $connectionId): array
+{
+    $row = allstat_fetch_one($pdo, 'SELECT setting_value FROM allstat_settings WHERE setting_key = ?', ['email.retry.' . $connectionId]);
+    $map = json_decode((string) ($row['setting_value'] ?? ''), true);
+
+    return is_array($map) ? $map : [];
+}
+
+function allstat_email_retry_put(PDO $pdo, int $connectionId, array $map): void
+{
+    $pdo->prepare('INSERT INTO allstat_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
+        ->execute(['email.retry.' . $connectionId, json_encode($map, JSON_FORCE_OBJECT)]);
+}
+
+/** Odloží položku, jejíž stažení selhalo: jinak by šla v každém běhu první a ostatní by se nedostaly na řadu. */
+function allstat_email_defer(PDO $pdo, int $connectionId, string $id): void
+{
+    $map = allstat_email_retry_get($pdo, $connectionId);
+    $count = (int) ($map[$id][1] ?? 0);
+    $map[$id] = [time() + min(ALLSTAT_EMAIL_REFRESH_DAYS * 86400, ALLSTAT_EMAIL_RETRY_FIRST * 2 ** min($count, 10)), $count + 1];
+    allstat_email_retry_put($pdo, $connectionId, $map);
+}
+
+function allstat_email_undefer(PDO $pdo, int $connectionId, string $id): void
+{
+    $map = allstat_email_retry_get($pdo, $connectionId);
+    if (isset($map[$id])) {
+        unset($map[$id]);
+        allstat_email_retry_put($pdo, $connectionId, $map);
+    }
 }
 
 /**
  * Pořadí práce: nejdřív kampaně bez statistik (nejnovější první), pak ostatní, kterým prošla obnova (mladé kampaně,
  * automatizace a pop-upy při každém běhu, starší kampaně jednou za REFRESH_DAYS), od nejdéle neobnovené. Co se do
- * běhu nevejde, vezme další běh jako první, takže se nic nezasekne ani netočí dokola.
+ * běhu nevejde, vezme další běh jako první, takže se nic nezasekne ani netočí dokola. Položky odložené po chybě
+ * (allstat_email_defer) do konce odkladu vynechá.
  * $eligible = [campaign_id => [kind, Y-m-d]], $known z allstat_email_campaigns_known.
- * Vrací [['id', 'kind', 'date', 'stats' => bool, 'orders' => bool]]; pop-up objednávky nemá.
+ * Vrací [['id', 'kind', 'date', 'stats' => bool, 'orders' => bool, 'new' => bool]]; pop-up objednávky nemá,
+ * new = položka ještě nemá statistiky.
  */
 function allstat_email_plan(array $eligible, array $known, string $today): array
 {
@@ -100,7 +142,11 @@ function allstat_email_plan(array $eligible, array $known, string $today): array
     $freshAfter = date('Y-m-d H:i:s', time() - ALLSTAT_EMAIL_FRESH_MINUTES * 60);
     $new = [];
     $due = [];
+    $now = time();
     foreach ($eligible as $id => [$kind, $date]) {
+        if ((int) ($known[$id]['retry_until'] ?? 0) > $now) {
+            continue;
+        }
         $live = !in_array($kind, ALLSTAT_EMAIL_ONE_OFF_KINDS, true) || $date >= $recentFrom;
         $isDue = static fn (string $at): bool => $at === '' || ($at < $freshAfter && ($live || $at < $staleBefore));
         $statsAt = (string) ($known[$id]['stats_at'] ?? '');
@@ -110,7 +156,7 @@ function allstat_email_plan(array $eligible, array $known, string $today): array
         if (!$needStats && !$needOrders) {
             continue;
         }
-        $item = ['id' => (string) $id, 'kind' => $kind, 'date' => $date, 'stats' => $needStats, 'orders' => $needOrders];
+        $item = ['id' => (string) $id, 'kind' => $kind, 'date' => $date, 'stats' => $needStats, 'orders' => $needOrders, 'new' => $statsAt === ''];
         if ($statsAt === '') {
             $new[] = $item;
             continue;
@@ -129,23 +175,26 @@ function allstat_email_plan(array $eligible, array $known, string $today): array
  */
 function allstat_email_retention_start(PDO $pdo): string
 {
-    $days = 1095;
+    $value = '1095';
     try {
         $row = allstat_fetch_one($pdo, "SELECT setting_value FROM allstat_settings WHERE setting_key = 'storage.metric_retention_days'");
-        if ($row && (int) $row['setting_value'] > 0) {
-            $days = max(30, min(3650, (int) $row['setting_value']));
-        }
+        $value = (string) ($row['setting_value'] ?? $value);
     } catch (Throwable) {
         // tabulka nastavení chybí: výchozí retence
     }
+    $days = max(30, min(3650, (int) $value));
 
     return (new DateTimeImmutable('today'))->modify('-' . $days . ' days')->format('Y-m-d');
 }
 
-/** Sync napojení pod zámkem MySQL: ruční stažení a cron by si jinak navzájem brali limity API (a u Leadhubu joby). */
+/**
+ * Sync napojení pod zámkem MySQL: ruční stažení a cron by si jinak navzájem brali limity API (a u Leadhubu joby).
+ * Zámek platí pro celý server MySQL, název proto nese i databázi (víc instalací na jednom hostingu).
+ */
 function allstat_email_locked(PDO $pdo, array $connection, callable $run): array
 {
-    $lock = $pdo->quote('allstat_email_' . (int) $connection['id']);
+    $db = (string) $pdo->query('SELECT DATABASE()')->fetchColumn();
+    $lock = $pdo->quote('allstat_email_' . substr(md5($db), 0, 12) . '_' . (int) $connection['id']);
     if ((int) $pdo->query("SELECT GET_LOCK($lock, 0)")->fetchColumn() !== 1) {
         throw new RuntimeException(t('Stahování tohoto napojení už běží (cron nebo jiné okno). Zkus to za pár minut.'));
     }
@@ -185,7 +234,8 @@ function allstat_email_replace_orders(PDO $pdo, array $connection, string $campa
                 round((float) ($o['value'] ?? 0), 2), preg_match('/^[A-Z]{3}$/', $currency) ? $currency : null]);
             $written++;
         }
-        $pdo->prepare('UPDATE email_campaigns SET orders_at = NOW() WHERE connection_id = ? AND campaign_id = ?')->execute([$connectionId, $campaignId]);
+        // Čas z PHP jako u stats_at: plán ho porovnává s časem PHP, MySQL může běžet v jiném pásmu.
+        $pdo->prepare('UPDATE email_campaigns SET orders_at = ? WHERE connection_id = ? AND campaign_id = ?')->execute([date('Y-m-d H:i:s'), $connectionId, $campaignId]);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
