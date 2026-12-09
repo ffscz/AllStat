@@ -39,6 +39,13 @@ if ($mode === 'backfill') {
         if ($result['ok'] && !$more) {
             $pdo->prepare('UPDATE domain_sources SET backfill_completed_at = NOW() WHERE id = ?')->execute([$id]);
         }
+        $from = $start;
+        if (!empty($recipe['resumable'])) {
+            // Stahuje celou historii účtu bez ohledu na období: hláška má ukázat první den s daty, ne začátek okna.
+            $first = $pdo->prepare('SELECT MIN(metric_date) FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ?');
+            $first->execute([(int) $connection['domain_id'], $id]);
+            $from = (string) ($first->fetchColumn() ?: $start);
+        }
         echo json_encode([
             'ok' => $result['ok'],
             'mode' => 'backfill',
@@ -47,7 +54,7 @@ if ($mode === 'backfill') {
             'next_chunk_start' => $more ? $start : null,
             'done' => !$more,
             'single_shot' => true,
-            'backfill_start' => $start,
+            'backfill_start' => $from,
             'stats' => $result['stats'],
         ], JSON_UNESCAPED_UNICODE);
         exit;
