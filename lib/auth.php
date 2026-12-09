@@ -148,13 +148,14 @@ function allstat_url(array $config, string $path = ''): string
 
 /**
  * Návratová adresa po přihlášení smí vést jen dovnitř AllStatu: cesta pod base path, ne „//host“, bez zpětného
- * lomítka a konců řádků. Při instalaci v kořeni webu je base path prázdná, proto se porovnává s „base/“.
+ * lomítka, mezer a řídicích znaků (prohlížeč tabulátor i konec řádku z adresy vypustí, „/\t/host“ by tak vedlo ven).
+ * Při instalaci v kořeni webu je base path prázdná, proto se porovnává s „base/“.
  */
 function allstat_is_local_next(array $config, string $next): bool
 {
     return str_starts_with($next, allstat_base_path($config) . '/')
         && !str_starts_with($next, '//')
-        && preg_match('~[\r\n\\\\]~', $next) !== 1;
+        && preg_match('~[\x00-\x20\x7f\\\\]~', $next) !== 1;
 }
 
 function allstat_redirect(array $config, string $path): never
