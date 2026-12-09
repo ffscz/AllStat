@@ -30,6 +30,7 @@ const ALLSTAT_EMAIL_REFRESH_DAYS = 7;
 const ALLSTAT_EMAIL_FRESH_MINUTES = 15;
 /** Odklad položky po chybě v sekundách: poprvé hodina, s každým dalším selháním dvojnásobek, nejvýš REFRESH_DAYS. */
 const ALLSTAT_EMAIL_RETRY_FIRST = 3600;
+const ALLSTAT_EMAIL_RETRY_MAX = 500;
 /** Denní klíče, které přepočítává allstat_email_rebuild_daily. */
 const ALLSTAT_EMAIL_DAILY_KEYS = ['emails_sent', 'delivered', 'unique_opens', 'unique_clicks', 'unsubscribes', 'bounces', 'spam_complaints', 'orders', 'revenue'];
 /** Snímkové klíče (poslední hodnota v období, ne součet). */
@@ -102,8 +103,13 @@ function allstat_email_retry_get(PDO $pdo, int $connectionId): array
     return is_array($map) ? $map : [];
 }
 
+/** Odkladů je nejvýš RETRY_MAX (setting_value je TEXT), přebytek s nejbližším koncem odkladu odpadne. */
 function allstat_email_retry_put(PDO $pdo, int $connectionId, array $map): void
 {
+    if (count($map) > ALLSTAT_EMAIL_RETRY_MAX) {
+        uasort($map, static fn (array $a, array $b): int => (int) ($a[0] ?? 0) <=> (int) ($b[0] ?? 0));
+        $map = array_slice($map, -ALLSTAT_EMAIL_RETRY_MAX, null, true);
+    }
     $pdo->prepare('INSERT INTO allstat_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
         ->execute(['email.retry.' . $connectionId, json_encode($map, JSON_FORCE_OBJECT)]);
 }
@@ -115,6 +121,16 @@ function allstat_email_defer(PDO $pdo, int $connectionId, string $id): void
     $count = (int) ($map[$id][1] ?? 0);
     $map[$id] = [time() + min(ALLSTAT_EMAIL_REFRESH_DAYS * 86400, ALLSTAT_EMAIL_RETRY_FIRST * 2 ** min($count, 10)), $count + 1];
     allstat_email_retry_put($pdo, $connectionId, $map);
+}
+
+/** Nechá jen odklady položek, které u poskytovatele ještě jsou (smazané a starší než retence odpadnou). */
+function allstat_email_retry_prune(PDO $pdo, int $connectionId, array $eligible): void
+{
+    $map = allstat_email_retry_get($pdo, $connectionId);
+    $kept = array_intersect_key($map, $eligible);
+    if (count($kept) !== count($map)) {
+        allstat_email_retry_put($pdo, $connectionId, $kept);
+    }
 }
 
 function allstat_email_undefer(PDO $pdo, int $connectionId, string $id): void

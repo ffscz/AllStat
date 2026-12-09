@@ -325,6 +325,7 @@ function allstat_engine_ecomail(PDO $pdo, array $config, array $connection, stri
 
     // 3) Statistiky podle priority (bez statistik, pak od nejdéle neobnovené, viz allstat_email_plan), dokud stačí čas.
     // Položka, která selže, se odloží (allstat_email_defer), takže neblokuje ostatní.
+    allstat_email_retry_prune($pdo, $connectionId, $eligible);
     $deferred = count(array_filter(array_intersect_key($known, $eligible), static fn (array $r): bool => (int) ($r['retry_until'] ?? 0) > time()));
     $statsDone = 0;
     $pending = 0;
@@ -359,6 +360,7 @@ function allstat_engine_ecomail(PDO $pdo, array $config, array $connection, stri
         if (in_array($status, [400, 403, 404, 422], true)) {
             if ($item['new']) {
                 allstat_email_defer($pdo, $connectionId, $id);
+                $deferred++;
             } else {
                 allstat_email_campaign_upsert($pdo, $connection, $id, ['stats_at' => $now, 'orders_at' => $now]);
             }
@@ -367,6 +369,7 @@ function allstat_engine_ecomail(PDO $pdo, array $config, array $connection, stri
         }
         if ($status !== 200 || !is_array($resp['json']['stats'] ?? null)) {
             allstat_email_defer($pdo, $connectionId, $id);
+            $deferred++;
             $failed++;
             $lastError = allstat_ecomail_error($resp);
             $stopped = ++$failedInRow >= ALLSTAT_ECOMAIL_MAX_FAILURES;

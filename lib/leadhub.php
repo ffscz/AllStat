@@ -338,10 +338,11 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
 
     // 3) Statistiky a připsané objednávky podle priority, dokud stačí čas. Kampaň, která selže, se odloží
     // (allstat_email_defer), takže neblokuje ostatní a běh pokračuje.
-    $run = ['stats' => 0, 'orders' => 0, 'pending' => 0, 'refused' => 0, 'failed' => 0, 'error' => '', 'fatal' => null, 'orders_blocked' => ''];
+    $run = ['stats' => 0, 'orders' => 0, 'pending' => 0, 'refused' => 0, 'failed' => 0, 'deferred' => 0, 'error' => '', 'note' => '', 'fatal' => null, 'orders_blocked' => ''];
     $failedInRow = 0;
     // Nedoběhlý job ze snímků drží token (jeden čekající job), kampaně by jen čekaly.
     $stopped = $snap['blocked'];
+    allstat_email_retry_prune($pdo, $connectionId, $eligible);
     $known = allstat_email_campaigns_known($pdo, $connectionId);
     $deferred = count(array_filter(array_intersect_key($known, $eligible), static fn (array $r): bool => (int) ($r['retry_until'] ?? 0) > time()));
     foreach (allstat_email_plan($eligible, $known, $today) as $item) {
@@ -367,17 +368,31 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
                 // se odloží, aby se neukazovala s nulami.
                 if ($item['new']) {
                     allstat_email_defer($pdo, $connectionId, $item['id']);
+                    $run['deferred']++;
                 } else {
+                    // I s modelem, jinak by ji změna modelu vracela v každém běhu na začátek fronty.
                     $now = date('Y-m-d H:i:s');
-                    allstat_email_campaign_upsert($pdo, $connection, $item['id'], ['stats_at' => $now] + ($item['kind'] !== 'popup' ? ['orders_at' => $now] : []));
+                    allstat_email_campaign_upsert($pdo, $connection, $item['id'], ['stats_at' => $now]
+                        + ($item['kind'] !== 'popup' ? ['orders_at' => $now, 'attribution_model' => $model] : []));
                 }
                 $run['refused']++;
+            } elseif ($code === 429) {
+                // Limit dotazů nebo čekající job předchozího běhu: kampaň za to nemůže, zbytek vezme další běh.
+                $stopped = true;
+                $run['pending']++;
+                $run['note'] = ', Leadhub omezil počet dotazů';
+            } elseif ($code === 408) {
+                // Job nedoběhl a drží token. Kampaň se odloží (velký job by jinak blokoval každý běh), zbytek vezme další běh.
+                allstat_email_defer($pdo, $connectionId, $item['id']);
+                $run['deferred']++;
+                $stopped = true;
+                $run['note'] = ', job Leadhubu nedoběhl včas';
             } else {
                 allstat_email_defer($pdo, $connectionId, $item['id']);
+                $run['deferred']++;
                 $run['failed']++;
                 $run['error'] = $e->getMessage();
-                // Nedoběhlý job blokuje token (jeden čekající job), limit a výpadky se nemají zahlcovat.
-                $stopped = $code === 408 || $code === 429 || ++$failedInRow >= ALLSTAT_LEADHUB_MAX_FAILURES;
+                $stopped = ++$failedInRow >= ALLSTAT_LEADHUB_MAX_FAILURES;
             }
         }
     }
@@ -406,7 +421,8 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
             . ($run['pending'] > 0 ? sprintf(', %d nestihnuto (doplní další běh)', $run['pending']) : '')
             . ($snap['missing'] > 0 && $snap['note'] === '' ? ', listy a segmenty doplní další běh' : '')
             . ($run['refused'] > 0 ? sprintf(', %d bez statistik (Leadhub je odmítl)', $run['refused']) : '')
-            . ($deferred > 0 ? sprintf(', %d odloženo po chybě', $deferred) : '')
+            . ($deferred + $run['deferred'] > 0 ? sprintf(', %d odloženo po chybě', $deferred + $run['deferred']) : '')
+            . $run['note']
             . ($run['failed'] > 0 ? sprintf(', %d selhalo: %s', $run['failed'], mb_substr($run['error'], 0, 80)) : '')
             . ($run['orders_blocked'] !== '' ? ', objednávky: ' . mb_substr($run['orders_blocked'], 0, 120) : '')
             . $snap['note'],
@@ -529,8 +545,22 @@ function allstat_leadhub_snapshots(PDO $pdo, array $connection, string $base, st
         allstat_email_snapshot($pdo, $connection, $today, 'subscribers', max($have['list_subscribed']));
     }
 
+    $segments = [];
     if (!$blocked && microtime(true) + ALLSTAT_LEADHUB_ITEM_RESERVE < $deadline) {
-        foreach (array_slice(allstat_leadhub_get($base, $token, '/segments', [], $stopAt), 0, ALLSTAT_LEADHUB_SEGMENTS_MAX) as $segment) {
+        try {
+            $segments = allstat_leadhub_get($base, $token, '/segments', [], $stopAt);
+        } catch (RuntimeException $e) {
+            // Chyba seznamu segmentů nezahodí listy stažené v tomto běhu; 429 = limit 1 dotaz za minutu.
+            if ((int) $e->getCode() === 401) {
+                throw $e;
+            }
+            (int) $e->getCode() === 429 ? $missing++ : $failed++;
+        }
+    } else {
+        $missing++;
+    }
+    if ($segments) {
+        foreach (array_slice($segments, 0, ALLSTAT_LEADHUB_SEGMENTS_MAX) as $segment) {
             $id = (string) ($segment['id'] ?? '');
             if ($id === '') {
                 continue;
@@ -542,8 +572,6 @@ function allstat_leadhub_snapshots(PDO $pdo, array $connection, string $base, st
                 return (float) ($stats['total_user_count'] ?? 0);
             });
         }
-    } else {
-        $missing++;
     }
 
     return [

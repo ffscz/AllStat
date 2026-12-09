@@ -246,6 +246,13 @@ try {
     check(str_contains($res['summary'], '1 bez statistik') && !str_contains($res['summary'], 'selhalo') && !isset(allstat_email_retry_get($pdo, 21)['B']),
         'HTTP 400 je odmítnutí jako u Ecomailu: dřív stažená čísla zůstanou, běh se nezastaví');
     $age(20);
+    $faults = ['/campaigns/A/statistics' => ['status' => 429, 'json' => ['error' => 'too_many_requests'], 'body' => '', 'headers' => []]];
+    $res = $run($conn);
+    check($res['pending'] > 0 && str_contains($res['summary'], 'omezil počet dotazů') && allstat_email_retry_get($pdo, 21) === [],
+        'limit dotazů u kampaně: nic se neodloží ani nespadne, zbytek vezme další běh');
+    $faults = [];
+    $run($conn);
+    $age(20);
     $faults = ['/campaigns/B/attributed-orders' => ['status' => 403, 'json' => ['error' => 'forbidden'], 'body' => '', 'headers' => []]];
     $calls = [];
     $res = $run($conn);
@@ -310,6 +317,11 @@ try {
     $faults = ['/interest-lists' => ['status' => 429, 'json' => ['error' => 'too_many_requests'], 'body' => '', 'headers' => []]];
     $res = $run($conn);
     check(str_contains($res['summary'], 'jednou za minutu') && !str_contains($res['summary'], 'HTTP 429') && $res['pending'] > 0, 'limit seznamu listů: srozumitelná poznámka, dotáhne další běh');
+    $resetDay();
+    $faults = ['/segments' => ['status' => 429, 'json' => ['error' => 'too_many_requests'], 'body' => '', 'headers' => []]];
+    $res = $run($conn);
+    check($res['progress'] >= 1 && $day('subscribers', $today) === 696.0 && str_contains($res['summary'], 'nedokončené') && !str_contains($res['summary'], 'HTTP 429'),
+        'limit seznamu segmentů nezahodí listy stažené v tomto běhu');
     $faults = ['/segments/s1/statistics' => 'empty'];
     $run($conn);
     $vipToday = (float) $pdo->query("SELECT metric_value FROM provider_metrics_daily WHERE connection_id = 21 AND metric_key = 'segment_users' AND dimension = 'VIP zákazníci' AND metric_date = CURDATE()")->fetchColumn();
@@ -382,6 +394,13 @@ try {
     $run($conn24);
     check($called('/campaigns/OLD1/statistics') === 0, 'model se ukládá podle nastavení, ne podle tvaru v odpovědi API (jinak by se stahovalo pořád dokola)');
     $modelEcho = null;
+    $faults = ['/campaigns/OLD1/statistics' => ['status' => 404, 'json' => ['error' => 'not_found'], 'body' => '', 'headers' => []]];
+    $run($conn);
+    $faults = [];
+    $age(20);
+    $calls = [];
+    $run($conn);
+    check($called('/campaigns/OLD1/statistics') === 0, 'kampaň odmítnutá po změně modelu se nevrací na začátek fronty v každém běhu');
 
     echo "Retence a smazané automatizace\n";
     $pdo->exec("INSERT INTO allstat_settings (setting_key, setting_value) VALUES ('storage.metric_retention_days', '30') ON DUPLICATE KEY UPDATE setting_value = '30'");
@@ -399,6 +418,17 @@ try {
     check($pdo->query("SELECT metric_date FROM email_campaigns WHERE connection_id = 21 AND campaign_id = 'F'")->fetchColumn() === $floor, 'pop-up starší než retence dostane datum uvnitř retence (údržba ho nesmaže)');
     check($pdo->query("SELECT state FROM email_campaigns WHERE connection_id = 21 AND campaign_id = 'E'")->fetchColumn() === 'deleted'
         && array_column(allstat_get_email_automations($pdo, 21), 'campaign_id') === ['F'], 'automatizace, která z Leadhubu zmizela, je smazaná a z výpisu zmizí');
+
+    allstat_email_retry_put($pdo, 21, ['ZZZ' => [time() + 3600, 1], 'F' => [time() + 3600, 1]]);
+    allstat_email_retry_prune($pdo, 21, ['F' => ['popup', $today]]);
+    check(array_keys(allstat_email_retry_get($pdo, 21)) === ['F'], 'odklady smazaných kampaní z mapy zmizí');
+    $big = [];
+    for ($i = 0; $i < 600; $i++) {
+        $big['c' . $i] = [time() + $i, 1];
+    }
+    allstat_email_retry_put($pdo, 21, $big);
+    $kept = allstat_email_retry_get($pdo, 21);
+    check(count($kept) === ALLSTAT_EMAIL_RETRY_MAX && isset($kept['c599']) && !isset($kept['c0']), 'mapa odkladů má strop, odpadnou nejdřív končící');
 
     echo "Hotovo: všechny kontroly prošly.\n";
 } finally {
