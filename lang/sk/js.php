@@ -126,4 +126,5 @@ return [
     'konverze: {value}' => 'konverzie: {value}',
     'Kam přišli:' => 'Kam prišli:',
     'a dalších {count}' => 'a ďalších {count}',
+    'Staženo {n} dávek, zbytek doplní další stažení nebo denní cron.' => 'Stiahnutých {n} dávok, zvyšok doplní ďalšie sťahovanie alebo denný cron.',
 ];

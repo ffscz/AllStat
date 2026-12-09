@@ -230,8 +230,8 @@ function allstat_run_engine(string $engine, PDO $pdo, array $config, array $conn
         'google_business' => allstat_engine_google_business($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
         'tiktok_ads' => allstat_engine_tiktok_ads($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
         'youtube' => allstat_engine_youtube($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
-        'leadhub' => allstat_engine_leadhub($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
-        'ecomail' => allstat_engine_ecomail($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
+        'leadhub' => allstat_email_locked($pdo, $connection, static fn (): array => allstat_engine_leadhub($pdo, $config, $connection, $token, $startDate, $endDate, $recipe)),
+        'ecomail' => allstat_email_locked($pdo, $connection, static fn (): array => allstat_engine_ecomail($pdo, $config, $connection, $token, $startDate, $endDate, $recipe)),
         default => throw new RuntimeException('Neznámý engine: ' . $engine),
     };
 }

@@ -85,4 +85,11 @@ return [
     'Segment' => 'Segment',
     'Počet lidí v segmentu ke konci období a změna v období. Vývoj se zaznamenává od napojení.' => 'Number of people in the segment at the end of the period and the change in the period. The trend is recorded from the moment of connection.',
     'Tržby jsou v {currency}. Jedna objednávka se připíše každé kampani a automatizaci, se kterou zákazník před nákupem pracoval, proto součet řádků v tabulkách bývá vyšší než dlaždice Objednávky z e-mailů, kde se každá objednávka počítá jednou.' => 'Revenue is in {currency}. One order is attributed to every campaign and automation the customer interacted with before buying, so the sum of the table rows is often higher than the Orders from email tile, where each order is counted once.',
+    'Objednávky a tržby jsou konverze, které Ecomail připsal kampaním, a počítají se ke dni odeslání kampaně. Měnu konverzí Ecomail neuvádí, AllStat je počítá v {currency}.' => 'Orders and revenue are the conversions Ecomail attributed to campaigns, counted on the day the campaign was sent. Ecomail does not state the conversion currency, AllStat counts them in {currency}.',
+    'Stahování tohoto napojení už běží (cron nebo jiné okno). Zkus to za pár minut.' => 'This connection is already downloading (cron or another window). Try again in a few minutes.',
+    'Ecomail API: {detail}' => 'Ecomail API: {detail}',
+    'Ecomail API HTTP 401: API klíč neplatí. Zkopíruj aktuální klíč v Ecomailu (Správa účtu → Pro vývojáře) a ulož ho do napojení.' => 'Ecomail API HTTP 401: the API key is not valid. Copy the current key in Ecomail (Account settings → For developers) and save it in the connection.',
+    'Ecomail API HTTP 429: překročený limit 1 000 dotazů za minutu, zbytek doplní další běh.' => 'Ecomail API HTTP 429: the limit of 1,000 requests per minute was exceeded, the next run will download the rest.',
+    'Vyplň API klíč z Ecomailu (Správa účtu → Pro vývojáře) a ulož napojení.' => 'Enter the API key from Ecomail (Account settings → For developers) and save the connection.',
+    'Ecomail odpovídá, API klíč platí (seznamy kontaktů: {count}).' => 'Ecomail responds, the API key is valid (contact lists: {count}).',
 ];

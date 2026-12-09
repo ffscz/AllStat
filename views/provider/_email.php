@@ -95,5 +95,9 @@ $emailChange = static function (?float $change): string {
 
 <div class="callout">
     <?= allstat_icon('info', 'icon-sm') ?>
+    <?php if (($selectedProvider['provider_key'] ?? '') === 'ecomail'): ?>
+    <span><?= h(t('Objednávky a tržby jsou konverze, které Ecomail připsal kampaním, a počítají se ke dni odeslání kampaně. Měnu konverzí Ecomail neuvádí, AllStat je počítá v {currency}.', ['currency' => $emailCurrency])) ?></span>
+    <?php else: ?>
     <span><?= h(t('Tržby jsou v {currency}. Jedna objednávka se připíše každé kampani a automatizaci, se kterou zákazník před nákupem pracoval, proto součet řádků v tabulkách bývá vyšší než dlaždice Objednávky z e-mailů, kde se každá objednávka počítá jednou.', ['currency' => $emailCurrency])) ?></span>
+    <?php endif; ?>
 </div>

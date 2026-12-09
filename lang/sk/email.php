@@ -85,4 +85,11 @@ return [
     'Segment' => 'Segment',
     'Počet lidí v segmentu ke konci období a změna v období. Vývoj se zaznamenává od napojení.' => 'Počet ľudí v segmente ku koncu obdobia a zmena v období. Vývoj sa zaznamenáva od napojenia.',
     'Tržby jsou v {currency}. Jedna objednávka se připíše každé kampani a automatizaci, se kterou zákazník před nákupem pracoval, proto součet řádků v tabulkách bývá vyšší než dlaždice Objednávky z e-mailů, kde se každá objednávka počítá jednou.' => 'Tržby sú v {currency}. Jedna objednávka sa pripíše každej kampani a automatizácii, s ktorou zákazník pred nákupom pracoval, preto súčet riadkov v tabuľkách býva vyšší ako dlaždica Objednávky z e-mailov, kde sa každá objednávka počíta raz.',
+    'Objednávky a tržby jsou konverze, které Ecomail připsal kampaním, a počítají se ke dni odeslání kampaně. Měnu konverzí Ecomail neuvádí, AllStat je počítá v {currency}.' => 'Objednávky a tržby sú konverzie, ktoré Ecomail pripísal kampaniam, a počítajú sa ku dňu odoslania kampane. Menu konverzií Ecomail neuvádza, AllStat ich počíta v {currency}.',
+    'Stahování tohoto napojení už běží (cron nebo jiné okno). Zkus to za pár minut.' => 'Sťahovanie tohto napojenia už beží (cron alebo iné okno). Skús to o pár minút.',
+    'Ecomail API: {detail}' => 'Ecomail API: {detail}',
+    'Ecomail API HTTP 401: API klíč neplatí. Zkopíruj aktuální klíč v Ecomailu (Správa účtu → Pro vývojáře) a ulož ho do napojení.' => 'Ecomail API HTTP 401: API kľúč neplatí. Skopíruj aktuálny kľúč v Ecomaile (Správa účtu → Pre vývojárov) a ulož ho do napojenia.',
+    'Ecomail API HTTP 429: překročený limit 1 000 dotazů za minutu, zbytek doplní další běh.' => 'Ecomail API HTTP 429: prekročený limit 1 000 dopytov za minútu, zvyšok doplní ďalší beh.',
+    'Vyplň API klíč z Ecomailu (Správa účtu → Pro vývojáře) a ulož napojení.' => 'Vyplň API kľúč z Ecomailu (Správa účtu → Pre vývojárov) a ulož napojenie.',
+    'Ecomail odpovídá, API klíč platí (seznamy kontaktů: {count}).' => 'Ecomail odpovedá, API kľúč platí (zoznamy kontaktov: {count}).',
 ];

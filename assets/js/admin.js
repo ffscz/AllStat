@@ -280,7 +280,8 @@
             let chunkStart = '';
             let totalRows = 0, totalPosts = 0, totalLanding = 0, iterations = 0;
             try {
-                while (true) {
+                // Pojistka: měsíční dávky jsou nejvýš kolem 17, e-mailové zdroje pokračují, dokud něco zbývá.
+                while (iterations < 40) {
                     iterations++;
                     const body = 'id=' + encodeURIComponent(id) + '&mode=backfill&csrf=' + encodeURIComponent(csrf) +
                         (chunkStart ? '&chunk_start=' + encodeURIComponent(chunkStart) : '');
@@ -303,6 +304,9 @@
                         break;
                     }
                     chunkStart = data.next_chunk_start;
+                    if (iterations >= 40) {
+                        show('ok', window.allstatT('Staženo {n} dávek, zbytek doplní další stažení nebo denní cron.', { n: iterations }));
+                    }
                 }
             } catch (err) {
                 show('error', err.message);
