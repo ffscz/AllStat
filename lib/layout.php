@@ -114,6 +114,7 @@ function allstat_nav_groups(array $config, array $user): array
     ];
     if ($isAdmin) {
         $analysis[] = $item('funnels', t('Trychtýře'), 'filter', 'admin/funnels.php');
+        $analysis[] = $item('goals', t('Cíle'), 'target', 'admin/goals.php');
     }
     // Události: správce vždy, běžný uživatel jen když mu správce povolil zápis (vidí je i tak v grafech).
     $navPdo = ($GLOBALS['pdo'] ?? null) instanceof PDO ? $GLOBALS['pdo'] : null;

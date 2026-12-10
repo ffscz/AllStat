@@ -73,6 +73,7 @@ function allstat_delete_domain(PDO $pdo, ?int $actorId, int $id): array
         $pdo->prepare('DELETE FROM allstat_user_domains WHERE domain_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM allstat_funnels WHERE domain_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM allstat_annotations WHERE domain_id = ?')->execute([$id]);
+        $pdo->prepare('DELETE FROM allstat_goals WHERE domain_id = ?')->execute([$id]);
         $statement = $pdo->prepare('DELETE FROM domains WHERE id = ?');
         $statement->execute([$id]);
         allstat_audit($pdo, $actorId, null, 'domain_deleted', (string) $id);

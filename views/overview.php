@@ -40,6 +40,8 @@ $prevNote = $prevPeriod !== '' ? t('vs. {period}', ['period' => $prevPeriod]) : 
     <?= allstat_ui_metric_chart('metricChart', $periodLabel) ?>
 </section>
 
+<?php include __DIR__ . '/_goals.php'; ?>
+
 <div class="grid grid-3">
     <section class="card">
         <?= allstat_ui_card_head(t('Zapojení'), 'GA4', h(t('Kvalita návštěv a konverze.'))) ?>

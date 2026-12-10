@@ -186,6 +186,8 @@ $spendCurrencies = array_keys($spendBy);
         </div>
     </div>
 
+    <?php include __DIR__ . '/_goals.php'; ?>
+
     <?php foreach ($groups as $gKey => $g): ?>
         <section class="section" aria-labelledby="growth-<?= h($gKey) ?>">
             <div class="section-head">

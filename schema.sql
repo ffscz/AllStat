@@ -212,6 +212,25 @@ CREATE TABLE IF NOT EXISTS allstat_annotations (
     CONSTRAINT allstat_annotations_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci;
 
+CREATE TABLE IF NOT EXISTS allstat_goals (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    domain_id INT UNSIGNED NOT NULL,
+    metric VARCHAR(40) NOT NULL,
+    connection_id INT UNSIGNED NOT NULL DEFAULT 0,
+    period_type ENUM('month','year') NOT NULL DEFAULT 'month',
+    period_start DATE NOT NULL,
+    target_value DECIMAL(20,4) NOT NULL,
+    direction ENUM('up','down') NOT NULL DEFAULT 'up',
+    note VARCHAR(255) NULL,
+    created_by INT UNSIGNED NULL,
+    updated_by INT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY allstat_goals_unique (domain_id, metric, connection_id, period_type, period_start),
+    KEY allstat_goals_domain_period_idx (domain_id, period_start),
+    CONSTRAINT allstat_goals_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci;
+
 CREATE TABLE IF NOT EXISTS gsc_pages_daily (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     domain_id INT UNSIGNED NOT NULL,

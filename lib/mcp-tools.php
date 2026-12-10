@@ -24,6 +24,8 @@ require_once __DIR__ . '/insights.php';
 require_once __DIR__ . '/email.php';
 // Report pro AI (get_report) a společné čištění odkazů z e-mailů (allstat_share_safe_link).
 require_once __DIR__ . '/share.php';
+// Cíle a tempo plnění (tool get_goals).
+require_once __DIR__ . '/goals.php';
 
 const ALLSTAT_MCP_TOOL_MAX_CHARS = 60000;
 const ALLSTAT_MCP_TOOL_STALE_HOURS = 48;
@@ -227,6 +229,17 @@ function allstat_mcp_tool_definitions(): array
                     'funnel_id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'ID trychtýře ze seznamu, který tento nástroj vrátí bez funnel_id. Bez něj se vrátí jen seznam trychtýřů webu.'],
                 ] + allstat_mcp_tool_props_period() + [
                     'breakdown' => ['type' => 'string', 'enum' => array_keys(allstat_funnel_breakdowns()), 'description' => 'Rozpad kroků: channel = kanál, source_medium = zdroj a médium, campaign = kampaň. Bez parametru se použije výchozí rozpad trychtýře.'],
+                ],
+                ['website_id']
+            )
+        ),
+        $tool(
+            'get_goals',
+            'Cíle a tempo plnění',
+            'Vrátí cíle webu nastavené v AllStatu (měsíční a roční: návštěvy, klíčové události, tržby, kliknutí z Googlu, útrata za reklamu, PNO, ROAS, sledující, odběratelé a další) a jejich plnění k dnešku: skutečnost, cíl, plnění v procentech, očekávaný stav k poslednímu dni s daty (rovnoměrně, nebo podle průběhu stejného období loni, když jsou loňská data za celé období), prognózu konce období a stav (splněno, plní se, zaostává, nesplněno; u stropů, kde je méně lépe: dodrženo, v limitu, hrozí překročení, překročeno). Výpočet je deterministický; dny bez dat (zpoždění Search Console, výpadek synchronizace) se nepočítají jako nula. Použijte na otázky „plníme cíle?“, „stihneme cíl měsíce?“ nebo „nepřekročíme rozpočet na reklamu?“. Bez parametru period vrátí cíle aktuálního měsíce a roku.',
+            $object(
+                allstat_mcp_tool_props_website() + [
+                    'period' => ['type' => 'string', 'maxLength' => 10, 'default' => 'current', 'description' => 'current = cíle aktuálního měsíce a roku, all = všechny cíle webu (nejvýš 100 nejnovějších), YYYY = roční cíl a měsíční cíle toho roku (např. 2026), YYYY-MM = měsíční cíle toho měsíce a roční cíl jeho roku (např. 2026-11).'],
                 ],
                 ['website_id']
             )
@@ -1105,6 +1118,7 @@ function allstat_mcp_tool_call(PDO $pdo, array $config, string $name, array $arg
         'query_data' => allstat_mcp_tool_query_data($pdo, $config, $a),
         'compare_ad_platforms' => allstat_mcp_tool_compare_ad_platforms($pdo, $config, $a),
         'detect_changes' => allstat_mcp_tool_detect_changes($pdo, $config, $a),
+        'get_goals' => allstat_mcp_tool_get_goals($pdo, $config, $a),
         default => null,
     };
 }
@@ -2956,6 +2970,127 @@ function allstat_mcp_tool_funnel_pct_text(?float $fraction): string
 function allstat_mcp_tool_funnel_cell(mixed $value, int $max = 60): string
 {
     return str_replace('|', '/', allstat_mcp_tool_sanitize($value, $max));
+}
+
+/**
+ * Tool get_goals: cíle webu a jejich plnění k dnešku (lib/goals.php). Čísla v textu česky, ve structuredContent
+ * surová. Poznámka k cíli a název účtu zdroje jdou přes sanitize (texty nastavené lidmi a třetími stranami).
+ */
+function allstat_mcp_tool_get_goals(PDO $pdo, array $config, array $a): array
+{
+    $site = allstat_mcp_tool_website($pdo, $a);
+    if (!$site['ok']) {
+        return allstat_mcp_tool_error($site['error']);
+    }
+    $period = trim((string) ($a['period'] ?? 'current'));
+    $today = new DateTimeImmutable('today');
+    if ($period === '' || $period === 'current') {
+        $period = 'current';
+        $month = $today->format('Y-m-01');
+        $year = $today->format('Y-01-01');
+        $keep = static fn (array $g): bool => ($g['period_type'] === 'month' && $g['period_start'] === $month) || ($g['period_type'] === 'year' && $g['period_start'] === $year);
+        [$from, $to] = [$year, $month];
+        $periodText = 'aktuální měsíc a rok (' . allstat_goal_period_label_cs('month', $month) . ', ' . allstat_goal_period_label_cs('year', $year) . ')';
+    } elseif ($period === 'all') {
+        $keep = static fn (array $g): bool => true;
+        [$from, $to] = [null, null];
+        $periodText = 'všechna období';
+    } elseif (preg_match('/^(\d{4})$/', $period, $m) && (int) $m[1] >= 2000 && (int) $m[1] <= 2100) {
+        $keep = static fn (array $g): bool => true;
+        [$from, $to] = [$m[1] . '-01-01', $m[1] . '-12-01'];
+        $periodText = 'rok ' . $m[1] . ' (roční cíl a měsíční cíle)';
+    } elseif (preg_match('/^(\d{4})-(\d{2})$/', $period, $m) && (int) $m[1] >= 2000 && (int) $m[1] <= 2100 && (int) $m[2] >= 1 && (int) $m[2] <= 12) {
+        $month = $period . '-01';
+        $year = $m[1] . '-01-01';
+        $keep = static fn (array $g): bool => ($g['period_type'] === 'month' && $g['period_start'] === $month) || ($g['period_type'] === 'year' && $g['period_start'] === $year);
+        [$from, $to] = [$year, $month];
+        $periodText = allstat_goal_period_label_cs('month', $month) . ' a rok ' . $m[1];
+    } else {
+        return allstat_mcp_tool_error('Parametr period musí být current, all, rok ve tvaru YYYY (např. 2026) nebo měsíc ve tvaru YYYY-MM (např. 2026-11).');
+    }
+
+    $goals = array_values(array_filter(allstat_goals_for_domain($pdo, $site['id'], $from, $to), $keep));
+    $total = count($goals);
+    $goals = array_slice($goals, 0, 100);
+    $connections = allstat_goal_connections($pdo, $site['id']);
+    $num = static fn (?float $v): ?float => $v === null ? null : round($v, 4);
+    $day = static fn (?string $d): string => $d ? (new DateTimeImmutable($d))->format('j. n. Y') : '–';
+    $cell = static fn (string $v): string => str_replace('|', '/', $v);
+
+    $items = [];
+    $rows = [];
+    $lines = ['# Cíle webu ' . $site['name'] . ' (website_id=' . $site['id'] . '): ' . $periodText, ''];
+    foreach ($goals as $goal) {
+        $ev = allstat_goal_evaluate($pdo, $goal, $connections, $today);
+        $source = allstat_mcp_tool_sanitize($ev['source'], 160);
+        $note = allstat_mcp_tool_sanitize_or_null($goal['note'] ?? '', ALLSTAT_GOALS_NOTE_LENGTH);
+        $fmt = static fn (?float $v): string => allstat_goal_format($v, $ev['unit'], $ev['currency']);
+        $items[] = [
+            'goal_id' => $goal['id'],
+            'metric' => $goal['metric'],
+            'metric_label' => $ev['label'],
+            'source_id' => $goal['connection_id'] > 0 ? $goal['connection_id'] : null,
+            'source' => $source,
+            'kind' => $ev['kind'],
+            'unit' => $ev['unit'],
+            'currency' => $ev['currency'] !== '' ? $ev['currency'] : null,
+            'period_type' => $goal['period_type'],
+            'period' => allstat_goal_period_label_cs($goal['period_type'], $goal['period_start']),
+            'period_start' => $ev['periodStart'],
+            'period_end' => $ev['periodEnd'],
+            'direction' => $ev['direction'],
+            'target' => $num($ev['target']),
+            'actual' => $num($ev['actual']),
+            'zero_denominator' => $ev['zeroBase'],
+            'progress_pct' => $ev['progress'] === null ? null : round($ev['progress'] * 100, 1),
+            'expected' => $ev['kind'] === 'ratio' ? null : $num($ev['expected']),
+            'forecast' => $ev['kind'] === 'ratio' ? null : $num($ev['forecast']),
+            'forecast_linear' => $num($ev['forecastLinear']),
+            'forecast_seasonal' => $num($ev['forecastSeasonal']),
+            'method' => $ev['method'],
+            'state_base' => $num($ev['base']),
+            'state_base_date' => $ev['baseDate'],
+            'data_through' => $ev['dataThrough'],
+            'days_with_data' => $ev['daysWithData'],
+            'days_elapsed' => $ev['daysElapsed'],
+            'missing_days' => $ev['missingDays'],
+            'period_closed' => $ev['final'],
+            'status' => $ev['status'],
+            'status_label' => allstat_goal_status_label($ev['status'], $ev['direction']),
+            'note' => $note,
+        ];
+        $rows[] = '| ' . $cell($ev['label'] . ($ev['direction'] === 'down' ? ' (strop)' : '')) . ' | ' . $cell($source) . ' | ' . allstat_goal_period_label_cs($goal['period_type'], $goal['period_start'])
+            . ' | ' . $fmt($ev['target']) . ' | ' . ($ev['zeroBase'] ? mb_strtolower(allstat_goal_zero_base_label((string) $goal['metric'])) : $fmt($ev['actual'])) . ' | ' . allstat_goal_progress_label($ev['progress'])
+            . ' | ' . ($ev['kind'] === 'ratio' || $ev['final'] ? '–' : $fmt($ev['expected'])) . ' | ' . ($ev['kind'] === 'ratio' || $ev['final'] ? '–' : $fmt($ev['forecast']) . ' (' . allstat_goal_method_label_cs($ev['method']) . ')')
+            . ' | ' . $day($ev['dataThrough']) . ' | ' . allstat_goal_status_label($ev['status'], $ev['direction']) . ($note !== null ? '; poznámka: ' . $cell($note) : '') . ' |';
+    }
+
+    if ($items) {
+        $lines[] = 'Očekáváno = stav k poslednímu dni s daty při plnění podle plánu (metoda v závorce u prognózy). U stropu je méně lépe. U poměrů (konverzní poměr, PNO, ROAS, cena za konverzi) je skutečnost poměr součtů za období a prognóza se nepočítá. U stavových metrik (sledující, odběratelé) je skutečnost poslední stav. Dny bez dat se nepočítají jako nula.';
+        $lines[] = '';
+        $lines[] = '| Metrika | Zdroj | Období | Cíl | Skutečnost | Plnění | Očekáváno | Prognóza konce období (metoda) | Data do | Stav |';
+        $lines[] = '|---|---|---|--:|--:|--:|--:|---|---|---|';
+        array_push($lines, ...$rows);
+        if ($total > count($items)) {
+            $lines[] = '';
+            $lines[] = '> Zobrazeno ' . count($items) . ' nejnovějších cílů z ' . $total . '. Konkrétní období vrátí period=YYYY nebo YYYY-MM.';
+        }
+    } else {
+        $lines[] = 'Pro zvolené období nemá web nastavené žádné cíle. Cíle zakládá administrátor v AllStatu (menu Cíle); jiné období vrátí parametr period (all, YYYY, YYYY-MM).';
+    }
+
+    return [
+        'content' => [['type' => 'text', 'text' => allstat_mcp_tool_scrub_string(implode("\n", $lines) . "\n")]],
+        'structuredContent' => allstat_mcp_tool_scrub([
+            'format' => 'markdown',
+            'website' => allstat_mcp_tool_site_payload($site),
+            'period' => $period,
+            'today' => $today->format('Y-m-d'),
+            'goals_total' => $total,
+            'goals' => $items,
+        ]),
+        'isError' => false,
+    ];
 }
 
 function allstat_mcp_tool_get_funnel(PDO $pdo, array $config, array $a): array

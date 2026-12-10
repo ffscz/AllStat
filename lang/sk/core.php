@@ -1,6 +1,6 @@
 <?php
 
-// Slovenské překlady: core (soubory: lib/repository.php, lib/growth.php, lib/funnels.php, lib/annotations.php). Klíč = český originál z kódu.
+// Slovenské překlady: core (soubory: lib/repository.php, lib/growth.php, lib/funnels.php, lib/annotations.php, lib/goals.php). Klíč = český originál z kódu.
 return [
     'Zobrazení stránky' => 'Zobrazenie stránky',
     'Začátek relace' => 'Začiatok relácie',
@@ -607,4 +607,16 @@ return [
     'Web může mít nejvýš {count} událostí. Nejdřív některé starší smaž.' => 'Web môže mať najviac {count} udalostí. Najprv niektoré staršie zmaž.',
     'Událost byla přidána.' => 'Udalosť bola pridaná.',
     'Událost se nepodařilo uložit.' => 'Udalosť sa nepodarilo uložiť.',
+    'Cíl neexistuje nebo patří jinému webu.' => 'Cieľ neexistuje alebo patrí inému webu.',
+    'Web může mít nejvýše {max} cílů. Smaž staré cíle, které už nepotřebuješ.' => 'Web môže mať najviac {max} cieľov. Zmaž staré ciele, ktoré už nepotrebuješ.',
+    'rok {year}' => 'rok {year}',
+    'Vyber metriku cíle.' => 'Vyber metriku cieľa.',
+    'Vybrané napojení zdroje neexistuje nebo patří jinému webu.' => 'Vybrané prepojenie zdroja neexistuje alebo patrí inému webu.',
+    'Tahle metrika pro vybraný zdroj neexistuje.' => 'Táto metrika pre vybraný zdroj neexistuje.',
+    'Vyber období cíle (měsíc nebo rok).' => 'Vyber obdobie cieľa (mesiac alebo rok).',
+    'Zadej cílovou hodnotu jako kladné číslo, například 12 500 nebo 2,5.' => 'Zadaj cieľovú hodnotu ako kladné číslo, napríklad 12 500 alebo 2,5.',
+    'Pro tuto metriku, zdroj a období už cíl existuje. Uprav ten stávající.' => 'Pre túto metriku, zdroj a obdobie už cieľ existuje. Uprav ten existujúci.',
+    'Cíl byl uložen.' => 'Cieľ bol uložený.',
+    'Cíl byl vytvořen.' => 'Cieľ bol vytvorený.',
+    'Cíl se nepodařilo uložit.' => 'Cieľ sa nepodarilo uložiť.',
 ];
