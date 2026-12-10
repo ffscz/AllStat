@@ -696,7 +696,8 @@ function allstat_get_email_health(PDO $pdo, int $connectionId): ?array
         $out[$group][$field] = (float) $r['metric_value'];
     }
     foreach (['trans', 'doi'] as $g) {
-        if ($out[$g] === []) {
+        // Samé nuly: účet transakční nebo potvrzovací e-maily nepoužívá, karta je nemá ukazovat.
+        if ($out[$g] === [] || array_sum($out[$g]) <= 0) {
             $out[$g] = null;
             continue;
         }

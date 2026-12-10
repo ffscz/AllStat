@@ -566,4 +566,9 @@ return [
     'TikTok Ads: přístup vypršel a nejde obnovit, spusť OAuth znovu.' => 'TikTok Ads: access expired and cannot be renewed, start OAuth again.',
     'Vyplň Advertiser ID, nebo spusť OAuth (doplní ho sám).' => 'Enter the Advertiser ID or start OAuth (it fills it in itself).',
     'TikTok Ads odpovídá: účet „{name}“{currency}.' => 'TikTok Ads responds: account “{name}”{currency}.',
+    'Seznam Webmaster: API klíč neexistuje. Zkopíruj ho znovu z reporter.seznam.cz, Klíč k API.' => 'Seznam Webmaster: the API key does not exist. Copy it again from reporter.seznam.cz, API key.',
+    'Vyplň API klíč Seznam Webmasteru a ulož napojení.' => 'Enter the Seznam Webmaster API key and save the connection.',
+    'Seznam Webmaster API odpovídá, klíč platí.' => 'The Seznam Webmaster API responds, the key is valid.',
+    'Klíč platí, Seznam ale pro web zatím nemá data o indexaci. Nově ověřený web se naplní během několika dní.' => 'The key is valid, but Seznam has no indexing data for the website yet. A newly verified website fills up within a few days.',
+    'Seznam Webmaster API: {detail}' => 'Seznam Webmaster API: {detail}',
 ];

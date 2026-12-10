@@ -293,6 +293,27 @@ function allstat_test_connection(PDO $pdo, array $config, array $connection): ar
         return $providerKey === 'leadhub' ? allstat_leadhub_test($connection, $key) : allstat_ecomail_test($connection, $key);
     }
 
+    if ($providerKey === 'seznam_wmt') {
+        // Seznam nemá testovací endpoint; stejné volání jako sync: 200 = data, 204 = platný klíč bez dat, 401 = neplatný klíč.
+        $key = (string) allstat_decrypt_secret($connection['access_token_enc'] ?? null, $config);
+        if ($key === '') {
+            return ['ok' => false, 'message' => t('Vyplň API klíč Seznam Webmasteru a ulož napojení.')];
+        }
+        $base = rtrim((string) ($connection['api_base_url'] ?: 'https://reporter.seznam.cz/wm-api'), '/');
+        $response = allstat_http_request('GET', $base . '/web/documents-history?key=' . urlencode($key), ['Accept' => 'application/json'], null, 60);
+        if ($response['status'] === 200) {
+            return ['ok' => true, 'http' => 200, 'message' => t('Seznam Webmaster API odpovídá, klíč platí.')];
+        }
+        if ($response['status'] === 204) {
+            return ['ok' => true, 'http' => 204, 'message' => t('Klíč platí, Seznam ale pro web zatím nemá data o indexaci. Nově ověřený web se naplní během několika dní.')];
+        }
+        if ($response['status'] === 401) {
+            return ['ok' => false, 'http' => 401, 'message' => t('Seznam Webmaster: API klíč neexistuje. Zkopíruj ho znovu z reporter.seznam.cz, Klíč k API.')];
+        }
+        $detail = $response['status'] === 0 ? allstat_http_transport_detail($response) : 'HTTP ' . $response['status'] . ' ' . substr($response['body'], 0, 200);
+        return ['ok' => false, 'http' => $response['status'], 'message' => t('Seznam Webmaster API: {detail}', ['detail' => $detail])];
+    }
+
     if ($providerKey === 'bing_wmt') {
         require_once __DIR__ . '/bing-wmt.php';
         $key = (string) allstat_decrypt_secret($connection['access_token_enc'] ?? null, $config);

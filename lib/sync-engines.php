@@ -2247,6 +2247,10 @@ function allstat_engine_seznam_wmt(PDO $pdo, array $config, array $connection, s
     $base = rtrim((string) ($connection['api_base_url'] ?: 'https://reporter.seznam.cz/wm-api'), '/');
     $url = $base . '/web/documents-history?key=' . urlencode($token);
     $resp = allstat_http_request('GET', $url, ['Accept' => 'application/json'], null, 60);
+    // 204 = klíč platí, ale Seznam pro web zatím nemá historii indexace (čerstvě ověřený web). Není to chyba.
+    if ($resp['status'] === 204) {
+        return ['rows' => 0, 'summary' => 'Seznam zatím nemá pro web žádná data o indexaci (nově ověřený web se naplní během několika dní).'];
+    }
     if ($resp['status'] !== 200) {
         throw new RuntimeException('Seznam Webmaster API HTTP ' . $resp['status'] . ': ' . substr($resp['body'], 0, 180));
     }

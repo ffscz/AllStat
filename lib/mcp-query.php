@@ -733,7 +733,8 @@ function allstat_mcp_query_breakdown_snapshot(PDO $pdo, array $q, string $mk): a
     }
     $all = $values($day);
     // Kontakt bývá ve více seznamech a segmentech e-mailového nástroje: součet by nebyl počet lidí.
-    $overlapping = (bool) preg_match('/^(list_|segment_)/', $mk);
+    // Zdraví účtu Ecomailu (stav domény 1/0/−1, souhrny za 6 měsíců) také bez podílu.
+    $overlapping = (bool) preg_match('/^(list_|segment_|trans_|doi_)/', $mk) || $mk === 'domain_status';
     $total = $overlapping ? 0.0 : array_sum(array_map(static fn (array $r): float => (float) $r['metric_value'], $all));
     $ordered = $all;
     if ($q['order'] === 'ASC') {

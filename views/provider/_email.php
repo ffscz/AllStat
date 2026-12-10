@@ -57,7 +57,7 @@ $emailRows = static function (string $title, array $items, bool $links = false):
     return $html . '</div></div>';
 };
 ?>
-<?php if ($emailDetail !== null): $d = $emailDetail; $isAuto = in_array((string) $d['kind'], ['automation', 'sms_automation'], true); ?>
+<?php if ($emailDetail !== null): $d = $emailDetail; $isAuto = in_array((string) $d['kind'], ['automation', 'sms_automation'], true); $isSmsDetail = in_array((string) $d['kind'], ['sms', 'sms_automation'], true); ?>
 <section class="card" id="kampan">
     <?= allstat_ui_card_head((string) $d['name'], implode(', ', array_filter([allstat_email_kind_label((string) $d['kind']), $isAuto ? '' : $emailDate((string) $d['metric_date'])])),
         h((string) ($d['subject'] ?? '')) . ($d['lists'] !== [] ? ' ' . h(t('Seznamy: {lists}.', ['lists' => implode(', ', $d['lists'])])) : ''),
@@ -71,14 +71,18 @@ $emailRows = static function (string $title, array $items, bool $links = false):
             <?php endif; ?>
             <?= $emailStat(t('Odesláno'), $emailNum($d['recipients'])) ?>
             <?= $emailStat(t('Doručeno'), $emailPct($d['delivery_rate']), t('{n} doručených e-mailů', ['n' => $emailNum($d['delivered'])])) ?>
+            <?php if (!$isSmsDetail): // SMS otevření neměří ?>
             <?= $emailStat(t('Otevření'), $emailPct($d['open_rate']), t('{n} příjemců otevřelo (každý jednou), z doručených. Orientační, Apple a některé schránky obrázky načítají samy.', ['n' => $emailNum($d['unique_opens'])])) ?>
+            <?php endif; ?>
             <?= $emailStat(t('Prokliky'), $emailPct($d['click_rate']), t('{n} příjemců kliklo (každý jednou), z doručených.', ['n' => $emailNum($d['unique_clicks'])])) ?>
+            <?php if (!$isSmsDetail): ?>
             <?= $emailStat(t('Proklik z otevření'), $emailPct($d['click_to_open']), t('Kolik z těch, kdo e-mail otevřeli, také kliklo (CTOR). Ukazuje, jak zaujal obsah.')) ?>
+            <?php endif; ?>
             <?= $emailStat(t('Prokliků na klikajícího'), $d['clicks_per_clicker'] !== null ? allstat_number($d['clicks_per_clicker'], 1) : '–', t('Všechny prokliky ÷ příjemci, kteří klikli. Nad 1,5 znamená, že lidé procházeli víc odkazů.')) ?>
             <?= $emailStat(t('Odhlášení'), $emailPct($d['unsubscribe_rate']), t('{n} odhlášení z doručených.', ['n' => $emailNum($d['unsubscribes'])])) ?>
             <?= $emailStat(t('Nedoručené'), $emailNum($d['bounces']), $d['hard_bounces'] !== null ? t('Trvale nedoručitelné (neexistující adresa) {hard}, dočasně (plná schránka) {soft}.', ['hard' => $emailNum($d['hard_bounces']), 'soft' => $emailNum($d['soft_bounces'])]) : '') ?>
             <?= $emailStat(t('Stížnosti na spam'), $emailNum($d['spam_complaints'])) ?>
-            <?php if ($d['machine_open_share'] !== null && (int) $d['machine_opens'] > 0): ?>
+            <?php if (!$isSmsDetail && $d['machine_open_share'] !== null && (int) $d['machine_opens'] > 0): ?>
                 <?= $emailStat(t('Strojová otevření'), $emailPct($d['machine_open_share']), t('Podíl otevření, která nejsou od lidí (ochrana soukromí Apple, bezpečnostní skenery). Čím vyšší, tím méně vypovídá míra otevření.')) ?>
             <?php endif; ?>
             <?php if ((float) $d['orders'] > 0 || (float) $d['revenue'] > 0): ?>
@@ -133,20 +137,22 @@ $emailRows = static function (string $title, array $items, bool $links = false):
 </section>
 <?php endif; ?>
 
-<?php if ($emailAutomations !== []): ?>
+<?php if ($emailAutomations !== []): $autoFlow = array_filter($emailAutomations, static fn (array $a): bool => isset($a['extra']['triggered']) || isset($a['extra']['ended'])) !== []; ?>
 <section class="card card-clip">
     <?= allstat_ui_card_head(t('Automatizace'), $emailProviderName, h(t('Automatické e-maily a pop-upy, čísla za celou dobu běhu. Seřazeno podle počtu odeslaných e-mailů.'))) ?>
     <div class="table-wrap">
         <table class="table table-wide">
-            <thead><tr><th scope="col"><?= h(t('Automatizace')) ?></th><th class="col-num" scope="col" title="<?= h(t('Kolikrát kontakt vstoupil do automatizace')) ?>"><?= h(t('Spuštěno')) ?></th><th class="col-num" scope="col" title="<?= h(t('Kolik kontaktů prošlo až do konce')) ?>"><?= h(t('Dokončeno')) ?></th><th class="col-num" scope="col"><?= h(t('Odesláno')) ?></th><th class="col-xs" scope="col"><?= h(t('Otevření')) ?></th><th class="col-xs" scope="col"><?= h(t('Prokliky')) ?></th><th class="col-xs" scope="col"><?= h(t('Odhlášení')) ?></th><th class="col-num" scope="col"><?= h(t('Objednávky')) ?></th><th class="col-sm" scope="col"><?= h(t('Tržby')) ?></th></tr></thead>
+            <thead><tr><th scope="col"><?= h(t('Automatizace')) ?></th><?php if ($autoFlow): ?><th class="col-num" scope="col" title="<?= h(t('Kolikrát kontakt vstoupil do automatizace')) ?>"><?= h(t('Spuštěno')) ?></th><th class="col-num" scope="col" title="<?= h(t('Kolik kontaktů prošlo až do konce')) ?>"><?= h(t('Dokončeno')) ?></th><?php endif; ?><th class="col-num" scope="col"><?= h(t('Odesláno')) ?></th><th class="col-xs" scope="col"><?= h(t('Otevření')) ?></th><th class="col-xs" scope="col"><?= h(t('Prokliky')) ?></th><th class="col-xs" scope="col"><?= h(t('Odhlášení')) ?></th><th class="col-num" scope="col"><?= h(t('Objednávky')) ?></th><th class="col-sm" scope="col"><?= h(t('Tržby')) ?></th></tr></thead>
             <tbody>
                 <?php foreach ($emailAutomations as $a): ?>
                     <?php $isPopup = $a['kind'] === 'popup'; $isSms = in_array((string) $a['kind'], ['sms', 'sms_automation'], true); ?>
                     <tr>
                         <td><div class="post"><?php if ($isPopup): ?><span class="post-text"><?= h((string) $a['name']) ?></span><?php else: ?><a class="post-text" href="<?= h($emailUrl(['campaign' => (string) $a['campaign_id']], 'kampan')) ?>"><?= h((string) $a['name']) ?></a><?php endif; ?><span class="post-meta"><?= h(implode(', ', array_filter([allstat_email_kind_label((string) $a['kind']), $emailState((string) ($a['state'] ?? '')),
                             $isPopup ? t('zobrazeno {reach}, kontaktů {leads}', ['reach' => allstat_number((float) ($a['extra']['reach'] ?? 0), 0), 'leads' => allstat_number((float) ($a['extra']['leads'] ?? 0), 0)]) : '']))) ?></span></div></td>
+                        <?php if ($autoFlow): ?>
                         <td class="num"><?= h($isPopup ? '–' : $emailNum($a['extra']['triggered'] ?? null)) ?></td>
                         <td class="num"><?= h($isPopup ? '–' : $emailNum($a['extra']['ended'] ?? null)) ?></td>
+                        <?php endif; ?>
                         <td class="num is-strong"><?= h($isPopup ? '–' : allstat_number((float) $a['recipients'], 0)) ?></td>
                         <td class="num"><?= h($isPopup ? '–' : $emailPct($isSms ? null : $a['open_rate'])) ?></td>
                         <td class="num"><?= h($isPopup ? '–' : $emailPct($a['click_rate'])) ?></td>
@@ -163,7 +169,7 @@ $emailRows = static function (string $title, array $items, bool $links = false):
 
 <?php if ($emailFlow !== null): ?>
 <section class="card">
-    <?= allstat_ui_card_head(t('Odběratelé v období'), $emailProviderName, h(t('Z historie kontaktů všech seznamů: kdo se v období poprvé přihlásil a kdo se odhlásil. Kontakt ve více seznamech se počítá jednou. Funguje i zpětně před napojením.'))) ?>
+    <?= allstat_ui_card_head(t('Odběratelé v období'), $emailProviderName, h(t('Z historie kontaktů všech seznamů: kdo se v období poprvé přihlásil (bez nepotvrzených) a kdo se odhlásil. Kontakt ve více seznamech se počítá jednou. Funguje i zpětně před napojením, kontakty smazané v Ecomailu ale z historie zmizí.'))) ?>
     <div class="card-body">
         <div class="stats">
             <div><span class="stat-label"><?= h(t('Noví')) ?></span><span class="stat-value num is-up"><?= h(allstat_ui_signed($emailFlow['new_contacts'])) ?></span></div>
@@ -181,22 +187,24 @@ $emailRows = static function (string $title, array $items, bool $links = false):
 </section>
 <?php endif; ?>
 
-<?php if ($emailLists !== []): ?>
+<?php if ($emailLists !== []): $listHealth = array_filter($emailLists, static fn (array $r): bool => ($r['unconfirmed'] ?? null) !== null || ($r['bounced'] ?? null) !== null || ($r['complained'] ?? null) !== null) !== []; ?>
 <section class="card card-clip">
     <?= allstat_ui_card_head(t('Seznamy kontaktů'), $emailProviderName, h(t('Přihlášení odběratelé ke konci období a změna proti prvnímu dni s daty v období. Ostatní sloupce jsou stav ke stejnému dni. Vývoj se zaznamenává od napojení.'))) ?>
     <div class="table-wrap">
         <table class="table">
-            <thead><tr><th scope="col"><?= h(t('Seznam')) ?></th><th class="col-num" scope="col"><?= h(t('Přihlášení')) ?></th><th class="col-num" scope="col"><?= h(t('Změna')) ?></th><th class="col-num" scope="col" title="<?= h(t('Přihlásili se, ale nepotvrdili e-mail (double opt-in)')) ?>"><?= h(t('Nepotvrzení')) ?></th><th class="col-num" scope="col"><?= h(t('Odhlášení')) ?></th><th class="col-num" scope="col" title="<?= h(t('Adresy, na které e-maily nejde doručit')) ?>"><?= h(t('Nedoručitelní')) ?></th><th class="col-num" scope="col"><?= h(t('Stížnosti')) ?></th></tr></thead>
+            <thead><tr><th scope="col"><?= h(t('Seznam')) ?></th><th class="col-num" scope="col"><?= h(t('Přihlášení')) ?></th><th class="col-num" scope="col"><?= h(t('Změna')) ?></th><?php if ($listHealth): ?><th class="col-num" scope="col" title="<?= h(t('Přihlásili se, ale nepotvrdili e-mail (double opt-in)')) ?>"><?= h(t('Nepotvrzení')) ?></th><?php endif; ?><th class="col-num" scope="col"><?= h(t('Odhlášení')) ?></th><?php if ($listHealth): ?><th class="col-num" scope="col" title="<?= h(t('Adresy, na které e-maily nejde doručit')) ?>"><?= h(t('Nedoručitelní')) ?></th><th class="col-num" scope="col"><?= h(t('Stížnosti')) ?></th><?php endif; ?></tr></thead>
             <tbody>
                 <?php foreach ($emailLists as $r): ?>
                     <tr>
                         <td><?= h((string) $r['name']) ?></td>
                         <td class="num is-strong"><?= h(allstat_number((float) $r['value'], 0)) ?></td>
                         <td class="num"><?= h($emailChange($r['change'])) ?></td>
-                        <td class="num"><?= h($emailNum($r['unconfirmed'] ?? null)) ?></td>
+                        <?php if ($listHealth): ?><td class="num"><?= h($emailNum($r['unconfirmed'] ?? null)) ?></td><?php endif; ?>
                         <td class="num"><?= h($emailNum($r['unsubscribed'] ?? null)) ?></td>
+                        <?php if ($listHealth): ?>
                         <td class="num"><?= h($emailNum($r['bounced'] ?? null)) ?></td>
                         <td class="num"><?= h($emailNum($r['complained'] ?? null)) ?></td>
+                        <?php endif; ?>
                     </tr>
                 <?php endforeach; ?>
             </tbody>

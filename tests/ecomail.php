@@ -162,7 +162,8 @@ $GLOBALS['allstat_http_mock'] = static function (string $method, string $url, ar
         $rows = $contacts[(int) $m[1]][(string) ($q['status'] ?? 'subscribed')] ?? [];
         $perPage = (int) ($q['per_page'] ?? 20);
         $page = array_slice($rows, ((int) ($q['page'] ?? 1) - 1) * $perPage, $perPage);
-        return $json(200, ['data' => $page, 'total' => count($rows), 'per_page' => $perPage]);
+        // Jako skutečné API (Laravel): current_page a last_page.
+        return $json(200, ['data' => $page, 'current_page' => (int) ($q['page'] ?? 1), 'last_page' => max(1, (int) ceil(count($rows) / max(1, $perPage))), 'total' => count($rows), 'per_page' => $perPage]);
     }
     if ($path === '/domains') {
         return $json(200, [['name' => 'example.org', 'valid' => true, 'blocked' => false, 'type' => 'sending'], ['name' => 'stara.example', 'valid' => false, 'blocked' => false, 'type' => 'sending']]);
@@ -261,8 +262,8 @@ try {
     check($day('automation_sent_total', $today) === 1000.0, 'snímek odeslaných e-mailů automatizací');
     check($day('list_unconfirmed', $today, 'Newsletter') === 2.0 && $day('list_bounced', $today, 'Newsletter') === 49.0 && $day('list_complained', $today, 'Newsletter') === 0.0,
         'zdraví seznamu: nepotvrzení, nedoručitelní, stížnosti');
-    check($day('segment_users', $today, 'Aktivní') === 900.0 && $day('segment_users', $today, 'Praha') === 300.0 && $day('segment_users', $today, 'Aktivní (Newsletter (#6))') === 50.0,
-        'segmenty s počty, stejný název v jiném seznamu odlišený');
+    check($day('segment_users', $today, 'Aktivní (Newsletter)') === 900.0 && $day('segment_users', $today, 'Praha (Newsletter)') === 300.0 && $day('segment_users', $today, 'Aktivní (Newsletter (#6))') === 50.0,
+        'segmenty s počty, při víc seznamech vždy s názvem seznamu');
     check($day('new_contacts', '2026-11-02') === 1.0 && $day('new_contacts', '2026-11-03') === 1.0 && $day('new_contacts', '2026-11-10') === 0.0 && $day('new_contacts', '2026-11-05') === 1.0,
         'noví kontakty podle prvního přihlášení v zóně aplikace, kontakt ve dvou seznamech jednou');
     check($day('new_contacts_source', '2026-11-02', 'form') === 1.0 && $day('new_contacts_source', '2026-11-03', 'import') === 1.0 && $day('new_contacts_source', '2026-11-05', 'other') === 1.0,
