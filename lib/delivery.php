@@ -197,6 +197,24 @@ function allstat_delivery_confirm_install(PDO $pdo, ?int $actorId, bool $discard
     return $count;
 }
 
+/**
+ * Otisky nového profilu: otisk webu a otisky, které tahle instalace už potvrdila u ostatních profilů (cron z příkazové
+ * řádky mívá jiný otisk než web). Z cizí instalace (kopie DB) se nic nepřebírá: tam ostatní profily otisk webu nemají.
+ */
+function allstat_delivery_new_profile_fingerprints(PDO $pdo): string
+{
+    $current = allstat_delivery_fingerprint();
+    $inherit = [];
+    foreach (allstat_fetch_all($pdo, 'SELECT fingerprints FROM allstat_delivery_profiles') as $profile) {
+        $fps = allstat_delivery_profile_fingerprints($profile);
+        if (in_array($current, $fps, true)) {
+            $inherit = array_merge($inherit, $fps);
+        }
+    }
+
+    return allstat_delivery_merge_fingerprints(array_values(array_unique($inherit)), [$current]);
+}
+
 /* ===================== Profily ===================== */
 
 /** Všechny profily bez dešifrovaných tajemství, s počtem webů, které je používají. */
@@ -318,6 +336,10 @@ function allstat_delivery_save_profile(PDO $pdo, array $config, ?int $actorId, a
                     return ['ok' => false, 'message' => t('Heslo nesmí začínat ani končit mezerou.')]; // šifrování okraje ořízne
                 }
                 $secretValue = $password;
+            } elseif ($existing && allstat_secret_present($existing['smtp_password_enc'] ?? null)
+                && ((string) $existing['smtp_host'] !== $host || (int) $existing['smtp_port'] !== $port || (string) $existing['smtp_security'] !== $security || (string) $existing['smtp_user'] !== $smtpUser)) {
+                // Uložené heslo nesmí bez zadání odejít na jiný server (převzatý účet správce by si ho tak poslal k sobě).
+                return ['ok' => false, 'message' => t('Při změně serveru, portu, šifrování nebo uživatele zadej heslo znovu.')];
             } elseif (!$existing || !allstat_secret_present($existing['smtp_password_enc'] ?? null)) {
                 return ['ok' => false, 'message' => t('Vyplň heslo k SMTP účtu (nebo nech prázdného uživatele, když server přihlášení nechce).')];
             }
@@ -356,7 +378,7 @@ function allstat_delivery_save_profile(PDO $pdo, array $config, ?int $actorId, a
             $columns[] = 'kind';
             $values[] = $kind;
             $columns[] = 'fingerprints';
-            $values[] = allstat_delivery_merge_fingerprints([], [allstat_delivery_fingerprint()]);
+            $values[] = allstat_delivery_new_profile_fingerprints($pdo);
             $pdo->prepare('INSERT INTO allstat_delivery_profiles (' . implode(', ', $columns) . ') VALUES (' . implode(', ', array_fill(0, count($columns), '?')) . ')')->execute($values);
             $id = (int) $pdo->lastInsertId();
             allstat_audit($pdo, $actorId, null, 'delivery_profile_created', 'id=' . $id . ' kind=' . $kind);
@@ -403,6 +425,9 @@ function allstat_delivery_delete_profile(PDO $pdo, ?int $actorId, int $id): arra
     $profile = allstat_delivery_profile($pdo, $id);
     if (!$profile) {
         return ['ok' => false, 'message' => t('Profil neexistuje.')];
+    }
+    if ((int) ($profile['is_default'] ?? 0) === 1 && allstat_fetch_one($pdo, "SELECT id FROM allstat_delivery_profiles WHERE id <> ? AND kind IN ('smtp', 'mail') LIMIT 1", [$id])) {
+        return ['ok' => false, 'message' => t('Tohle je výchozí profil. Nejdřív nastav jako výchozí jiný e-mailový profil, pak ho půjde smazat.')];
     }
     $pdo->beginTransaction();
     try {
@@ -717,7 +742,9 @@ function allstat_notify_render(callable $render, array $context): ?array
  *     Vrací ['subject' => ..., 'title' => ?, 'intro' => ?, 'sections' => [['heading' => ?, 'lines' => [...]]],
  *     'link' => ['url' => ..., 'label' => ?]] (jen text, bez HTML), nebo null, když pro tohoto příjemce není co poslat.
  *   - key: klíč proti dvojímu zařazení (např. 'weekly:2026-W50', 'alerts:5:2026-12-10'). Stejný klíč pro stejného
- *     příjemce, kanál a profil se zařadí jen jednou, i když generátor běží znovu (dávky cronu).
+ *     příjemce, kanál, profil a stejnou sadu webů se zařadí jen jednou, i když generátor běží znovu. Generátor, který běží
+ *     po dávkách cronu, má souhrn zařadit jednou za všechny weby: jiná sada webů se stejným klíčem je nová zpráva.
+ *   Víc než ALLSTAT_OUTBOX_MAX_DOMAINS webů se ořízne a vrátí se varování too_many_domains.
  *
  * @return array{queued: int, duplicates: int, skipped: int, warnings: list<string>}
  */
@@ -745,7 +772,7 @@ function allstat_notify_enqueue(PDO $pdo, array $config, array $request): array
         if (!$default) {
             $result['warnings'][] = 'no_default_profile';
         }
-        $admins = allstat_fetch_all($pdo, "SELECT u.id, u.name, u.email, u.locale FROM allstat_users u
+        $admins = allstat_fetch_all($pdo, "SELECT DISTINCT u.id, u.name, u.email, u.locale FROM allstat_users u
             JOIN allstat_notify_subscriptions s ON s.user_id = u.id AND s.domain_id IS NULL AND s.message_type = ?
             WHERE u.is_active = 1 AND u.role = 'admin' ORDER BY u.id", [ALLSTAT_NOTIFY_SYSTEM]);
         foreach ($admins as $admin) {
@@ -756,7 +783,11 @@ function allstat_notify_enqueue(PDO $pdo, array $config, array $request): array
             }
         }
     } else {
-        $domains = allstat_notify_domains_by_id($pdo, array_slice((array) ($request['domain_ids'] ?? []), 0, ALLSTAT_OUTBOX_MAX_DOMAINS));
+        $requested = array_values(array_unique(array_map('intval', (array) ($request['domain_ids'] ?? []))));
+        if (count($requested) > ALLSTAT_OUTBOX_MAX_DOMAINS) {
+            $result['warnings'][] = 'too_many_domains';
+        }
+        $domains = allstat_notify_domains_by_id($pdo, array_slice($requested, 0, ALLSTAT_OUTBOX_MAX_DOMAINS));
         if (!$domains) {
             return $result;
         }
@@ -829,7 +860,9 @@ function allstat_notify_enqueue(PDO $pdo, array $config, array $request): array
             $result['skipped']++;
             continue;
         }
-        $dedupe = $key !== '' ? hash('sha256', implode('|', [$key, $type, $channel, $profileId, $user !== null ? (int) $user['id'] : 0])) : null;
+        $scope = $groupDomains;
+        sort($scope);
+        $dedupe = $key !== '' ? hash('sha256', implode('|', [$key, $type, $channel, $profileId, $user !== null ? (int) $user['id'] : 0, implode(',', $scope)])) : null;
         $insert->execute([
             $type, $channel, $profileId, $user !== null ? (int) $user['id'] : null, $groupDomains[0] ?? null,
             $groupDomains ? implode(',', $groupDomains) : null, $locale, $message['subject'],
@@ -872,7 +905,9 @@ function allstat_outbox_rate_ok(PDO $pdo, array $profile): bool
 
 /**
  * Může příjemce zprávu dostat: účet aktivní a pořád vidí všechny její weby; u typů po webech musí mít aspoň jeden
- * z nich pořád zapnutý. Vrací null, nebo důvod zrušení.
+ * z nich pořád zapnutý. Sloučená zpráva se po zařazení nepřepisuje: odejde celá, když uživatel aspoň jeden její web
+ * odebírá, a zruší se celá, když ztratil přístup k některému z nich (neuvidí data webu, ke kterému už nesmí).
+ * Vrací null, nebo důvod zrušení.
  */
 function allstat_outbox_recipient_problem(PDO $pdo, array $item, ?array $user): ?string
 {
@@ -898,15 +933,50 @@ function allstat_outbox_recipient_problem(PDO $pdo, array $item, ?array $user): 
 }
 
 /**
+ * Webhook zprávy po webech je pořád přiřazený ke všem jejím webům pro tento typ, jinak se zpráva zruší (přiřazení je
+ * u webhooku zároveň oprávnění: odpojený web už do kanálu nesmí, stejně jako e-mail při ztrátě přístupu).
+ */
+function allstat_outbox_webhook_problem(PDO $pdo, array $item): ?string
+{
+    $domainIds = array_values(array_filter(array_map('intval', explode(',', (string) ($item['domain_ids'] ?? '')))));
+    if (!in_array($item['message_type'], ALLSTAT_NOTIFY_TYPES, true) || !$domainIds) {
+        return null;
+    }
+    $count = (int) allstat_fetch_one($pdo, 'SELECT COUNT(DISTINCT domain_id) AS n FROM allstat_domain_webhooks WHERE profile_id = ? AND message_type = ? AND domain_id IN (' . implode(',', array_fill(0, count($domainIds), '?')) . ')', [(int) $item['profile_id'], $item['message_type'], ...$domainIds])['n'];
+
+    return $count < count(array_unique($domainIds)) ? t('Webhook už není přiřazený k webům zprávy.') : null;
+}
+
+/**
+ * Chyba, která by stejně postihla i další zprávy profilu (spojení, DNS, TLS, přihlášení, odesílatel, limit služby,
+ * zrušený webhook): zbytek běhu profil přeskočí a jeho další zprávy počkají do dalšího pokusu zkoušené zprávy
+ * (při výpadku každý běh zkusí jen jednu).
+ */
+function allstat_outbox_profile_blocked(array $profile, array $result): bool
+{
+    $code = (string) ($result['code'] ?? '');
+    if (!empty($result['ok']) || $code === 'message') {
+        return false;
+    }
+    if (allstat_delivery_is_email_kind((string) $profile['kind'])) {
+        return $code !== 'recipient' && !($code === 'data' && empty($result['retry']));
+    }
+
+    return !in_array((int) ($result['status'] ?? 0), [400, 413, 422], true);
+}
+
+/**
  * Odešle dávku čekajících zpráv (cron po syncu). Respektuje pozastavení na jiném otisku instalace, limity profilů
  * a opakování (3 pokusy s prodlužujícím se odstupem).
  *
- * @return array{sent: int, failed: int, retry: int, cancelled: int, paused: int, limited: int, locked?: bool}
+ * @return array{sent: int, failed: int, retry: int, cancelled: int, paused: int, limited: int, deferred: int, locked?: bool}
  */
 function allstat_outbox_process(PDO $pdo, array $config, int $maxMessages = 40, int $maxSeconds = 60): array
 {
-    $stats = ['sent' => 0, 'failed' => 0, 'retry' => 0, 'cancelled' => 0, 'paused' => 0, 'limited' => 0];
-    if ((int) $pdo->query("SELECT GET_LOCK('allstat_outbox', 0)")->fetchColumn() !== 1) {
+    $stats = ['sent' => 0, 'failed' => 0, 'retry' => 0, 'cancelled' => 0, 'paused' => 0, 'limited' => 0, 'deferred' => 0];
+    // Zámek platí pro celý server MySQL: název nese databázi, aby se dvě instalace na jednom serveru neblokovaly.
+    $lock = $pdo->quote('allstat_outbox_' . substr(md5((string) $pdo->query('SELECT DATABASE()')->fetchColumn()), 0, 12));
+    if ((int) $pdo->query("SELECT GET_LOCK($lock, 0)")->fetchColumn() !== 1) {
         return $stats + ['locked' => true];
     }
     $startedAt = microtime(true);
@@ -936,6 +1006,8 @@ function allstat_outbox_process(PDO $pdo, array $config, int $maxMessages = 40, 
         $claim = $pdo->prepare("UPDATE allstat_outbox SET status = 'sending', attempts = attempts + 1, claimed_at = ?, last_attempt_at = ? WHERE id = ? AND status = 'pending'");
         $cancel = $pdo->prepare("UPDATE allstat_outbox SET status = 'cancelled', last_error = ? WHERE id = ?");
         $limited = [];
+        $blocked = [];
+        $postpone = $pdo->prepare("UPDATE allstat_outbox SET next_attempt_at = GREATEST(next_attempt_at, ?) WHERE profile_id = ? AND status = 'pending'");
         $processed = 0;
         $lastWebhookAt = [];
         $seen = [];
@@ -972,28 +1044,41 @@ function allstat_outbox_process(PDO $pdo, array $config, int $maxMessages = 40, 
                     $skip[$profileId] = true;
                     continue 2; // další stránka už bez tohoto profilu
                 }
-                if (!allstat_outbox_send_one($pdo, $config, $profile, $item, $appUrl, $claim, $cancel, $lastWebhookAt, $stats)) {
+                $result = allstat_outbox_send_one($pdo, $config, $profile, $item, $appUrl, $claim, $cancel, $lastWebhookAt, $stats);
+                if ($result === null) {
                     continue;
                 }
                 $processed++;
+                if (allstat_outbox_profile_blocked($profile, $result)) {
+                    $blocked[$profileId] = true;
+                    $skip[$profileId] = true;
+                    // Ostatní zprávy profilu počkají do dalšího pokusu zkoušené zprávy (u HTTP 429 podle Retry-After), aby každý
+                    // další běh při výpadku zkusil jen jednu zprávu a nespotřebovával pokusy ostatních.
+                    $tried = allstat_fetch_one($pdo, 'SELECT status, next_attempt_at FROM allstat_outbox WHERE id = ?', [(int) $item['id']]);
+                    $until = ($tried['status'] ?? '') === 'pending' ? (string) $tried['next_attempt_at'] : (new DateTimeImmutable('+' . ALLSTAT_OUTBOX_BACKOFF[1] . ' seconds'))->format('Y-m-d H:i:s');
+                    $postpone->execute([$until, $profileId]);
+                    continue 2; // další stránka už bez tohoto profilu
+                }
             }
         }
-        $waiting = static function (array $ids) use ($pdo): int {
+        // Čekající zprávy profilů, na které v tomto běhu nedošlo (zpráva zkoušená teď a čekající na další pokus je v retry).
+        $waiting = static function (array $ids) use ($pdo, $now): int {
             if (!$ids) {
                 return 0;
             }
 
-            return (int) allstat_fetch_one($pdo, "SELECT COUNT(*) AS n FROM allstat_outbox WHERE status = 'pending' AND profile_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')', array_keys($ids))['n'];
+            return (int) allstat_fetch_one($pdo, "SELECT COUNT(*) AS n FROM allstat_outbox WHERE status = 'pending' AND (last_attempt_at IS NULL OR last_attempt_at < ?) AND profile_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')', [$now, ...array_keys($ids)])['n'];
         };
         $stats['paused'] = $waiting($paused);
         $stats['limited'] = $waiting($limited);
+        $stats['deferred'] = $waiting($blocked);
         if ($stats['paused'] > 0) {
             allstat_delivery_note_unconfirmed($pdo, $fingerprint);
         }
         allstat_set_setting($pdo, 'delivery.last_run', allstat_delivery_now());
         allstat_set_setting($pdo, 'delivery.last_run_summary', (string) json_encode($stats));
     } finally {
-        $pdo->query("SELECT RELEASE_LOCK('allstat_outbox')");
+        $pdo->query("SELECT RELEASE_LOCK($lock)");
     }
 
     return $stats;
@@ -1001,26 +1086,28 @@ function allstat_outbox_process(PDO $pdo, array $config, int $maxMessages = 40, 
 
 /**
  * Jedna zpráva z fronty: kontrola příjemce, převzetí (status sending), odeslání a zápis výsledku.
- * Vrací true, když se o odeslání pokusila (počítá se do dávky).
+ * Vrací výsledek odeslání, nebo null, když se o odeslání nepokusila (zrušená nebo převzatá jiným během).
  */
-function allstat_outbox_send_one(PDO $pdo, array $config, array $profile, array $item, string $appUrl, PDOStatement $claim, PDOStatement $cancel, array &$lastWebhookAt, array &$stats): bool
+function allstat_outbox_send_one(PDO $pdo, array $config, array $profile, array $item, string $appUrl, PDOStatement $claim, PDOStatement $cancel, array &$lastWebhookAt, array &$stats): ?array
 {
     $profileId = (int) $profile['id'];
     $user = null;
     if ($item['channel'] === 'email') {
         $user = allstat_fetch_one($pdo, 'SELECT id, name, email, role, domain_access, is_active FROM allstat_users WHERE id = ?', [(int) $item['user_id']]);
         $problem = allstat_outbox_recipient_problem($pdo, $item, $user);
-        if ($problem !== null) {
-            $cancel->execute([$problem, (int) $item['id']]);
-            $stats['cancelled']++;
+    } else {
+        $problem = allstat_outbox_webhook_problem($pdo, $item);
+    }
+    if ($problem !== null) {
+        $cancel->execute([$problem, (int) $item['id']]);
+        $stats['cancelled']++;
 
-            return false;
-        }
+        return null;
     }
     $stamp = allstat_delivery_now();
     $claim->execute([$stamp, $stamp, (int) $item['id']]);
     if ($claim->rowCount() !== 1) {
-        return false; // mezitím ji převzal jiný běh nebo ji správce zrušil
+        return null; // mezitím ji převzal jiný běh nebo ji správce zrušil
     }
     $attempt = (int) $item['attempts'] + 1;
     // Webhooky stejného profilu nejvýš 4 za sekundu (Teams), s rezervou.
@@ -1031,7 +1118,14 @@ function allstat_outbox_send_one(PDO $pdo, array $config, array $profile, array 
     if ($item['channel'] === 'webhook') {
         $lastWebhookAt[$profileId] = microtime(true);
     }
-    allstat_outbox_finish($pdo, (int) $item['id'], $attempt, $result);
+    try {
+        allstat_outbox_finish($pdo, (int) $item['id'], $attempt, $result);
+    } catch (Throwable $exception) {
+        // Výsledek se nezapsal (spojení s DB po dlouhém odeslání): zpráva se po 15 minutách vrátí do fronty a může odejít
+        // podruhé (doručení aspoň jednou). Běh končí, další dotazy by selhaly stejně.
+        error_log('AllStat delivery: výsledek zprávy ' . (int) $item['id'] . ' se nezapsal (' . ($result['ok'] ? 'odesláno' : 'neodesláno') . '): ' . $exception->getMessage());
+        throw $exception;
+    }
     if ($result['ok']) {
         $stats['sent']++;
     } elseif (!empty($result['retry']) && $attempt < ALLSTAT_OUTBOX_MAX_ATTEMPTS) {
@@ -1040,7 +1134,7 @@ function allstat_outbox_send_one(PDO $pdo, array $config, array $profile, array 
         $stats['failed']++;
     }
 
-    return true;
+    return $result;
 }
 
 /** Zapíše výsledek pokusu: odesláno, další pokus později, nebo konečně neodesláno. */
@@ -1067,7 +1161,7 @@ function allstat_outbox_send_item(array $config, array $profile, array $item, ?a
 {
     $message = json_decode((string) $item['message_json'], true);
     if (!is_array($message)) {
-        return ['ok' => false, 'error' => t('Zpráva ve frontě je poškozená.'), 'retry' => false];
+        return ['ok' => false, 'error' => t('Zpráva ve frontě je poškozená.'), 'retry' => false, 'code' => 'message'];
     }
     $previous = allstat_locale();
     allstat_locale(isset(ALLSTAT_LOCALES[(string) $item['locale']]) ? (string) $item['locale'] : 'cs');

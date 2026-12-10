@@ -468,6 +468,105 @@ try {
     check(!$res['ok'] && in_array($res['code'], ['connect', 'tls'], true) && !str_contains($res['error'], 'Heslo-Ktere'), 'skutečné SMTP na zavřený port: chyba spojení bez hesla v hlášce');
     check(!allstat_delivery_send_email($config, $closed, 'neplatny', 'X', $long, '')['ok'], 'neplatný příjemce se neposílá');
 
+    echo "Opravy z revize\n";
+    $reset = static fn () => $pdo->exec("UPDATE allstat_outbox SET status = 'cancelled' WHERE status = 'pending'") + $pdo->exec('UPDATE allstat_outbox SET last_attempt_at = NOW() - INTERVAL 2 HOUR');
+    $reset();
+    $dead1 = $mk('dead1', $annaId, '2', $aId);
+    $dead2 = $mk('dead2', $annaId, '1', $aId);
+    $alive = $mk('alive', $annaId, '1', $bId);
+    $sent = [];
+    $mockResult = static fn (array $profile, array $env): array => (int) $profile['id'] === $aId
+        ? ['ok' => false, 'error' => 'Spojení se nenavázalo.', 'retry' => true, 'code' => 'connect']
+        : ['ok' => true, 'error' => '', 'retry' => false];
+    $stats = allstat_outbox_process($pdo, $config);
+    check(count(array_filter($sent, static fn (array $s): bool => $s['profile'] === $aId)) === 1 && $st($alive)['status'] === 'sent' && $stats['deferred'] === 1
+        && (int) $st($dead1)['attempts'] + (int) $st($dead2)['attempts'] === 1, 'profil bez spojení zkusí jen jednu zprávu, ostatní jeho zprávy počkají bez pokusu, jiný profil odešle');
+    $untried = (int) $st($dead1)['attempts'] === 0 ? $dead1 : $dead2;
+    $untriedWait = strtotime((string) allstat_fetch_one($pdo, 'SELECT next_attempt_at FROM allstat_outbox WHERE id = ?', [$untried])['next_attempt_at']) - time();
+    check($untriedWait > 540 && $untriedWait <= 600, 'nezkoušené zprávy profilu počkají do dalšího pokusu zkoušené (další běh zkusí zase jen jednu)');
+    $reset();
+    $rcpt1 = $mk('rcpt1', $annaId, '2', $aId);
+    $rcpt2 = $mk('rcpt2', $annaId, '1', $aId);
+    $mockResult = static fn (array $profile, array $env): array => ['ok' => false, 'error' => 'Server odmítl příjemce.', 'retry' => false, 'code' => 'recipient'];
+    $stats = allstat_outbox_process($pdo, $config);
+    check($stats['failed'] === 2 && $stats['deferred'] === 0, 'odmítnutý příjemce profil nezastaví, další zpráva se zkusí');
+    check(allstat_outbox_profile_blocked(['kind' => 'smtp'], ['ok' => false, 'code' => 'auth']) && !allstat_outbox_profile_blocked(['kind' => 'smtp'], ['ok' => false, 'code' => 'data', 'retry' => false])
+        && allstat_outbox_profile_blocked(['kind' => 'smtp'], ['ok' => false, 'code' => 'data', 'retry' => true]) && !allstat_outbox_profile_blocked(['kind' => 'teams'], ['ok' => false, 'status' => 413])
+        && allstat_outbox_profile_blocked(['kind' => 'slack'], ['ok' => false, 'status' => 404]) && !allstat_outbox_profile_blocked(['kind' => 'slack'], ['ok' => false, 'code' => 'message']),
+        'co zastaví profil: přihlášení, limit, zrušený webhook; co ne: trvale odmítnutá zpráva, příliš velká zpráva, poškozený řádek');
+    $reset();
+    $h1 = $mk('h429a', $annaId, '1', $cId);
+    $h2 = $mk('h429b', $annaId, '2', $cId);
+    $pdo->exec("UPDATE allstat_outbox SET channel = 'webhook', user_id = NULL WHERE id IN ($h1, $h2)");
+    $mockResult = static fn (array $profile, array $env): array => ['ok' => false, 'error' => 'HTTP 429', 'retry' => true, 'retry_after' => 900, 'status' => 429];
+    $sent = [];
+    allstat_outbox_process($pdo, $config);
+    $wait = strtotime((string) allstat_fetch_one($pdo, 'SELECT next_attempt_at FROM allstat_outbox WHERE id = ?', [$h2])['next_attempt_at']) - time();
+    check(count($sent) === 1 && (int) $st($h2)['attempts'] === 0 && $wait > 840 && $wait <= 900, 'limit služby (HTTP 429): ostatní zprávy webhooku počkají stejně dlouho bez spotřebování pokusu');
+    $reset();
+    $unrouted = $mk('unrouted', $annaId, '2', $dId);
+    $pdo->exec("UPDATE allstat_outbox SET channel = 'webhook', user_id = NULL WHERE id = $unrouted");
+    $mockResult = static fn (array $profile, array $env): array => ['ok' => true, 'error' => '', 'retry' => false];
+    $sent = [];
+    allstat_outbox_process($pdo, $config);
+    check($sent === [] && $st($unrouted)['status'] === 'cancelled' && str_contains((string) $st($unrouted)['last_error'], 'přiřazený'), 'webhook, který už web zprávy nemá přiřazený, ji nepošle');
+    $reset();
+    allstat_delivery_assign_webhook($pdo, $annaId, [2], $cId, ['alerts'], true);
+    $partial = $mk('partial', $annaId, '1,2', $cId);
+    $pdo->exec("UPDATE allstat_outbox SET channel = 'webhook', user_id = NULL WHERE id = $partial");
+    $sent = [];
+    allstat_outbox_process($pdo, $config);
+    check($sent === [] && $st($partial)['status'] === 'cancelled', 'webhook odpojený od jednoho z webů sloučené zprávy ji nepošle (data odpojeného webu do kanálu nesmí)');
+    allstat_delivery_assign_webhook($pdo, $annaId, [2], $cId, ['alerts'], false);
+    $root->query("SELECT GET_LOCK('allstat_outbox', 0)");
+    $stats = allstat_outbox_process($pdo, $config);
+    $root->query("SELECT RELEASE_LOCK('allstat_outbox')");
+    check(empty($stats['locked']), 'zámek fronty patří jen této databázi (jiná instalace na stejném MySQL ji neblokuje)');
+
+    $weeklyRender = static fn (array $ctx): array => ['subject' => 'Týden'];
+    $one = allstat_notify_enqueue($pdo, $config, ['type' => 'weekly', 'domain_ids' => [1], 'render' => $weeklyRender, 'key' => 'weekly:davky']);
+    $two = allstat_notify_enqueue($pdo, $config, ['type' => 'weekly', 'domain_ids' => [2], 'render' => $weeklyRender, 'key' => 'weekly:davky']);
+    $three = allstat_notify_enqueue($pdo, $config, ['type' => 'weekly', 'domain_ids' => [1], 'render' => $weeklyRender, 'key' => 'weekly:davky']);
+    check($one['queued'] > 0 && $two['queued'] > 0 && $three['queued'] === 0 && $three['duplicates'] === $one['queued'], 'stejný klíč s jinou sadou webů je nová zpráva, se stejnou sadou duplicita');
+    $many = allstat_notify_enqueue($pdo, $config, ['type' => 'alerts', 'domain_ids' => range(1, ALLSTAT_OUTBOX_MAX_DOMAINS + 1), 'render' => $weeklyRender, 'key' => 'many']);
+    check(in_array('too_many_domains', $many['warnings'], true), 'víc webů, než se vejde do jedné zprávy: varování too_many_domains');
+    $pdo->prepare("INSERT INTO allstat_notify_subscriptions (user_id, domain_id, message_type) VALUES (?, NULL, 'system')")->execute([$annaId]);
+    $sysTwice = allstat_notify_enqueue($pdo, $config, ['type' => 'system', 'render' => static fn (array $ctx): array => ['subject' => 'Jednou']]);
+    check($sysTwice['queued'] === 1, 'zdvojený systémový odběr pošle jednu zprávu');
+    $reset();
+
+    $e = allstat_delivery_save_profile($pdo, $config, $annaId, ['kind' => 'discord', 'name' => 'Discord', 'webhook_url' => 'https://discord.com/api/webhooks/1/TOKEN']);
+    $efps = allstat_delivery_profile_fingerprints(allstat_delivery_profile($pdo, (int) $e['id']));
+    check($e['ok'] && in_array($fp, $efps, true) && in_array($foreign, $efps, true), 'nový profil převezme otisky, které instalace už potvrdila (cron s jiným otiskem než web)');
+    $pdo->prepare('UPDATE allstat_delivery_profiles SET fingerprints = ?')->execute([json_encode([$foreign])]);
+    $e2 = allstat_delivery_save_profile($pdo, $config, $annaId, ['kind' => 'discord', 'name' => 'Discord 2', 'webhook_url' => 'https://discord.com/api/webhooks/2/TOKEN']);
+    check(allstat_delivery_profile_fingerprints(allstat_delivery_profile($pdo, (int) $e2['id'])) === [$fp], 'na kopii DB nový profil cizí otisky nepřevezme');
+    $pdo->prepare('UPDATE allstat_delivery_profiles SET fingerprints = ?')->execute([json_encode([$foreign, $fp])]);
+    allstat_delivery_delete_profile($pdo, $annaId, (int) $e['id']);
+    allstat_delivery_delete_profile($pdo, $annaId, (int) $e2['id']);
+
+    $rowA = allstat_delivery_profile($pdo, $aId);
+    $baseA = ['id' => $aId, 'name' => $rowA['name'], 'smtp_host' => $rowA['smtp_host'], 'smtp_port' => $rowA['smtp_port'], 'smtp_security' => $rowA['smtp_security'],
+        'smtp_user' => $rowA['smtp_user'], 'from_email' => $rowA['from_email'], 'hourly_limit' => $rowA['hourly_limit']];
+    check(allstat_delivery_save_profile($pdo, $config, $annaId, $baseA)['ok'], 'úprava profilu bez změny serveru heslo nechce');
+    $moved = allstat_delivery_save_profile($pdo, $config, $annaId, ['smtp_host' => 'smtp.utocnik.example'] + $baseA);
+    check(!$moved['ok'] && str_contains($moved['message'], 'heslo znovu') && allstat_delivery_profile($pdo, $aId)['smtp_host'] === $rowA['smtp_host'], 'změna serveru bez nového hesla se odmítne (uložené heslo neodejde jinam)');
+    check(allstat_delivery_save_profile($pdo, $config, $annaId, ['smtp_host' => 'smtp2.example.org', 'smtp_password' => 'Nove-Heslo-1'] + $baseA)['ok'], 'se zadaným heslem změna serveru projde');
+    $refuse = allstat_delivery_delete_profile($pdo, $annaId, $aId);
+    check(!$refuse['ok'] && str_contains($refuse['message'], 'výchozí') && allstat_delivery_profile($pdo, $aId) !== null, 'výchozí profil nejde smazat, dokud existuje jiný e-mailový');
+
+    $inv = allstat_delivery_send_email($config, $closed, 'jan..novak@example.org', 'Jan', $long, '');
+    check(!$inv['ok'] && $inv['code'] === 'recipient' && $inv['retry'] === false, 'adresa, kterou PHPMailer odmítne, je chyba příjemce (nezastaví profil)');
+    $teamsEvil = json_decode(allstat_delivery_webhook_payload('teams', $evil, 'Patička', 'alerts'), true);
+    $teamsText = implode(' ', array_column($teamsEvil['attachments'][0]['content']['body'], 'text'));
+    check(!str_contains($teamsText, '](') && str_contains($teamsText, "]\u{200B}("), 'Teams: text nemůže vložit markdown odkaz');
+    check(!allstat_delivery_ip_is_public('::ffff:0:127.0.0.1') && !allstat_delivery_ip_is_public('::ffff:0:10.1.2.3'), 'IPv6 přeložená adresa (::ffff:0:0:0/96) se odmítne');
+    check(allstat_webhook_resolve_location('https://a.example.org/x/hook?sig=1', '?sig=2') === 'https://a.example.org/x/hook?sig=2', 'relativní přesměrování jen s dotazem zachová cestu');
+    check(str_contains(allstat_delivery_safe_error("\xff\xfe chyba spojení"), 'chyba spojení'), 'neplatné UTF-8 hlášku nevyprázdní');
+    check($cls(['error' => 'Password command failed', 'detail' => 'Too many login attempts', 'smtp_code' => 454])['retry'] === true
+        && $cls(['error' => 'RCPT TO command failed', 'smtp_code' => 452])['retry'] === true && $cls(['error' => 'DATA END command failed', 'smtp_code' => 552])['retry'] === false
+        && $cls(['error' => 'DATA END command failed', 'smtp_code' => 451])['retry'] === true, 'SMTP: dočasné odmítnutí (4xx) se zkusí znovu, trvalé (5xx) ne');
+
     echo "Mazání webu, uživatele a profilu, údržba\n";
     $mk('del-web', $annaId, '2,3', $aId);
     $mk('del-web2', $annaId, '3', $aId);

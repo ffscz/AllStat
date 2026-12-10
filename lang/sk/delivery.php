@@ -238,4 +238,7 @@ return [
     'typ zprávy|Upozornění' => 'Upozornenia',
     'Heslo nesmí začínat ani končit mezerou.' => 'Heslo nesmie začínať ani končiť medzerou.',
     'weby bez vlastního profilu' => 'weby bez vlastného profilu',
+    'Při změně serveru, portu, šifrování nebo uživatele zadej heslo znovu.' => 'Pri zmene servera, portu, šifrovania alebo používateľa zadaj heslo znova.',
+    'Tohle je výchozí profil. Nejdřív nastav jako výchozí jiný e-mailový profil, pak ho půjde smazat.' => 'Toto je predvolený profil. Najprv nastav ako predvolený iný e-mailový profil, potom ho pôjde zmazať.',
+    'Webhook už není přiřazený k webům zprávy.' => 'Webhook už nie je priradený k webom správy.',
 ];

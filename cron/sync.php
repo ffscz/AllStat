@@ -61,7 +61,8 @@ ignore_user_abort(true);
 
 // Jen fronta zpráv, bez syncu: nečerpá limity API, hodí se pro častější cron kvůli opakovaným pokusům o odeslání.
 if ($isCli ? in_array('--outbox', $argv, true) : (string) ($_GET['outbox'] ?? '') === '1') {
-    echo json_encode(['ok' => true, 'outbox' => allstat_cron_outbox($pdo, $config)], JSON_UNESCAPED_UNICODE | ($isCli ? JSON_PRETTY_PRINT : 0));
+    $outboxBudget = (int) allstat_setting($pdo, 'sync.cron_max_seconds', '0');
+    echo json_encode(['ok' => true, 'outbox' => allstat_cron_outbox($pdo, $config, $isCli, $outboxBudget > 0 ? $outboxBudget : null)], JSON_UNESCAPED_UNICODE | ($isCli ? JSON_PRETTY_PRINT : 0));
     exit;
 }
 
@@ -148,7 +149,8 @@ if ($only === 0) {
 $pdo->query("SELECT RELEASE_LOCK('allstat_cron_sync')");
 
 // Fronta zpráv po syncu (generátory zpráv zařazují zprávy během syncu nebo po něm). Chyba odesílání sync neshodí.
-$outbox = $only === 0 ? allstat_cron_outbox($pdo, $config) : null;
+// HTTP cron s limitem dávky dostane jen zbytek času, aby ho hosting neukončil uprostřed odesílání.
+$outbox = $only === 0 ? allstat_cron_outbox($pdo, $config, $isCli, $maxSeconds > 0 ? (int) floor($maxSeconds - (microtime(true) - $startedAt)) : null) : null;
 
 // Kontrola nové verze AllStatu (nejvýš jednou za 12 h, jen instalace z veřejného balíčku); chyba sítě cron neshodí.
 try {
@@ -176,8 +178,13 @@ echo json_encode([
     'results' => $results,
 ], JSON_UNESCAPED_UNICODE | ($isCli ? JSON_PRETTY_PRINT : 0));
 
-/** Odešle dávku fronty zpráv (lib/delivery.php). Chybějící soubor nebo chyba nesmí shodit cron. */
-function allstat_cron_outbox(PDO $pdo, array $config): ?array
+/**
+ * Odešle dávku fronty zpráv (lib/delivery.php). Chybějící soubor nebo chyba nesmí shodit cron.
+ * Příkazová řádka nemá časový limit webu: víc zpráv a víc času (denní cron musí stihnout pondělní souhrny do 72 h).
+ * $secondsLeft = zbytek rozpočtu HTTP cronu (sync.cron_max_seconds; null = bez limitu, 60 s). Vyčerpaný rozpočet
+ * (sync se přetáhl) dá frontě jen 15 s.
+ */
+function allstat_cron_outbox(PDO $pdo, array $config, bool $isCli, ?int $secondsLeft): ?array
 {
     try {
         if (!is_file(__DIR__ . '/../lib/delivery.php')) {
@@ -188,7 +195,11 @@ function allstat_cron_outbox(PDO $pdo, array $config): ?array
             return null;
         }
 
-        return allstat_outbox_process($pdo, $config);
+        if ($isCli) {
+            return allstat_outbox_process($pdo, $config, 300, 240);
+        }
+
+        return allstat_outbox_process($pdo, $config, 100, $secondsLeft === null ? 60 : max(15, min(60, $secondsLeft)));
     } catch (Throwable $exception) {
         error_log('AllStat cron: fronta zpráv selhala: ' . $exception->getMessage());
 

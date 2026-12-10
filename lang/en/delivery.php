@@ -238,4 +238,7 @@ return [
     'typ zprávy|Upozornění' => 'Alerts',
     'Heslo nesmí začínat ani končit mezerou.' => 'The password must not start or end with a space.',
     'weby bez vlastního profilu' => 'websites without their own profile',
+    'Při změně serveru, portu, šifrování nebo uživatele zadej heslo znovu.' => 'When you change the server, port, encryption or user, enter the password again.',
+    'Tohle je výchozí profil. Nejdřív nastav jako výchozí jiný e-mailový profil, pak ho půjde smazat.' => 'This is the default profile. Make another email profile the default first, then you can delete it.',
+    'Webhook už není přiřazený k webům zprávy.' => 'The webhook is no longer assigned to the websites in this message.',
 ];

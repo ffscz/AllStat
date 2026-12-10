@@ -12,6 +12,8 @@
  * $GLOBALS['allstat_dns_mock'] překlad názvu na IP a $GLOBALS['allstat_webhook_http_mock'] samotný HTTP požadavek.
  */
 
+require_once __DIR__ . '/version.php';
+
 /** Limity služeb: Teams 28 KB na zprávu, Discord 4096 znaků popisu (6000 celé embed), Slack 40 000 znaků textu. */
 const ALLSTAT_TEAMS_MAX_BYTES = 26000;
 const ALLSTAT_DISCORD_MAX_DESCRIPTION = 4000;
@@ -23,6 +25,7 @@ const ALLSTAT_SMTP_TIMEOUT = 15;
 /** Hláška bez adres, tokenů a zalomení (do UI, fronty i logu). */
 function allstat_delivery_safe_error(string $message): string
 {
+    $message = mb_scrub($message, 'UTF-8');
     $message = (string) preg_replace('#https?://\S+#i', '[adresa]', $message);
     $message = (string) preg_replace('/(access_token|token|key|secret|sig|code|password|passwd|pwd)=[^&\s]+/i', '$1=…', $message);
     $message = (string) preg_replace('/\s+/u', ' ', $message);
@@ -180,16 +183,18 @@ function allstat_delivery_webhook_payload(string $kind, array $message, string $
  */
 function allstat_delivery_teams_card(array $message, string $footer): array
 {
-    $body = [['type' => 'TextBlock', 'text' => $message['title'], 'weight' => 'Bolder', 'size' => 'Medium', 'wrap' => true]];
+    // TextBlock vykresluje markdown: "](" rozdělí neviditelná mezera, aby text od třetích stran nevložil odkaz.
+    $md = static fn (string $v): string => str_replace('](', "]\u{200B}(", $v);
+    $body = [['type' => 'TextBlock', 'text' => $md($message['title']), 'weight' => 'Bolder', 'size' => 'Medium', 'wrap' => true]];
     if ($message['intro'] !== '') {
-        $body[] = ['type' => 'TextBlock', 'text' => $message['intro'], 'wrap' => true];
+        $body[] = ['type' => 'TextBlock', 'text' => $md($message['intro']), 'wrap' => true];
     }
     foreach ($message['sections'] as $section) {
         if ($section['heading'] !== '') {
-            $body[] = ['type' => 'TextBlock', 'text' => $section['heading'], 'weight' => 'Bolder', 'wrap' => true, 'spacing' => 'Medium'];
+            $body[] = ['type' => 'TextBlock', 'text' => $md($section['heading']), 'weight' => 'Bolder', 'wrap' => true, 'spacing' => 'Medium'];
         }
         foreach ($section['lines'] as $line) {
-            $body[] = ['type' => 'TextBlock', 'text' => '– ' . $line, 'wrap' => true, 'spacing' => 'Small'];
+            $body[] = ['type' => 'TextBlock', 'text' => '– ' . $md($line), 'wrap' => true, 'spacing' => 'Small'];
         }
     }
     $body[] = ['type' => 'TextBlock', 'text' => $footer, 'wrap' => true, 'size' => 'Small', 'isSubtle' => true, 'spacing' => 'Large'];
@@ -287,7 +292,7 @@ function allstat_delivery_ip_is_public(string $ip): bool
     $blocked = strlen($bin) === 4
         ? ['0.0.0.0/8', '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.0.0.0/24', '192.0.2.0/24',
             '192.88.99.0/24', '192.168.0.0/16', '198.18.0.0/15', '198.51.100.0/24', '203.0.113.0/24', '224.0.0.0/4', '240.0.0.0/4']
-        : ['::/128', '::1/128', '::ffff:0:0/96', '::/96', '64:ff9b::/96', '64:ff9b:1::/48', '100::/64', '2001::/23', '2001:db8::/32', '2002::/16',
+        : ['::/128', '::1/128', '::ffff:0:0/96', '::ffff:0:0:0/96', '::/96', '64:ff9b::/96', '64:ff9b:1::/48', '100::/64', '2001::/23', '2001:db8::/32', '2002::/16',
             '3fff::/20', '5f00::/16', 'fc00::/7', 'fe80::/10', 'fec0::/10', 'ff00::/8'];
     foreach ($blocked as $cidr) {
         [$net, $bits] = explode('/', $cidr);
@@ -456,7 +461,21 @@ function allstat_webhook_raw_post(array $target, string $body, int $timeout): ar
         return ['status' => 0, 'headers' => [], 'body' => '', 'error' => allstat_delivery_safe_error((string) preg_replace('/^fopen\(.*?\):\s*/s', '', (string) ($last['message'] ?? '')))];
     }
     $meta = stream_get_meta_data($handle);
-    $response = (string) stream_get_contents($handle, 65536);
+    // Celková lhůta na tělo odpovědi: server, který odpověď pomalu kape, nesmí držet cron a zámek fronty.
+    $deadline = microtime(true) + $timeout;
+    $response = '';
+    while (!feof($handle) && strlen($response) < 65536 && ($left = $deadline - microtime(true)) > 0) {
+        stream_set_timeout($handle, max(1, (int) ceil($left)));
+        $chunk = fread($handle, 8192);
+        if ($chunk === false || ($chunk === '' && !empty(stream_get_meta_data($handle)['timed_out']))) {
+            break;
+        }
+        if ($chunk === '') {
+            usleep(50000); // TLS záznam bez dat: netočit se naprázdno
+        }
+        $response .= $chunk;
+    }
+    $response = substr($response, 0, 65536);
     fclose($handle);
     $status = 0;
     $headers = [];
@@ -515,6 +534,9 @@ function allstat_webhook_resolve_location(string $base, string $location): strin
     }
     if (str_starts_with($location, '/')) {
         return $origin . $location;
+    }
+    if (str_starts_with($location, '?')) {
+        return $origin . (string) ($parts['path'] ?? '/') . $location;
     }
     $dir = (string) preg_replace('#/[^/]*$#', '/', (string) ($parts['path'] ?? '/'));
 
@@ -599,7 +621,9 @@ function allstat_delivery_load_phpmailer(): void
  */
 function allstat_delivery_send_email(array $config, array $profile, string $to, string $toName, array $message, string $footer): array
 {
-    if (!allstat_is_valid_email($to)) {
+    allstat_delivery_load_phpmailer();
+    // PHPMailer je přísnější než allstat_is_valid_email (jan..novak@): jeho výjimka by vypadala jako chyba celého profilu.
+    if (!allstat_is_valid_email($to) || !\PHPMailer\PHPMailer\PHPMailer::validateAddress($to)) {
         return ['ok' => false, 'error' => t('Příjemce nemá platnou e-mailovou adresu.'), 'retry' => false, 'code' => 'recipient'];
     }
     $text = allstat_delivery_plain_text($message, $footer);
@@ -608,7 +632,6 @@ function allstat_delivery_send_email(array $config, array $profile, string $to, 
         return ($GLOBALS['allstat_delivery_mock'])($profile, ['channel' => 'email', 'to' => $to, 'subject' => $message['subject'], 'text' => $text, 'html' => $html]);
     }
 
-    allstat_delivery_load_phpmailer();
     $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
     try {
         $mail->CharSet = \PHPMailer\PHPMailer\PHPMailer::CHARSET_UTF8;
@@ -624,7 +647,7 @@ function allstat_delivery_send_email(array $config, array $profile, string $to, 
                 }
             }
             $mail->isSMTP();
-            $mail->Host = (string) $profile['smtp_host'];
+            $mail->Host = str_contains((string) $profile['smtp_host'], ':') ? '[' . $profile['smtp_host'] . ']' : (string) $profile['smtp_host'];
             $mail->Port = (int) $profile['smtp_port'];
             $mail->Timeout = ALLSTAT_SMTP_TIMEOUT;
             $mail->SMTPKeepAlive = false;
@@ -636,6 +659,14 @@ function allstat_delivery_send_email(array $config, array $profile, string $to, 
             $mail->Password = $password;
         } else {
             $mail->isMail();
+        }
+        // Message-ID z domény odesílatele. EHLO plným názvem serveru, a když ho stroj nemá (cron z příkazové řádky
+        // na stroji "web5"), doménou odesílatele: servery s reject_non_fqdn_helo_hostname krátký název odmítnou.
+        $fromDomain = allstat_delivery_clean_host((string) substr((string) strrchr((string) $profile['from_email'], '@'), 1));
+        if ($fromDomain !== '' && str_contains($fromDomain, '.')) {
+            $mail->Hostname = $fromDomain;
+            $serverName = allstat_delivery_clean_host((string) ($_SERVER['SERVER_NAME'] ?? '') ?: (string) gethostname());
+            $mail->Helo = $serverName !== '' && str_contains($serverName, '.') && filter_var($serverName, FILTER_VALIDATE_IP) === false ? $serverName : $fromDomain;
         }
         $mail->setFrom((string) $profile['from_email'], (string) ($profile['from_name'] ?? ''), true);
         if (!empty($profile['reply_to'])) {
@@ -676,6 +707,9 @@ function allstat_delivery_smtp_classify(array $profile, array $smtpError, string
     $host = (string) ($profile['smtp_host'] ?? '');
     $port = (string) ($profile['smtp_port'] ?? '');
     $tlsText = preg_match('/ssl|tls|certificate|crypto|handshake/i', $detail) === 1;
+    // 4xx = dočasné odmítnutí (limit, příliš mnoho přihlášení), zkusí se znovu; 5xx = trvalé.
+    $smtpCode = trim((string) ($smtpError['smtp_code'] ?? ''));
+    $temporary = str_starts_with($smtpCode, '4');
 
     if ($profile['kind'] === 'mail') {
         return ['ok' => false, 'code' => 'mail', 'retry' => true, 'error' => t('PHP mail() zprávu nepřevzalo: hosting má funkci mail() vypnutou nebo nenastavenou. Použij profil SMTP.') . ($detail !== '' ? ' (' . $detail . ')' : '')];
@@ -697,16 +731,16 @@ function allstat_delivery_smtp_classify(array $profile, array $smtpError, string
             $hint = ' ' . t('Microsoft 365 přihlášení heslem přes SMTP často vypíná (základní ověření).');
         }
 
-        return ['ok' => false, 'code' => 'auth', 'retry' => false, 'error' => t('Server {host} odmítl přihlášení. Zkontroluj uživatele a heslo.', ['host' => $host]) . $hint . ' ' . t('Detail: {detail}', ['detail' => $detail])];
+        return ['ok' => false, 'code' => 'auth', 'retry' => $temporary, 'error' => t('Server {host} odmítl přihlášení. Zkontroluj uživatele a heslo.', ['host' => $host]) . $hint . ' ' . t('Detail: {detail}', ['detail' => $detail])];
     }
     if ($step === 'MAIL FROM command failed' || str_starts_with($exceptionMessage, 'The following From address failed')) {
-        return ['ok' => false, 'code' => 'sender', 'retry' => false, 'error' => t('Server odmítl adresu odesílatele {from}: SMTP účet za ni nesmí posílat. Použij adresu, která k účtu patří. Detail: {detail}', ['from' => (string) $profile['from_email'], 'detail' => $detail])];
+        return ['ok' => false, 'code' => 'sender', 'retry' => $temporary, 'error' => t('Server odmítl adresu odesílatele {from}: SMTP účet za ni nesmí posílat. Použij adresu, která k účtu patří. Detail: {detail}', ['from' => (string) $profile['from_email'], 'detail' => $detail])];
     }
     if ($step === 'RCPT TO command failed' || str_contains($exceptionMessage, 'recipients failed')) {
-        return ['ok' => false, 'code' => 'recipient', 'retry' => false, 'error' => t('Server odmítl příjemce. Detail: {detail}', ['detail' => $detail])];
+        return ['ok' => false, 'code' => 'recipient', 'retry' => $temporary, 'error' => t('Server odmítl příjemce. Detail: {detail}', ['detail' => $detail])];
     }
     if ($step === 'DATA command failed' || $step === 'DATA END command failed' || str_contains($exceptionMessage, 'data not accepted')) {
-        return ['ok' => false, 'code' => 'data', 'retry' => true, 'error' => t('Server zprávu nepřijal (limit odeslaných zpráv, spam filtr nebo velikost). Detail: {detail}', ['detail' => $detail])];
+        return ['ok' => false, 'code' => 'data', 'retry' => !str_starts_with($smtpCode, '5'), 'error' => t('Server zprávu nepřijal (limit odeslaných zpráv, spam filtr nebo velikost). Detail: {detail}', ['detail' => $detail])];
     }
 
     return ['ok' => false, 'code' => 'other', 'retry' => true, 'error' => t('Odeslání selhalo. Detail: {detail}', ['detail' => $detail])];
