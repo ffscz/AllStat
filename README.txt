@@ -45,6 +45,30 @@ Je vždy pro nejnovější verzi a jde vytisknout nebo uložit jako PDF. Tento s
 po instalaci ze serveru smazat.
 
 
+Změny ve verzi 1.5.10
+---------------------
+ * Ecomail: detail kampaně a automatizace po kliknutí na název. Ukáže doručenost, míru
+   prokliku z otevření (CTOR), nejklikanější odkazy, poštovní klienty, systémy, země,
+   strojová otevření, trvale a dočasně nedoručené, cílové seznamy a odkaz na webovou verzi.
+ * Ecomail: noví a odhlášení odběratelé po dnech a zdroj přihlášení (formulář, import, API).
+   Počítají se z historie kontaktů i zpětně před napojením, ukládají se jen denní počty,
+   žádné e-maily. Graf ukazuje vedle odeslaných e-mailů i nové odběratele.
+ * Ecomail: zdraví seznamů (nepotvrzení, odhlášení, nedoručitelní, stížnosti na spam),
+   segmenty s počty a zdraví účtu (ověření odesílacích domén, potvrzovací a transakční
+   e-maily za 6 měsíců). Automatizace mají sloupce Spuštěno a Dokončeno.
+ * Ecomail: zkušební rozesílky s méně než 10 příjemci jsou skryté z tabulky kampaní
+   i z nejlepších kampaní, jde je zobrazit odkazem. V souhrnech období zůstávají.
+ * Ecomail: seznamy čerstvě napojeného účtu se ukážou hned, ne až další den.
+ * Analyzovat s AI: report obsahuje data, která ukazuje detail zdroje. U Ecomailu
+   odběratele, zdroje přihlášení, zdraví seznamů a účtu a detail nejlepších kampaní,
+   u Google Ads, OpenAI Ads a TikTok Ads kampaně (dřív jen Microsoft Ads), u Seznam
+   Webmaster vývoj indexace, týdenní vývoj Bingu a Google Business Profile. Tlačítko je
+   i na pohledu Reklamy. Odkazy z e-mailů se čistí od parametrů a osobních údajů.
+ * AI konektor (MCP): get_source_metrics vrací u Ecomailu odkazy, klienty, země,
+   odběratele, zdroje přihlášení a zdraví účtu.
+ * Oprava: Seznam Webmaster s platným klíčem, který zatím nemá data (HTTP 204), už při
+   testu připojení ani při syncu nehlásí chybu.
+
 Změny ve verzi 1.5.9
 --------------------
  * Nové: přihlášení passkey (otisk prstu, obličej nebo PIN zařízení) bez hesla. Passkey si
