@@ -175,6 +175,7 @@ if ($isGenericView) {
         $clarityBreakdowns = allstat_get_clarity_breakdowns($pdo, (int) $domainId, $viewSourceId, $start, $end);
         $providerPayload = [
             'labels' => $clarityKpis['labels'],
+            'periodKeys' => $clarityKpis['periodKeys'] ?? [],
             'metrics' => $clarityKpis['metrics'],
             'chartKeys' => ['sessions', 'bot_sessions'],
             'showChart' => count($clarityKpis['labels']) > 1,
@@ -191,6 +192,7 @@ if ($isGenericView) {
         $metaAdsDemographics = allstat_get_meta_ads_demographics($pdo, $viewSourceId, $start, $end);
         $providerPayload = [
             'labels' => $adsKpis['labels'],
+            'periodKeys' => $adsKpis['periodKeys'] ?? [],
             'metrics' => $adsKpis['metrics'],
             // No-conversion accounts: chart útrata + prokliky na odkaz (conversions tile is hidden anyway).
             'chartKeys' => $metaAdsNoConversions ? ['spend', 'link_clicks'] : ['spend', 'conversions'],
@@ -205,6 +207,7 @@ if ($isGenericView) {
         $googleAdsCampaigns = allstat_get_google_ads_campaigns($pdo, (int) $domainId, $viewSourceId, $start, $end, 15);
         $providerPayload = [
             'labels' => $adsKpis['labels'],
+            'periodKeys' => $adsKpis['periodKeys'] ?? [],
             'metrics' => $adsKpis['metrics'],
             'chartKeys' => $googleAdsNoConversions ? ['cost', 'clicks'] : ['cost', 'conversions'],
             'showChart' => count($adsKpis['labels']) > 1,
@@ -222,6 +225,7 @@ if ($isGenericView) {
         $pv = allstat_get_provider_view($pdo, (int) $domainId, $viewSourceId, $start, $end, $granularity, (string) $selectedProvider['provider_key']);
         $providerPayload = [
             'labels' => $pv['labels'],
+            'periodKeys' => $pv['periodKeys'] ?? [],
             'metrics' => $pv['metrics'],
             'chartKeys' => $isBing ? ['clicks', 'impressions'] : ['impressions', 'website_clicks'],
             'showChart' => count($pv['labels']) > 1,
@@ -248,6 +252,7 @@ if ($isGenericView) {
         $emailCurrency = (string) ($emailKpis['currency'] ?? 'CZK');
         $providerPayload = [
             'labels' => $emailKpis['labels'],
+            'periodKeys' => $emailKpis['periodKeys'] ?? [],
             'metrics' => $emailKpis['metrics'],
             'chartKeys' => $emailFlow !== null ? ['emails_sent', 'new_contacts'] : ['emails_sent', 'orders'],
             'showChart' => count($emailKpis['labels']) > 1,
@@ -258,6 +263,7 @@ if ($isGenericView) {
         $wmtKpis = allstat_get_seznam_wmt_kpis($pdo, (int) $domainId, $viewSourceId, $start, $end);
         $providerPayload = [
             'labels' => $wmtKpis['labels'],
+            'periodKeys' => $wmtKpis['periodKeys'] ?? [],
             'metrics' => $wmtKpis['metrics'],
             'chartKeys' => ['indexed', 'content', 'error'],
             'showChart' => count($wmtKpis['labels']) > 1,
@@ -277,6 +283,7 @@ if ($isGenericView) {
         $pv = allstat_get_provider_view($pdo, (int) $domainId, $viewSourceId, $start, $end, $granularity, 'linkedin_company');
         $providerPayload = [
             'labels' => $pv['labels'],
+            'periodKeys' => $pv['periodKeys'] ?? [],
             'metrics' => $pv['metrics'],
             'chartKeys' => ['impressions', 'clicks'],
             'showChart' => count($pv['labels']) > 1,
@@ -290,6 +297,7 @@ if ($isGenericView) {
         $pv = allstat_get_provider_view($pdo, (int) $domainId, $viewSourceId, $start, $end, $granularity, 'youtube');
         $providerPayload = [
             'labels' => $pv['labels'],
+            'periodKeys' => $pv['periodKeys'] ?? [],
             'metrics' => $pv['metrics'],
             'chartKeys' => ['views', 'engagements_total'],
             'showChart' => count($pv['labels']) > 1,
@@ -317,6 +325,7 @@ if ($isGenericView) {
         $pv = allstat_get_provider_view($pdo, (int) $domainId, $viewSourceId, $start, $end, $granularity, (string) $selectedProvider['provider_key']);
         $providerPayload = [
             'labels' => $pv['labels'],
+            'periodKeys' => $pv['periodKeys'] ?? [],
             'metrics' => $pv['metrics'],
             // Sledující celkem (followers_total) je stavová řada v jiném měřítku (tisíce vs. stovky
             // denních interakcí) — do společného trend grafu se nedává, dlaždice má vlastní sparkline.
@@ -391,7 +400,16 @@ if ($isGenericView) {
 
 // Data pro grafy a AJAX obnovu (assets/js/app.js, growth.js, funnel.js) jdou před skripty stránky.
 $nonce = allstat_nonce();
+// Kdo smí zapisovat události (seznam pod grafem ukazuje odkazy Přidat a Upravit jen jemu).
+$annotationsUi = [
+    'url' => allstat_url($config, 'admin/annotations.php'),
+    'canAdd' => allstat_annotation_can_add($pdo, $user),
+    'isAdmin' => ($user['role'] ?? '') === 'admin',
+    'usersCanEdit' => allstat_annotations_users_can_edit($pdo),
+    'userId' => (int) $user['id'],
+];
 $inline = '<script nonce="' . h($nonce) . '">window.ALLSTAT_DATA = ' . allstat_json($data) . ';'
+    . ' window.ALLSTAT_ANNOTATIONS_UI = ' . allstat_json($annotationsUi) . ';'
     . ($isGenericView ? ' window.ALLSTAT_PROVIDER = ' . allstat_json($providerPayload) . ';' : '')
     . ($isGrowthView ? " window.ALLSTAT_VIEW = 'growth'; window.ALLSTAT_GROWTH = " . allstat_json($growthChart) . ';' : '')
     . ($isAdsView ? " window.ALLSTAT_VIEW = 'ads';" : '')

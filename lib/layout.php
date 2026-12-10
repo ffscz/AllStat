@@ -115,6 +115,11 @@ function allstat_nav_groups(array $config, array $user): array
     if ($isAdmin) {
         $analysis[] = $item('funnels', t('Trychtýře'), 'filter', 'admin/funnels.php');
     }
+    // Události: správce vždy, běžný uživatel jen když mu správce povolil zápis (vidí je i tak v grafech).
+    $navPdo = ($GLOBALS['pdo'] ?? null) instanceof PDO ? $GLOBALS['pdo'] : null;
+    if ($isAdmin || ($navPdo && function_exists('allstat_annotations_users_can_edit') && allstat_annotations_users_can_edit($navPdo))) {
+        $analysis[] = $item('annotations', t('Události'), 'flag', 'admin/annotations.php');
+    }
     $analysis[] = $item('reports', t('Reporty'), 'clipboard-list', 'admin/reports.php');
     if ($isAdmin) {
         $analysis[] = $item('feeds', t('Datový feed'), 'sheet', 'admin/feeds.php');

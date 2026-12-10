@@ -11,7 +11,7 @@ require_once __DIR__ . '/providers.php';
  * v allstat_default_providers, nové výchozí settings) ZVEDNI tuhle konstantu — jinak se změna na
  * produkci neprovede. Formát: YYYY-MM-DD.N.
  */
-const ALLSTAT_SCHEMA_VERSION = '2026-12-09.2';
+const ALLSTAT_SCHEMA_VERSION = '2026-12-10.1';
 
 function allstat_schema_is_current(PDO $pdo): bool
 {
@@ -435,6 +435,22 @@ function allstat_migrate(PDO $pdo): void
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         KEY allstat_funnels_domain_sort_idx (domain_id, sort_order)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+
+    // Události webu (1.6.0): ručně zapsané události pro graf, report pro AI a MCP (lib/annotations.php).
+    // date_to NULL = jednodenní událost; created_by NULL = autor smazaný nebo zápis bez účtu.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS allstat_annotations (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        domain_id INT UNSIGNED NOT NULL,
+        date_from DATE NOT NULL,
+        date_to DATE NULL,
+        title VARCHAR(160) NOT NULL,
+        note VARCHAR(1000) NULL,
+        category VARCHAR(20) NOT NULL DEFAULT 'other',
+        created_by INT UNSIGNED NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY allstat_annotations_domain_date_idx (domain_id, date_from)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS gsc_pages_daily (
@@ -1040,6 +1056,11 @@ function allstat_run_light_maintenance(PDO $pdo): void
     // Trychtýře po smazaném webu (smazání webu je uklízí samo, tohle je pojistka).
     if (allstat_table_exists($pdo, 'allstat_funnels')) {
         allstat_batched_delete($pdo, 'DELETE FROM allstat_funnels WHERE domain_id NOT IN (SELECT id FROM domains)', []);
+    }
+    // Události po smazaném webu (smazání webu je uklízí samo, tohle je pojistka); autor smazaný = bez autora.
+    if (allstat_table_exists($pdo, 'allstat_annotations')) {
+        allstat_batched_delete($pdo, 'DELETE FROM allstat_annotations WHERE domain_id NOT IN (SELECT id FROM domains)', []);
+        $pdo->exec('UPDATE allstat_annotations SET created_by = NULL WHERE created_by IS NOT NULL AND created_by NOT IN (SELECT id FROM allstat_users)');
     }
 
     if (allstat_table_exists($pdo, 'allstat_login_attempts')) {

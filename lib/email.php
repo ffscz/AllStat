@@ -891,5 +891,5 @@ function allstat_get_email_kpis(PDO $pdo, int $domainId, int $connectionId, stri
             'displayValue' => (string) $display, 'series' => $points, 'tooltip' => $m['tooltip']];
     }
 
-    return ['labels' => $labels, 'metrics' => $metrics, 'hasData' => $rows !== [], 'currency' => $currency];
+    return ['labels' => $labels, 'periodKeys' => array_map('strval', array_keys($buckets)), 'metrics' => $metrics, 'hasData' => $rows !== [], 'currency' => $currency];
 }

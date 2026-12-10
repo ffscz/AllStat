@@ -175,7 +175,9 @@ function allstat_ui_metric_chart(string $canvasId, string $periodLabel): string
     return '<div class="chart-wrap" id="metricChartPanel" role="tabpanel">'
         . '<div class="chart-head"><h2 class="chart-title" data-chart-title></h2>'
         . '<div class="legend"><span class="legend-item"><span class="swatch-line"></span><span data-period-label>' . h(mb_strtoupper(mb_substr($periodLabel, 0, 1)) . mb_substr($periodLabel, 1)) . '</span></span></div></div>'
-        . '<div class="chart"><canvas id="' . h($canvasId) . '"></canvas></div></div>';
+        . '<div class="chart"><canvas id="' . h($canvasId) . '"></canvas></div>'
+        // Události v období (seznam kreslí assets/js/app.js z ALLSTAT_DATA.annotations, čísla = praporky v grafu).
+        . '<div class="annotations" data-annotations hidden></div></div>';
 }
 
 /** Změna z allstat_social_delta() pro řádek allstat_ui_rows(): text a barva. */

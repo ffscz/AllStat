@@ -202,6 +202,12 @@ function allstat_delete_user(PDO $pdo, ?int $actorId, int $id): array
     allstat_backup_codes_delete($pdo, $id);
     allstat_passkeys_delete_all($pdo, $actorId, $id);
     allstat_audit($pdo, $actorId, $id, 'user_deleted');
+    // Události smazaného uživatele zůstávají webu, jen bez autora (a nové id je nezdědí). Až po auditu a bez pádu:
+    // při rozpracované aktualizaci tabulka ještě nemusí být (doplní ji údržba v migracích).
+    try {
+        $pdo->prepare('UPDATE allstat_annotations SET created_by = NULL WHERE created_by = ?')->execute([$id]);
+    } catch (Throwable) {
+    }
 
     return ['ok' => true, 'message' => t('Uživatel byl odstraněn.')];
 }

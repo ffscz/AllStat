@@ -2,6 +2,26 @@
 
 require_once __DIR__ . '/i18n.php';
 
+/**
+ * Znaky, které člověk nevidí (nebo je neodliší od mezery), ale model je přečte. Všechny formátovací znaky (\p{Cf}:
+ * obousměrné řízení, nulové šířky, měkký spojovník, neviditelné operátory, blok tagů U+E0000 používaný k „ASCII
+ * smuggling“), všechny variační selektory (U+FE00-U+FE0F, U+E0100-U+E01EF, U+180B-U+180F), prázdné výplně
+ * (U+115F, U+1160, U+17B4, U+17B5, U+3164, U+FFA0), U+034F, U+2065 a U+FFFC. Rozsahy Cf jsou vypsané i ručně,
+ * aby starší tabulka Unicode v PCRE nenechala mezeru. Používá MCP (allstat_mcp_tool_invisible_pattern) i texty
+ * zapsané uživateli, které jdou do reportu pro AI (lib/annotations.php).
+ */
+function allstat_invisible_chars_pattern(): string
+{
+    return '/[\p{Cf}'
+        . '\x{00AD}\x{034F}\x{0600}-\x{0605}\x{061C}\x{06DD}\x{070F}\x{0890}\x{0891}\x{08E2}'
+        . '\x{115F}\x{1160}\x{17B4}\x{17B5}\x{180B}-\x{180F}'
+        . '\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{206F}\x{3164}'
+        . '\x{FE00}-\x{FE0F}\x{FEFF}\x{FFA0}\x{FFF9}-\x{FFFC}'
+        . '\x{110BD}\x{110CD}\x{13430}-\x{1343F}\x{1BCA0}-\x{1BCA3}\x{1D173}-\x{1D17A}'
+        . '\x{E0000}-\x{E007F}\x{E0100}-\x{E01EF}'
+        . ']/u';
+}
+
 function h(mixed $value): string
 {
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
@@ -220,6 +240,7 @@ function allstat_icon(string $name, string $class = ''): string
         'circle-help' => '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
         'layout-grid' => '<rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/>',
         'filter' => '<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z"/>',
+        'flag' => '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/>',
         'key-round' => '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
         'plug-zap' => '<path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="m2 22 3-3"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m18 3-4 4h6l-4 4"/>',
         'chevrons-up-down' => '<path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/>',

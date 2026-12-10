@@ -285,6 +285,7 @@ a.crumb:hover {
     font-size: 14px;
     line-height: 20px;
     color: var(--text-2);
+    text-wrap: pretty;
 }
 
 .page-actions {

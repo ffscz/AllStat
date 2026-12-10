@@ -197,6 +197,21 @@ CREATE TABLE IF NOT EXISTS allstat_funnels (
     CONSTRAINT allstat_funnels_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci;
 
+CREATE TABLE IF NOT EXISTS allstat_annotations (
+    id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    domain_id INT UNSIGNED NOT NULL,
+    date_from DATE NOT NULL,
+    date_to DATE NULL,
+    title VARCHAR(160) NOT NULL,
+    note VARCHAR(1000) NULL,
+    category VARCHAR(20) NOT NULL DEFAULT 'other',
+    created_by INT UNSIGNED NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    KEY allstat_annotations_domain_date_idx (domain_id, date_from),
+    CONSTRAINT allstat_annotations_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci;
+
 CREATE TABLE IF NOT EXISTS gsc_pages_daily (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     domain_id INT UNSIGNED NOT NULL,

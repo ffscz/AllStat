@@ -1,6 +1,6 @@
 <?php
 
-// Slovenské překlady: core (soubory: lib/repository.php, lib/growth.php, lib/funnels.php). Klíč = český originál z kódu.
+// Slovenské překlady: core (soubory: lib/repository.php, lib/growth.php, lib/funnels.php, lib/annotations.php). Klíč = český originál z kódu.
 return [
     'Zobrazení stránky' => 'Zobrazenie stránky',
     'Začátek relace' => 'Začiatok relácie',
@@ -593,4 +593,18 @@ return [
     'Rezervace provedené přes profil (jen u profilů s rezervacemi).' => 'Rezervácie uskutočnené cez profil (len pri profiloch s rezerváciami).',
     'Kliknutí na menu' => 'Kliknutia na menu',
     'Kliknutí na nabídku jídel nebo služeb v profilu.' => 'Kliknutia na ponuku jedál alebo služieb v profile.',
+    'Obsah' => 'Obsah',
+    'Změna webu' => 'Zmena webu',
+    'Technický problém' => 'Technický problém',
+    'Vnější vliv' => 'Vonkajší vplyv',
+    'Zadej datum události.' => 'Zadaj dátum udalosti.',
+    'Datum konce není platné.' => 'Dátum konca nie je platný.',
+    'Konec události nesmí být před začátkem.' => 'Koniec udalosti nesmie byť pred začiatkom.',
+    'Událost může trvat nejvýš {days} dní.' => 'Udalosť môže trvať najviac {days} dní.',
+    'Zadej název události.' => 'Zadaj názov udalosti.',
+    'Událost neexistuje nebo patří jinému webu.' => 'Udalosť neexistuje alebo patrí inému webu.',
+    'Událost byla uložena.' => 'Udalosť bola uložená.',
+    'Web může mít nejvýš {count} událostí. Nejdřív některé starší smaž.' => 'Web môže mať najviac {count} udalostí. Najprv niektoré staršie zmaž.',
+    'Událost byla přidána.' => 'Udalosť bola pridaná.',
+    'Událost se nepodařilo uložit.' => 'Udalosť sa nepodarilo uložiť.',
 ];

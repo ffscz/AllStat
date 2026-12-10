@@ -15,6 +15,7 @@ require_once __DIR__ . '/../lib/migrations.php';
 require_once __DIR__ . '/../lib/auth.php';
 require_once __DIR__ . '/../lib/users.php';
 require_once __DIR__ . '/../lib/admin-repository.php';
+require_once __DIR__ . '/../lib/annotations.php';
 
 allstat_session_start($config); // posílá i bezpečnostní hlavičky + CSP (allstat_send_security_headers)
 

@@ -25,6 +25,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (isset($_POST['security_enforce_2fa'])) {
         allstat_set_setting($pdo, 'security.enforce_2fa', $_POST['security_enforce_2fa'] === '1' ? '1' : '0');
     }
+    if (isset($_POST['annotations_users_can_edit'])) {
+        allstat_set_setting($pdo, 'annotations.users_can_edit', $_POST['annotations_users_can_edit'] === '1' ? '1' : '0');
+    }
     if (array_key_exists('app_public_base_url', $_POST)) {
         allstat_set_setting($pdo, 'app.public_base_url', trim((string) $_POST['app_public_base_url']) ?: '/allstat');
     }
@@ -55,6 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $enforce2fa = allstat_setting($pdo, 'security.enforce_2fa', '0') === '1';
+$annotationsUsersCanEdit = allstat_annotations_users_can_edit($pdo);
 $publicBaseUrl = allstat_setting($pdo, 'app.public_base_url', '/allstat');
 // Přímý dotaz (settings.php nenačítá repository.php, kde je allstat_get_domains).
 $domains = $pdo->query('SELECT id, name FROM domains WHERE is_active = 1 ORDER BY name ASC')->fetchAll(PDO::FETCH_ASSOC) ?: [];
@@ -111,6 +115,11 @@ allstat_admin_header(t('Nastavení'), 'settings', $user, $config);
                 <?php endforeach; ?>
             </select>
             <span class="field-help"><?= h(t('Jazyk přihlašovací stránky, veřejných stránek a uživatelů, kteří si jazyk nevybrali. Každý uživatel si ho může změnit sám v horní liště.')) ?></span>
+        </label>
+        <label class="field">
+            <span class="field-label"><?= h(t('Uživatelé smí zapisovat události')) ?></span>
+            <select class="input" name="annotations_users_can_edit"><option value="1" <?= $annotationsUsersCanEdit ? 'selected' : '' ?>><?= h(t('Ano')) ?></option><option value="0" <?= !$annotationsUsersCanEdit ? 'selected' : '' ?>><?= h(t('Ne')) ?></option></select>
+            <span class="field-help"><?= h(t('Při „Ano“ smí i uživatelé bez role správce přidávat události (kampaně, změny webu) u webů, které vidí, a upravovat a mazat ty své. Vidí je v grafech všichni s přístupem k webu.')) ?></span>
         </label>
         <div class="form-actions field-full">
             <button class="btn btn-primary" type="submit"><?= h(t('Uložit nastavení')) ?></button>

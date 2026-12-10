@@ -133,4 +133,10 @@ return [
     'Passkey jde použít jen na adrese s doménovým jménem přes HTTPS.' => 'Passkey sa dá použiť len na adrese s doménovým menom cez HTTPS.',
     'Passkey se nepodařilo použít. Zkuste to prosím znovu.' => 'Passkey sa nepodarilo použiť. Skúste to, prosím, znova.',
     'Tento prohlížeč passkeys nepodporuje. Zkuste aktuální Chrome, Edge, Safari nebo Firefox.' => 'Tento prehliadač passkeys nepodporuje. Skúste aktuálny Chrome, Edge, Safari alebo Firefox.',
+    'Událost {no}: {title}' => 'Udalosť {no}: {title}',
+    'Události v období' => 'Udalosti v období',
+    'Přidat událost' => 'Pridať udalosť',
+    'V tomto období není zapsaná žádná událost. Zapiš třeba spuštění kampaně nebo změnu webu, ať je jasné, co výkyvy způsobilo.' => 'V tomto období nie je zapísaná žiadna udalosť. Zapíš napríklad spustenie kampane alebo zmenu webu, nech je jasné, čo výkyvy spôsobilo.',
+    'Upravit' => 'Upraviť',
+    'Upravit událost {title}' => 'Upraviť udalosť {title}',
 ];

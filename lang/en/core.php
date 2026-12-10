@@ -1,6 +1,6 @@
 <?php
 
-// Anglické překlady: core (soubory: lib/repository.php, lib/growth.php, lib/funnels.php). Klíč = český originál z kódu.
+// Anglické překlady: core (soubory: lib/repository.php, lib/growth.php, lib/funnels.php, lib/annotations.php). Klíč = český originál z kódu.
 return [
     'Zobrazení stránky' => 'Page view',
     'Začátek relace' => 'Session start',
@@ -593,4 +593,18 @@ return [
     'Rezervace provedené přes profil (jen u profilů s rezervacemi).' => 'Bookings made through the profile (only for profiles with bookings).',
     'Kliknutí na menu' => 'Menu clicks',
     'Kliknutí na nabídku jídel nebo služeb v profilu.' => 'Clicks on the food or services menu in the profile.',
+    'Obsah' => 'Content',
+    'Změna webu' => 'Website change',
+    'Technický problém' => 'Technical issue',
+    'Vnější vliv' => 'External factor',
+    'Zadej datum události.' => 'Enter the date of the event.',
+    'Datum konce není platné.' => 'The end date is not valid.',
+    'Konec události nesmí být před začátkem.' => 'The end of the event cannot be before its start.',
+    'Událost může trvat nejvýš {days} dní.' => 'An event can last at most {days} days.',
+    'Zadej název události.' => 'Enter the name of the event.',
+    'Událost neexistuje nebo patří jinému webu.' => 'The event does not exist or belongs to another website.',
+    'Událost byla uložena.' => 'The event was saved.',
+    'Web může mít nejvýš {count} událostí. Nejdřív některé starší smaž.' => 'A website can have at most {count} events. Delete some older ones first.',
+    'Událost byla přidána.' => 'The event was added.',
+    'Událost se nepodařilo uložit.' => 'The event could not be saved.',
 ];

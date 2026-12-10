@@ -776,6 +776,135 @@ a.pill:hover {
     margin-top: 16px;
 }
 
+/* Události v období pod grafem (assets/js/app.js renderAnnotationList); číslo = praporek v grafu (--warn). */
+.annotations {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+}
+
+.annotations-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 8px;
+}
+
+.annotations-title {
+    margin: 0;
+    color: var(--text);
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 600;
+}
+
+.annotations-head .link-more {
+    margin-top: 0;
+}
+
+.annotations-empty {
+    max-width: 72ch;
+    margin: 0;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 20px;
+    text-wrap: pretty;
+}
+
+.annotations-list {
+    display: grid;
+    gap: 8px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.annotation-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.annotation-no {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: var(--warn);
+    color: var(--surface);
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Událost mimo osu grafu (data zdroje za ty dny chybí): v seznamu je, v grafu ne. */
+.annotation-no.is-off {
+    background: var(--subtle);
+    color: var(--muted);
+}
+
+.annotation-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.annotation-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-height: 20px;
+}
+
+.annotation-date {
+    color: var(--text-2);
+    font-size: 13px;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.annotation-title {
+    min-width: 0;
+    color: var(--text);
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+}
+
+.annotation-note {
+    max-width: 90ch;
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 18px;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+}
+
+.annotation-edit {
+    margin-left: auto;
+}
+
+/* Správa událostí (admin/annotations.php): výběr webu a roku vedle sebe, datum v jednom řádku. */
+.filterbar-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+.table td.is-nowrap {
+    white-space: nowrap;
+}
+
 /* ===================== Tabulka ===================== */
 /* Jedna tabulka, varianty mění jen proměnné:
  *   .table-matrix  měsíce v řádcích kanálů (záhlaví s pozadím, vysoké řádky)

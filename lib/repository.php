@@ -3,6 +3,8 @@
 require_once __DIR__ . '/demo-data.php';
 require_once __DIR__ . '/ai-sources.php';
 require_once __DIR__ . '/social-thumbs.php';
+// Události webu (značky v grafech, report pro AI, MCP).
+require_once __DIR__ . '/annotations.php';
 
 /**
  * Czech labels for standard GA4 event names + default channel groups. Custom/unknown names pass through.
@@ -180,6 +182,8 @@ function allstat_sql_dashboard_data(PDO $pdo, int $domainId, string $start, stri
     $payload['tables']['topProducts'] = allstat_query_top_products($pdo, $domainId, $start, $end);
     $payload['tables']['demographics'] = allstat_query_demographics($pdo, $domainId, $start, $end);
     $payload['tables']['utm'] = allstat_query_utm($pdo, $domainId, $start, $end);
+    // Události webu v období: značky v grafu a seznam pod ním (assets/js/app.js), pro všechny pohledy i AJAX obnovu.
+    $payload['annotations'] = allstat_annotations_chart_payload(allstat_annotations_for_range($pdo, $domainId, $start, $end));
 
     return $payload;
 }
@@ -2532,6 +2536,7 @@ function allstat_get_provider_view(PDO $pdo, int $domainId, int $connectionId, s
 
     return [
         'labels' => array_values($periods),
+        'periodKeys' => $periodKeys,
         'metrics' => $metrics,
         'hasData' => $metrics !== [],
     ];
@@ -2753,7 +2758,7 @@ function allstat_get_clarity_kpis(PDO $pdo, int $domainId, int $connectionId, st
     // Dlaždice bez dat se na dashboardu neukazují (dřív svítily nuly u metrik, které API nedává).
     $metrics = array_values(array_filter($metrics, static fn (array $m): bool => $m['value'] !== null || in_array($m['key'], ['sessions', 'bot_sessions'], true)));
 
-    return ['labels' => $labels, 'metrics' => $metrics, 'hasData' => $hasAny, 'dates' => count($dates)];
+    return ['labels' => $labels, 'periodKeys' => array_map('strval', array_keys($buckets)), 'metrics' => $metrics, 'hasData' => $hasAny, 'dates' => count($dates)];
 }
 
 /**
@@ -2851,6 +2856,7 @@ function allstat_get_meta_ads_kpis(PDO $pdo, int $domainId, int $connectionId, s
 
     return [
         'labels' => $labels,
+        'periodKeys' => $dates,
         'metrics' => $metrics,
         'hasData' => $rows !== [],
         'noConversions' => $noConversions,
@@ -2957,6 +2963,7 @@ function allstat_get_google_ads_kpis(PDO $pdo, int $domainId, int $connectionId,
 
     return [
         'labels' => $labels,
+        'periodKeys' => $dates,
         'metrics' => $metrics,
         'hasData' => $rows !== [],
         'noConversions' => $noConversions,
@@ -3125,7 +3132,7 @@ function allstat_get_seznam_wmt_kpis(PDO $pdo, int $domainId, int $connectionId,
         ];
     }
 
-    return ['labels' => $labels, 'metrics' => $metrics, 'hasData' => $rows !== []];
+    return ['labels' => $labels, 'periodKeys' => array_map('strval', $dates), 'metrics' => $metrics, 'hasData' => $rows !== []];
 }
 
 /**
@@ -3949,7 +3956,7 @@ function allstat_empty_dashboard_data(array $domains, int $domainId, string $sta
 
 function allstat_empty_series(): array
 {
-    return ['labels' => [], 'visits' => [], 'users' => [], 'new_users' => [], 'clicks' => [], 'impressions' => [], 'conversions' => [], 'revenue' => [], 'ai_sessions' => [], 'ctr' => [], 'engagement_rate' => [], 'bounce_rate' => [], 'avg_engagement_time' => [], 'conversion_rate' => [], 'ai_share' => []];
+    return ['labels' => [], 'periodKeys' => [], 'visits' => [], 'users' => [], 'new_users' => [], 'clicks' => [], 'impressions' => [], 'conversions' => [], 'revenue' => [], 'ai_sessions' => [], 'ctr' => [], 'engagement_rate' => [], 'bounce_rate' => [], 'avg_engagement_time' => [], 'conversion_rate' => [], 'ai_share' => []];
 }
 
 function allstat_build_kpis(array $summary, array $previous, array $series, array $aiSources = []): array
@@ -4125,6 +4132,8 @@ function allstat_series_from_rows(array $rows, string $granularity = 'day'): arr
 
     foreach ($rows as $row) {
         $series['labels'][] = allstat_series_label($row, $granularity);
+        // Klíč periody (Y-m-d začátku dne, ISO týdne nebo měsíce): podle něj JS umístí události do grafu.
+        $series['periodKeys'][] = allstat_period_key((string) ($row['period_start'] ?? $row['date'] ?? ''), $granularity);
         $series['visits'][] = (int) ($row['visits'] ?? 0);
         $series['users'][] = (int) ($row['users'] ?? 0);
         $series['new_users'][] = (int) ($row['new_users'] ?? 0);

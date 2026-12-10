@@ -23,6 +23,8 @@ const AllStat = (() => {
             tipBg: cssVariable('--tip-bg'),
             tipFg: cssVariable('--tip-fg'),
             tipMuted: cssVariable('--tip-muted'),
+            warn: cssVariable('--warn'),
+            warnBg: cssVariable('--warn-bg'),
             font: cssVariable('--font')
         };
     }
@@ -87,15 +89,17 @@ const AllStat = (() => {
     }
 
     // Čárový graf jedné řady s plochou pod křivkou (záložky metrik) nebo bez os (malý graf sledujících).
-    function renderLine(key, canvas, labels, series, label, small = false) {
+    function renderLine(key, canvas, labels, series, label, small = false, opts = {}) {
         if (!canvas || !window.Chart) {
             return;
         }
 
         const theme = chartTheme();
+        const marks = small ? [] : (opts.marks || []);
         destroyChart(key);
         charts.set(key, new Chart(canvas, {
             type: 'line',
+            plugins: marks.length ? [annotationPlugin] : [],
             data: {
                 labels,
                 datasets: [{
@@ -119,8 +123,11 @@ const AllStat = (() => {
                 maintainAspectRatio: false,
                 animation: false,
                 interaction: { mode: 'index', intersect: false },
+                // Místo nad grafem na čísla událostí (praporky kreslí annotationPlugin).
+                layout: { padding: { top: marks.length ? 26 : 0 } },
                 plugins: {
                     legend: { display: false },
+                    allstatAnnotations: { marks, color: theme.warn, band: theme.warnBg, text: theme.surface, font: theme.font },
                     tooltip: {
                         enabled: !small,
                         backgroundColor: theme.tipBg,
@@ -131,7 +138,12 @@ const AllStat = (() => {
                         padding: 10,
                         cornerRadius: 8,
                         displayColors: false,
-                        callbacks: { label: (ctx) => `${label}: ${decimalFormatter.format(ctx.parsed.y)}` }
+                        footerColor: theme.tipFg,
+                        footerFont: { family: theme.font, weight: 500 },
+                        callbacks: {
+                            label: (ctx) => `${label}: ${decimalFormatter.format(ctx.parsed.y)}`,
+                            footer: (items) => annotationTooltipLines(marks, items[0] ? items[0].dataIndex : -1)
+                        }
                     }
                 },
                 scales: small ? { x: { display: false }, y: { display: false } } : {
@@ -149,6 +161,193 @@ const AllStat = (() => {
                 }
             }
         }));
+    }
+
+    // ===== Události webu (lib/annotations.php): značky v hlavním grafu a seznam pod ním =====
+
+    // Poslední den periody grafu: den = klíč, týden = klíč (pondělí) + 6 dní, měsíc = poslední den měsíce.
+    function periodEnd(key, granularity) {
+        const p = String(key).split('-').map(Number);
+        const d = new Date(Date.UTC(p[0], p[1] - 1, p[2]));
+        if (granularity === 'week') {
+            d.setUTCDate(d.getUTCDate() + 6);
+        } else if (granularity === 'month') {
+            d.setUTCMonth(d.getUTCMonth() + 1, 0);
+        }
+        return d.toISOString().slice(0, 10);
+    }
+
+    // Události z ALLSTAT_DATA (seřazené od nejstarší, číslo = pořadí v seznamu pod grafem) → značky do grafu:
+    // první a poslední perioda, do které událost zasahuje. Bez klíčů period (starší data) se nic nekreslí.
+    function annotationMarks(periodKeys, granularity) {
+        const list = (window.ALLSTAT_DATA && window.ALLSTAT_DATA.annotations) || [];
+        if (!list.length || !Array.isArray(periodKeys) || !periodKeys.length) {
+            return [];
+        }
+        const ends = periodKeys.map((k) => periodEnd(k, granularity));
+        const marks = [];
+        list.forEach((a, i) => {
+            let first = -1;
+            let last = -1;
+            periodKeys.forEach((k, j) => {
+                if (a.from <= ends[j] && a.to >= k) {
+                    if (first < 0) { first = j; }
+                    last = j;
+                }
+            });
+            if (first >= 0) {
+                marks.push({ no: i + 1, title: a.title, first, last });
+            }
+        });
+        return marks;
+    }
+
+    function annotationTooltipLines(marks, index) {
+        if (!marks.length || index < 0) {
+            return [];
+        }
+        return marks.filter((m) => index >= m.first && index <= m.last)
+            .map((m) => window.allstatT('Událost {no}: {title}', { no: m.no, title: m.title }));
+    }
+
+    // Čárkovaná svislá čára na začátku události, u delší události světlý pruh přes celé trvání a nahoře
+    // praporek s číslem; blízké praporky (stejná nebo sousední perioda) se slučují do jednoho.
+    const annotationPlugin = {
+        id: 'allstatAnnotations',
+        // Pruh a čára pod křivkou (křivka zůstane plně vidět), praporky až nad ní.
+        beforeDatasetsDraw(chart, args, opts) {
+            const marks = (opts && opts.marks) || [];
+            const x = chart.scales.x;
+            const area = chart.chartArea;
+            if (!marks.length || !x || !area) {
+                return;
+            }
+            const ctx = chart.ctx;
+            ctx.save();
+            marks.forEach((m) => {
+                const x1 = x.getPixelForValue(m.first);
+                const x2 = x.getPixelForValue(m.last);
+                if (m.last > m.first) {
+                    ctx.fillStyle = opts.band;
+                    ctx.globalAlpha = 0.55;
+                    ctx.fillRect(x1, area.top, x2 - x1, area.bottom - area.top);
+                    ctx.globalAlpha = 1;
+                }
+                ctx.strokeStyle = opts.color;
+                ctx.lineWidth = 1;
+                ctx.setLineDash([4, 3]);
+                ctx.beginPath();
+                ctx.moveTo(Math.round(x1) + 0.5, area.top);
+                ctx.lineTo(Math.round(x1) + 0.5, area.bottom);
+                ctx.stroke();
+            });
+            ctx.restore();
+        },
+        afterDatasetsDraw(chart, args, opts) {
+            const marks = (opts && opts.marks) || [];
+            const x = chart.scales.x;
+            const area = chart.chartArea;
+            if (!marks.length || !x || !area) {
+                return;
+            }
+            const ctx = chart.ctx;
+            const half = marks.length > 1 && chart.data.labels.length > 1 ? (x.getPixelForValue(1) - x.getPixelForValue(0)) / 2 : 0;
+            ctx.save();
+
+            const groups = [];
+            marks.forEach((m) => {
+                const px = x.getPixelForValue(m.first);
+                const prev = groups[groups.length - 1];
+                if (prev && px - prev.x < Math.max(22, half)) {
+                    prev.nos.push(m.no);
+                } else {
+                    groups.push({ x: px, nos: [m.no] });
+                }
+            });
+            ctx.font = `600 11px ${opts.font || 'sans-serif'}`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            groups.forEach((g) => {
+                const text = g.nos.length > 2 ? `${g.nos[0]}+${g.nos.length - 1}` : g.nos.join(',');
+                const w = Math.max(18, ctx.measureText(text).width + 10);
+                const h = 18;
+                const left = Math.min(Math.max(g.x - w / 2, area.left), area.right - w);
+                const top = area.top - h - 6;
+                ctx.fillStyle = opts.color;
+                ctx.beginPath();
+                if (ctx.roundRect) {
+                    ctx.roundRect(left, top, w, h, 9);
+                } else {
+                    ctx.rect(left, top, w, h);
+                }
+                ctx.fill();
+                ctx.fillStyle = opts.text;
+                ctx.fillText(text, left + w / 2, top + h / 2 + 0.5);
+            });
+            ctx.restore();
+        }
+    };
+
+    // Popisek data události: „3. 12.“ nebo „3. 12. – 7. 12.“ (rok jen když není letošní).
+    function annotationDate(a) {
+        const en = (window.allstatLocale || '').startsWith('en');
+        const nowYear = new Date().getFullYear();
+        const fmt = (iso) => {
+            const p = String(iso).split('-').map(Number);
+            const base = en ? `${p[2]} ${EN_MONTHS[p[1] - 1]}` : `${p[2]}. ${p[1]}.`;
+            return p[0] === nowYear ? base : `${base} ${p[0]}`;
+        };
+        return a.from === a.to ? fmt(a.from) : `${fmt(a.from)} – ${fmt(a.to)}`;
+    }
+
+    // Seznam „Události v období“ pod grafem. Číslo odpovídá praporku v grafu; odkazy na zápis jen pro toho,
+    // kdo smí (ALLSTAT_ANNOTATIONS_UI z index.php). Bez událostí a bez práva zápisu se nezobrazuje nic.
+    function renderAnnotationList(wrap, marks) {
+        const box = wrap.querySelector('[data-annotations]');
+        if (!box) {
+            return;
+        }
+        const ui = window.ALLSTAT_ANNOTATIONS_UI || {};
+        const data = window.ALLSTAT_DATA || {};
+        const list = data.annotations || [];
+        const domainId = data.domain && data.domain.id ? Number(data.domain.id) : 0;
+        if (!list.length && !ui.canAdd) {
+            box.hidden = true;
+            box.innerHTML = '';
+            return;
+        }
+        const back = encodeURIComponent(window.location.pathname + window.location.search);
+        const url = (params) => `${ui.url}?domain_id=${domainId}&${params}&next=${back}`;
+        const inChart = new Set(marks.map((m) => m.no));
+        let html = '<div class="annotations-head">'
+            + `<h3 class="annotations-title">${escapeHtml(window.allstatT('Události v období'))}</h3>`;
+        if (ui.canAdd && domainId) {
+            html += `<a class="link-more" href="${escapeHtml(url('new=1'))}"><i data-lucide="plus" class="icon-sm"></i><span>${escapeHtml(window.allstatT('Přidat událost'))}</span></a>`;
+        }
+        html += '</div>';
+        if (!list.length) {
+            html += `<p class="annotations-empty">${escapeHtml(window.allstatT('V tomto období není zapsaná žádná událost. Zapiš třeba spuštění kampaně nebo změnu webu, ať je jasné, co výkyvy způsobilo.'))}</p>`;
+        } else {
+            html += '<ol class="annotations-list">';
+            list.forEach((a, i) => {
+                const canEdit = ui.isAdmin || (ui.usersCanEdit && a.by !== null && Number(a.by) === Number(ui.userId));
+                html += '<li class="annotation-item">'
+                    + `<span class="annotation-no${inChart.has(i + 1) ? '' : ' is-off'}" aria-hidden="true">${i + 1}</span>`
+                    + '<div class="annotation-body">'
+                    + '<div class="annotation-line">'
+                    + `<span class="annotation-date">${escapeHtml(annotationDate(a))}</span>`
+                    + `<span class="chip annotation-chip" data-category="${escapeHtml(a.category)}">${escapeHtml(a.categoryLabel)}</span>`
+                    + `<span class="annotation-title">${escapeHtml(a.title)}</span>`
+                    + (canEdit && domainId ? `<a class="btn-icon btn-sm annotation-edit" href="${escapeHtml(url('edit=' + Number(a.id)))}" title="${escapeHtml(window.allstatT('Upravit'))}" aria-label="${escapeHtml(window.allstatT('Upravit událost {title}', { title: a.title }))}"><i data-lucide="pencil" class="icon-sm"></i></a>` : '')
+                    + '</div>'
+                    + (a.note ? `<p class="annotation-note">${escapeHtml(a.note)}</p>` : '')
+                    + '</div></li>';
+            });
+            html += '</ol>';
+        }
+        box.innerHTML = html;
+        box.hidden = false;
+        window.lucide?.createIcons();
     }
 
     // Záložky metrik nad grafem (přehled GA4 i detail zdroje): vybraná záložka určuje řadu v grafu.
@@ -170,19 +369,24 @@ const AllStat = (() => {
         const label = tab.querySelector('[data-metric-label]')?.textContent.trim() || key;
         let labels = [];
         let series = [];
+        let periodKeys = [];
         let granularity = wrap.dataset.granularity || 'day';
 
         if (wrap.dataset.metricChart === 'overview') {
             const visits = (window.ALLSTAT_DATA && window.ALLSTAT_DATA.charts && window.ALLSTAT_DATA.charts.visits) || {};
             labels = visits.labels || [];
             series = visits[key] || [];
+            periodKeys = visits.periodKeys || [];
             granularity = window.ALLSTAT_DATA.granularity || granularity;
         } else {
             const provider = window.ALLSTAT_PROVIDER || {};
             const metric = (provider.metrics || []).find((m) => m.key === key);
             labels = provider.labels || [];
             series = metric ? metric.series || [] : [];
+            periodKeys = provider.periodKeys || [];
         }
+        // Klíče period musí sedět s popisky 1:1, jinak by značky stály jinde než data.
+        const marks = periodKeys.length === labels.length ? annotationMarks(periodKeys, granularity) : [];
 
         const titles = {
             day: window.allstatT('{metric} po dnech', { metric: label }),
@@ -195,7 +399,8 @@ const AllStat = (() => {
         }
         canvas.setAttribute('role', 'img');
         canvas.setAttribute('aria-label', title ? title.textContent : label);
-        renderLine('metric', canvas, labels, series, label);
+        renderLine('metric', canvas, labels, series, label, false, { marks });
+        renderAnnotationList(wrap, marks);
     }
 
     function bindMetricTabs() {
@@ -547,8 +752,9 @@ const AllStat = (() => {
                 throw new Error('Dashboard API error');
             }
 
-            updateDashboard(payload.data);
+            // Nejdřív adresa: seznam událostí z ní skládá návrat (next) u odkazů Přidat a Upravit.
             history.replaceState(null, '', `?${params.toString()}`);
+            updateDashboard(payload.data);
 
             // Picker zdroje dat naviguje s obdobím ze svých data-atributů — po AJAX změně rozsahu
             // je aktualizovat, jinak by přepnutí zdroje vrátilo staré datum.
