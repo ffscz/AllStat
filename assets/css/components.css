@@ -1194,6 +1194,74 @@ td.ellipsis > .post-thumb {
     border-top: 0;
 }
 
+/* Plnění cílů (views/_goals.php): na širokém displeji dva sloupce, pruh se značkou očekávaného stavu */
+.goals-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.goal {
+    container-type: inline-size;
+}
+
+.goal .status {
+    flex: none;
+}
+
+.goal .name-stack {
+    text-wrap: pretty;
+}
+
+.goal-track {
+    position: relative;
+    height: 8px;
+    overflow: visible;
+    border-radius: 4px;
+}
+
+.goal-mark {
+    position: absolute;
+    top: -3px;
+    bottom: -3px;
+    width: 2px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: var(--text);
+}
+
+.goal-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@container (max-width: 460px) {
+    .goal-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.goals-setup {
+    margin: 0;
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.goals-setup a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border-radius: 4px;
+    color: var(--muted);
+}
+
+.goals-setup a:hover {
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
 /* Složený pruh (zařízení, noví a vracející se) */
 .stack {
     display: flex;

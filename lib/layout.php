@@ -114,6 +114,7 @@ function allstat_nav_groups(array $config, array $user): array
     ];
     if ($isAdmin) {
         $analysis[] = $item('funnels', t('Trychtýře'), 'filter', 'admin/funnels.php');
+        $analysis[] = $item('goals', t('Cíle'), 'target', 'admin/goals.php');
     }
     $analysis[] = $item('reports', t('Reporty'), 'clipboard-list', 'admin/reports.php');
     if ($isAdmin) {

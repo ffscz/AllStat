@@ -1,6 +1,6 @@
 <?php
 
-// Anglické překlady: dashboard (soubory: index.php, views/growth.php, views/funnel.php, views/no-access.php, views/provider/*). Klíč = český originál z kódu.
+// Anglické překlady: dashboard (soubory: index.php, views/growth.php, views/funnel.php, views/_goals.php, views/no-access.php, views/provider/*). Klíč = český originál z kódu.
 return [
     'Microsoft Ads kampaně' => 'Microsoft Ads campaigns',
     'Varování' => 'Warning',
@@ -737,4 +737,19 @@ return [
     'Výrazy, po kterých lidé profil našli v Google hledání a Mapách. Google je dává jen za celé měsíce a malá čísla jen jako horní hranici („méně než“). Aktuální měsíc se doplní po jeho skončení.' => 'Terms people used to find the profile in Google Search and Maps. Google provides them only for whole months and small numbers only as an upper bound (“less than”). The current month is filled in after it ends.',
     'Výraz' => 'Term',
     'méně než' => 'less than',
+    'Cíl' => 'Goal',
+    'Skutečnost' => 'Actual',
+    'Prognóza' => 'Forecast',
+    'Nastavit cíle' => 'Set goals',
+    'Prognóza podle průběhu stejného období loni.' => 'Forecast based on the course of the same period last year.',
+    'Prognóza podle dosavadního průměru na den.' => 'Forecast based on the daily average so far.',
+    'Prognóza pokračuje dosavadním tempem změny.' => 'Forecast continues the rate of change so far.',
+    'Spravovat cíle' => 'Manage goals',
+    'Plnění cílů' => 'Goal progress',
+    'Skutečnost proti cíli k poslednímu dni s daty. Značka na pruhu ukazuje, kde by stav měl být při plnění podle plánu.' => 'Actual value against the goal as of the last day with data. The marker on the bar shows where you should be to stay on plan.',
+    'Změna od {date}' => 'Change since {date}',
+    'Data do' => 'Data through',
+    'Očekáváno k {date}' => 'Expected by {date}',
+    'Očekáváno' => 'Expected',
+    'Strop' => 'Cap',
 ];

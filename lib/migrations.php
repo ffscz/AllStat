@@ -11,7 +11,7 @@ require_once __DIR__ . '/providers.php';
  * v allstat_default_providers, nové výchozí settings) ZVEDNI tuhle konstantu — jinak se změna na
  * produkci neprovede. Formát: YYYY-MM-DD.N.
  */
-const ALLSTAT_SCHEMA_VERSION = '2026-12-09.2';
+const ALLSTAT_SCHEMA_VERSION = '2026-12-10.2';
 
 function allstat_schema_is_current(PDO $pdo): bool
 {
@@ -435,6 +435,28 @@ function allstat_migrate(PDO $pdo): void
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
         KEY allstat_funnels_domain_sort_idx (domain_id, sort_order)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+
+    // Cíle a tempo plnění (1.6.0, lib/goals.php): metrika z pevného katalogu, období měsíc nebo rok (period_start =
+    // 1. den), connection_id = domain_sources.id u metrik zdroje, 0 u metrik webu (NOT NULL kvůli unikátnímu klíči).
+    // direction: up = víc je lépe, down = méně je lépe (strop, např. útrata nebo PNO).
+    $pdo->exec("CREATE TABLE IF NOT EXISTS allstat_goals (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        domain_id INT UNSIGNED NOT NULL,
+        metric VARCHAR(40) NOT NULL,
+        connection_id INT UNSIGNED NOT NULL DEFAULT 0,
+        period_type ENUM('month','year') NOT NULL DEFAULT 'month',
+        period_start DATE NOT NULL,
+        target_value DECIMAL(20,4) NOT NULL,
+        direction ENUM('up','down') NOT NULL DEFAULT 'up',
+        note VARCHAR(255) NULL,
+        created_by INT UNSIGNED NULL,
+        updated_by INT UNSIGNED NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY allstat_goals_unique (domain_id, metric, connection_id, period_type, period_start),
+        KEY allstat_goals_domain_period_idx (domain_id, period_start),
+        CONSTRAINT allstat_goals_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS gsc_pages_daily (
@@ -1040,6 +1062,10 @@ function allstat_run_light_maintenance(PDO $pdo): void
     // Trychtýře po smazaném webu (smazání webu je uklízí samo, tohle je pojistka).
     if (allstat_table_exists($pdo, 'allstat_funnels')) {
         allstat_batched_delete($pdo, 'DELETE FROM allstat_funnels WHERE domain_id NOT IN (SELECT id FROM domains)', []);
+    }
+    // Cíle po smazaném webu (FK i smazání webu je uklízí samy, tohle je pojistka pro instalace bez FK).
+    if (allstat_table_exists($pdo, 'allstat_goals')) {
+        allstat_batched_delete($pdo, 'DELETE FROM allstat_goals WHERE domain_id NOT IN (SELECT id FROM domains)', []);
     }
 
     if (allstat_table_exists($pdo, 'allstat_login_attempts')) {

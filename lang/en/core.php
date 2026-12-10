@@ -1,6 +1,6 @@
 <?php
 
-// Anglické překlady: core (soubory: lib/repository.php, lib/growth.php, lib/funnels.php). Klíč = český originál z kódu.
+// Anglické překlady: core (soubory: lib/repository.php, lib/growth.php, lib/funnels.php, lib/goals.php). Klíč = český originál z kódu.
 return [
     'Zobrazení stránky' => 'Page view',
     'Začátek relace' => 'Session start',
@@ -593,4 +593,16 @@ return [
     'Rezervace provedené přes profil (jen u profilů s rezervacemi).' => 'Bookings made through the profile (only for profiles with bookings).',
     'Kliknutí na menu' => 'Menu clicks',
     'Kliknutí na nabídku jídel nebo služeb v profilu.' => 'Clicks on the food or services menu in the profile.',
+    'Cíl neexistuje nebo patří jinému webu.' => 'The goal does not exist or belongs to another website.',
+    'Web může mít nejvýše {max} cílů. Smaž staré cíle, které už nepotřebuješ.' => 'A website can have at most {max} goals. Delete old goals you no longer need.',
+    'rok {year}' => 'year {year}',
+    'Vyber metriku cíle.' => 'Choose the goal metric.',
+    'Vybrané napojení zdroje neexistuje nebo patří jinému webu.' => 'The selected source connection does not exist or belongs to another website.',
+    'Tahle metrika pro vybraný zdroj neexistuje.' => 'This metric does not exist for the selected source.',
+    'Vyber období cíle (měsíc nebo rok).' => 'Choose the goal period (month or year).',
+    'Zadej cílovou hodnotu jako kladné číslo, například 12 500 nebo 2,5.' => 'Enter the target value as a positive number, for example 12,500 or 2.5.',
+    'Pro tuto metriku, zdroj a období už cíl existuje. Uprav ten stávající.' => 'A goal for this metric, source and period already exists. Edit the existing one.',
+    'Cíl byl uložen.' => 'The goal has been saved.',
+    'Cíl byl vytvořen.' => 'The goal has been created.',
+    'Cíl se nepodařilo uložit.' => 'The goal could not be saved.',
 ];

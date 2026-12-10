@@ -1,6 +1,6 @@
 <?php
 
-// Slovenské překlady: dashboard (soubory: index.php, views/growth.php, views/funnel.php, views/no-access.php, views/provider/*). Klíč = český originál z kódu.
+// Slovenské překlady: dashboard (soubory: index.php, views/growth.php, views/funnel.php, views/_goals.php, views/no-access.php, views/provider/*). Klíč = český originál z kódu.
 return [
     'Microsoft Ads kampaně' => 'Kampane Microsoft Ads',
     'Varování' => 'Varovanie',
@@ -737,4 +737,19 @@ return [
     'Výrazy, po kterých lidé profil našli v Google hledání a Mapách. Google je dává jen za celé měsíce a malá čísla jen jako horní hranici („méně než“). Aktuální měsíc se doplní po jeho skončení.' => 'Výrazy, podľa ktorých ľudia profil našli vo vyhľadávaní Google a Mapách. Google ich dáva len za celé mesiace a malé čísla len ako hornú hranicu („menej ako“). Aktuálny mesiac sa doplní po jeho skončení.',
     'Výraz' => 'Výraz',
     'méně než' => 'menej ako',
+    'Cíl' => 'Cieľ',
+    'Skutečnost' => 'Skutočnosť',
+    'Prognóza' => 'Prognóza',
+    'Nastavit cíle' => 'Nastaviť ciele',
+    'Prognóza podle průběhu stejného období loni.' => 'Prognóza podľa priebehu rovnakého obdobia vlani.',
+    'Prognóza podle dosavadního průměru na den.' => 'Prognóza podľa doterajšieho priemeru na deň.',
+    'Prognóza pokračuje dosavadním tempem změny.' => 'Prognóza pokračuje doterajším tempom zmeny.',
+    'Spravovat cíle' => 'Spravovať ciele',
+    'Plnění cílů' => 'Plnenie cieľov',
+    'Skutečnost proti cíli k poslednímu dni s daty. Značka na pruhu ukazuje, kde by stav měl být při plnění podle plánu.' => 'Skutočnosť oproti cieľu k poslednému dňu s dátami. Značka na pruhu ukazuje, kde by mal byť stav pri plnení podľa plánu.',
+    'Změna od {date}' => 'Zmena od {date}',
+    'Data do' => 'Dáta do',
+    'Očekáváno k {date}' => 'Očakávané k {date}',
+    'Očekáváno' => 'Očakávané',
+    'Strop' => 'Strop',
 ];

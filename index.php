@@ -18,6 +18,7 @@ require_once __DIR__ . '/lib/repository.php';
 require_once __DIR__ . '/lib/growth.php';
 require_once __DIR__ . '/lib/ads-overview.php';
 require_once __DIR__ . '/lib/funnels.php';
+require_once __DIR__ . '/lib/goals.php';
 require_once __DIR__ . '/lib/version.php';
 require_once __DIR__ . '/lib/layout.php';
 // Updater je jen ve veřejném balíčku; interní instalace (nasazovaná ručně) ho mít nemusí.
@@ -356,6 +357,17 @@ if ($isGenericView) {
 } else {
     $pageTitle = t('Přehled (GA4 + GSC)');
     $pageCrumbs = [$overviewCrumb, ['label' => $pageTitle, 'href' => null]];
+}
+
+// Karta „Plnění cílů“ (views/_goals.php) na Přehledu a v Přehledu GA4 + GSC: cíle aktuálního měsíce a roku.
+// Chyba výpočtu kartu jen skryje (null), stránku neshodí.
+$goalsDashboard = null;
+if (!$isGenericView && !$isAdsView && !$isFunnelView) {
+    try {
+        $goalsDashboard = allstat_goals_dashboard($pdo, (int) $data['domain']['id']);
+    } catch (Throwable $e) {
+        error_log('AllStat plnění cílů: ' . $e->getMessage());
+    }
 }
 
 allstat_layout_start($pdo, $config, $user, [
