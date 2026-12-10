@@ -5,10 +5,13 @@
  *
  * HTTP:  https://example.com/allstat/cron/sync.php?secret=XXX[&force=1][&only=ID]
  *        (secret jde poslat i hlavičkou X-Cron-Secret, ať není v adrese a v logu serveru)
- * CLI:   php cron/sync.php XXX [--force] [--only=ID]
+ * CLI:   php cron/sync.php XXX [--force] [--only=ID] [--outbox]
  *
  * only=ID zpracuje jen jedno napojení (ruční opakování po výpadku jednoho zdroje); ostatní zdroje se nevolají,
  * takže se zbytečně nečerpají jejich denní limity (Clarity 10 volání denně).
+ *
+ * Fronta zpráv (lib/delivery.php): po syncu se odešle dávka čekajících zpráv (e-maily, webhooky) s opakováním.
+ * outbox=1 (CLI --outbox) zpracuje jen frontu bez syncu, třeba z častějšího cronu kvůli opakovaným pokusům.
  *
  * Secret je v Nastavení (sync.cron_secret). Iteruje všechna zapnutá napojení
  * a stáhne posledních 7 dní (incremental). Backfill historie se dělá ručně.
@@ -55,6 +58,12 @@ if ($expectedSecret === '' || !hash_equals($expectedSecret, $providedSecret)) {
 
 @set_time_limit(0);
 ignore_user_abort(true);
+
+// Jen fronta zpráv, bez syncu: nečerpá limity API, hodí se pro častější cron kvůli opakovaným pokusům o odeslání.
+if ($isCli ? in_array('--outbox', $argv, true) : (string) ($_GET['outbox'] ?? '') === '1') {
+    echo json_encode(['ok' => true, 'outbox' => allstat_cron_outbox($pdo, $config)], JSON_UNESCAPED_UNICODE | ($isCli ? JSON_PRETTY_PRINT : 0));
+    exit;
+}
 
 // Zámek: běh, který ještě nedoběhl, se nesmí potkat s dalším spuštěním (dávky co pár minut). MySQL ho uvolní
 // samo i při pádu skriptu (konec spojení).
@@ -138,6 +147,9 @@ if ($only === 0) {
 }
 $pdo->query("SELECT RELEASE_LOCK('allstat_cron_sync')");
 
+// Fronta zpráv po syncu (generátory zpráv zařazují zprávy během syncu nebo po něm). Chyba odesílání sync neshodí.
+$outbox = $only === 0 ? allstat_cron_outbox($pdo, $config) : null;
+
 // Kontrola nové verze AllStatu (nejvýš jednou za 12 h, jen instalace z veřejného balíčku); chyba sítě cron neshodí.
 try {
     if ($only === 0 && is_file(__DIR__ . '/../lib/updater.php')) {
@@ -160,8 +172,29 @@ echo json_encode([
     'errors' => $errCount,
     'skipped_disabled' => $skipCount,
     'batch' => $batchMode ? ['max_connections' => $maxConnections, 'max_seconds' => $maxSeconds, 'done_earlier_today' => $doneToday, 'remaining' => $remaining] : null,
+    'outbox' => $outbox,
     'results' => $results,
 ], JSON_UNESCAPED_UNICODE | ($isCli ? JSON_PRETTY_PRINT : 0));
+
+/** Odešle dávku fronty zpráv (lib/delivery.php). Chybějící soubor nebo chyba nesmí shodit cron. */
+function allstat_cron_outbox(PDO $pdo, array $config): ?array
+{
+    try {
+        if (!is_file(__DIR__ . '/../lib/delivery.php')) {
+            return null;
+        }
+        require_once __DIR__ . '/../lib/delivery.php';
+        if (!allstat_table_exists($pdo, 'allstat_outbox')) {
+            return null;
+        }
+
+        return allstat_outbox_process($pdo, $config);
+    } catch (Throwable $exception) {
+        error_log('AllStat cron: fronta zpráv selhala: ' . $exception->getMessage());
+
+        return ['error' => mb_substr($exception->getMessage(), 0, 200)];
+    }
+}
 
 function allstat_add_sync_log_global(PDO $pdo, int $ok, int $err, int $skip, ?array $batch): void
 {

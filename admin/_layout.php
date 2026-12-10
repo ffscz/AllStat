@@ -32,6 +32,8 @@ function allstat_admin_header(string $title, string $active, array $user, array 
         'users' => 'uzivatele',
         '2fa' => 'dvoufazove-overeni',
         'update' => 'aktualizace',
+        'delivery' => 'odesilani',
+        'notifications' => 'upozorneni',
     ][$active] ?? '';
     $pdo = ($GLOBALS['pdo'] ?? null) instanceof PDO ? $GLOBALS['pdo'] : null;
     allstat_layout_start($pdo, $config, $user, array_filter([

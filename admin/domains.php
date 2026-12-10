@@ -81,6 +81,7 @@ $hostOf = static fn (string $url): string => (string) preg_replace('~^(https?://
                             <button type="button" class="btn-icon btn-sm" aria-label="<?= h(t('Další akce pro {name}', ['name' => $domain['name']])) ?>" aria-haspopup="true" aria-expanded="false" data-menu-toggle="domain-menu-<?= $id ?>"><?= allstat_icon('ellipsis', 'icon-sm') ?></button>
                             <div class="menu menu-end" id="domain-menu-<?= $id ?>" hidden>
                                 <a class="menu-item" href="sources.php?domain_id=<?= $id ?>"><?= allstat_icon('database', 'icon-sm') ?><span><?= h(t('Zdroje dat')) ?></span></a>
+                                <a class="menu-item" href="delivery.php?domain=<?= $id ?>#assign"><?= allstat_icon('send', 'icon-sm') ?><span><?= h(t('Odesílání zpráv')) ?></span></a>
                                 <?php if ($isActive && (!$isPrimary || !$primaryIsExplicit)): ?>
                                 <form method="post">
                                     <?= allstat_csrf_field() ?>

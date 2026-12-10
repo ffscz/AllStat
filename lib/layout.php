@@ -129,6 +129,7 @@ function allstat_nav_groups(array $config, array $user): array
             $item('metrics', t('Metriky'), 'line-chart', 'admin/metrics.php'),
             $item('mcp', t('AI konektory'), 'plug-zap', 'admin/mcp.php'),
             $item('users', t('Uživatelé'), 'users', 'admin/users.php'),
+            $item('delivery', t('Odesílání'), 'send', 'admin/delivery.php'),
             $item('settings', t('Nastavení'), 'settings', 'admin/settings.php'),
         ]];
     }
@@ -359,6 +360,7 @@ function allstat_layout_start(?PDO $pdo, array $config, array $user, array $page
                     <div class="menu menu-end" id="user-menu" hidden>
                         <div class="menu-head"><span class="ellipsis"><?= h((string) ($user['name'] ?: $user['email'])) ?></span><span class="menu-sub"><?= h($roleLabel) ?></span></div>
                         <div class="menu-sep"></div>
+                        <a class="menu-item" href="<?= h(allstat_url($config, 'admin/notifications.php')) ?>"><?= allstat_icon('bell', 'icon-sm') ?><span><?= h(t('Moje upozornění')) ?></span></a>
                         <a class="menu-item" href="<?= h(allstat_url($config, 'admin/setup-2fa.php')) ?>"><?= allstat_icon('shield-check', 'icon-sm') ?><span><?= h(t('Dvoufaktorové ověření')) ?></span></a>
                         <form method="post" action="<?= h(allstat_url($config, 'admin/locale.php')) ?>">
                             <?= allstat_csrf_field() ?>

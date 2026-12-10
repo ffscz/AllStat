@@ -11,7 +11,7 @@ require_once __DIR__ . '/providers.php';
  * v allstat_default_providers, nové výchozí settings) ZVEDNI tuhle konstantu — jinak se změna na
  * produkci neprovede. Formát: YYYY-MM-DD.N.
  */
-const ALLSTAT_SCHEMA_VERSION = '2026-12-09.2';
+const ALLSTAT_SCHEMA_VERSION = '2026-12-10.3';
 
 function allstat_schema_is_current(PDO $pdo): bool
 {
@@ -891,6 +891,9 @@ function allstat_migrate(PDO $pdo): void
         CONSTRAINT email_campaign_orders_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
 
+    // Doručování zpráv (2026-12-10.3, lib/delivery.php): profily odesílání, přiřazení k webům, odběry a fronta.
+    allstat_migrate_delivery($pdo);
+
     allstat_seed_provider_catalog($pdo);
     allstat_setting_default($pdo, 'security.enforce_2fa', '0');
     allstat_setting_default($pdo, 'sync.cron_secret', bin2hex(random_bytes(16)));
@@ -921,6 +924,111 @@ function allstat_migrate(PDO $pdo): void
     allstat_migration_set_setting($pdo, 'schema.version', ALLSTAT_SCHEMA_VERSION);
 
     allstat_run_light_maintenance($pdo);
+}
+
+/**
+ * Tabulky doručování zpráv (lib/delivery.php). Hesla SMTP a adresy webhooků jsou šifrované (allstat_encrypt_secret)
+ * a zařazené do rotace klíče v admin/security.php. Smazání webu nebo uživatele maže jeho přiřazení, odběry
+ * i zprávy ve frontě (cizí klíče, mazání v lib/admin-repository.php a lib/users.php, pojistka v údržbě).
+ */
+function allstat_migrate_delivery(PDO $pdo): void
+{
+    // Profil odesílání: e-mail (SMTP, PHP mail()) nebo webhook (Teams, Slack, Discord, obecný JSON). is_default je 1
+    // jen u výchozího profilu, jinak NULL (unikátní index tak hlídá nejvýš jeden výchozí). fingerprints = otisky
+    // instalace (JSON), na kterých správce odesílání potvrdil; jinde je odesílání pozastavené (kopie databáze).
+    $pdo->exec("CREATE TABLE IF NOT EXISTS allstat_delivery_profiles (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        name VARCHAR(120) NOT NULL,
+        kind VARCHAR(20) NOT NULL,
+        is_default TINYINT(1) NULL,
+        smtp_host VARCHAR(253) NULL,
+        smtp_port SMALLINT UNSIGNED NULL,
+        smtp_security VARCHAR(10) NULL,
+        smtp_user VARCHAR(255) NULL,
+        smtp_password_enc TEXT NULL,
+        from_email VARCHAR(190) NULL,
+        from_name VARCHAR(120) NULL,
+        reply_to VARCHAR(190) NULL,
+        hourly_limit SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+        webhook_url_enc TEXT NULL,
+        webhook_host VARCHAR(253) NULL,
+        fingerprints TEXT NULL,
+        last_test_at DATETIME NULL,
+        last_test_ok TINYINT(1) NULL,
+        last_test_message VARCHAR(500) NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY allstat_delivery_profiles_default_unique (is_default)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+
+    // E-mailový profil webu (bez řádku nebo NULL = výchozí profil instalace). Smazaný profil vrátí web na výchozí.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS allstat_domain_delivery (
+        domain_id INT UNSIGNED NOT NULL PRIMARY KEY,
+        email_profile_id INT UNSIGNED NULL,
+        updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        KEY allstat_domain_delivery_profile_idx (email_profile_id),
+        CONSTRAINT allstat_domain_delivery_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE,
+        CONSTRAINT allstat_domain_delivery_profile_fk FOREIGN KEY (email_profile_id) REFERENCES allstat_delivery_profiles (id) ON DELETE SET NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+
+    // Webhooky webu: libovolný počet, každý zvlášť pro typ zprávy (upozornění, týdenní souhrn).
+    $pdo->exec("CREATE TABLE IF NOT EXISTS allstat_domain_webhooks (
+        domain_id INT UNSIGNED NOT NULL,
+        profile_id INT UNSIGNED NOT NULL,
+        message_type VARCHAR(30) NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (domain_id, profile_id, message_type),
+        KEY allstat_domain_webhooks_profile_idx (profile_id),
+        CONSTRAINT allstat_domain_webhooks_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE,
+        CONSTRAINT allstat_domain_webhooks_profile_fk FOREIGN KEY (profile_id) REFERENCES allstat_delivery_profiles (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+
+    // Odběry: uživatel si sám zapíná typ zprávy po webech; domain_id NULL = systémové zprávy (jen správci). Výchozí vypnuto.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS allstat_notify_subscriptions (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        user_id INT UNSIGNED NOT NULL,
+        domain_id INT UNSIGNED NULL,
+        message_type VARCHAR(30) NOT NULL,
+        created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY allstat_notify_subscriptions_unique (user_id, domain_id, message_type),
+        KEY allstat_notify_subscriptions_domain_idx (domain_id, message_type),
+        CONSTRAINT allstat_notify_subscriptions_user_fk FOREIGN KEY (user_id) REFERENCES allstat_users (id) ON DELETE CASCADE,
+        CONSTRAINT allstat_notify_subscriptions_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+
+    // Fronta zpráv: jedna řádka = jedna zpráva jednomu příjemci (e-mail) nebo jednomu webhooku. Obsah je strukturovaný
+    // (message_json) v jazyce příjemce, podobu pro e-mail nebo službu sestaví až odeslání. Adresa příjemce se ve frontě
+    // neukládá, čte se při odeslání z allstat_users. Časy zapisuje PHP (časové pásmo aplikace), ne MySQL.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS allstat_outbox (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        message_type VARCHAR(30) NOT NULL,
+        channel VARCHAR(10) NOT NULL,
+        profile_id INT UNSIGNED NULL,
+        user_id INT UNSIGNED NULL,
+        domain_id INT UNSIGNED NULL,
+        domain_ids VARCHAR(2000) NULL,
+        locale VARCHAR(5) NOT NULL DEFAULT 'cs',
+        subject VARCHAR(255) NOT NULL,
+        message_json MEDIUMTEXT NOT NULL,
+        dedupe_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+        status VARCHAR(12) NOT NULL DEFAULT 'pending',
+        attempts TINYINT UNSIGNED NOT NULL DEFAULT 0,
+        next_attempt_at DATETIME NOT NULL,
+        last_attempt_at DATETIME NULL,
+        claimed_at DATETIME NULL,
+        sent_at DATETIME NULL,
+        last_error VARCHAR(500) NULL,
+        created_at DATETIME NOT NULL,
+        UNIQUE KEY allstat_outbox_dedupe_unique (dedupe_hash),
+        KEY allstat_outbox_status_next_idx (status, next_attempt_at),
+        KEY allstat_outbox_profile_attempt_idx (profile_id, last_attempt_at),
+        KEY allstat_outbox_user_idx (user_id),
+        KEY allstat_outbox_domain_idx (domain_id),
+        KEY allstat_outbox_created_idx (created_at),
+        CONSTRAINT allstat_outbox_profile_fk FOREIGN KEY (profile_id) REFERENCES allstat_delivery_profiles (id) ON DELETE SET NULL,
+        CONSTRAINT allstat_outbox_user_fk FOREIGN KEY (user_id) REFERENCES allstat_users (id) ON DELETE CASCADE,
+        CONSTRAINT allstat_outbox_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
 }
 
 function allstat_seed_provider_catalog(PDO $pdo): void
@@ -1044,6 +1152,25 @@ function allstat_run_light_maintenance(PDO $pdo): void
 
     if (allstat_table_exists($pdo, 'allstat_login_attempts')) {
         allstat_batched_delete($pdo, 'DELETE FROM allstat_login_attempts WHERE created_at < ?', [$syncCutoff]);
+    }
+
+    // Fronta zpráv: odeslané a zrušené po 30 dnech, neodeslané po 90; odběry a přiřazení po smazaném webu nebo
+    // uživateli (mazání i cizí klíče je uklízí samy, tohle je pojistka pro tabulky obnovené z dumpu bez constraintů).
+    if (allstat_table_exists($pdo, 'allstat_outbox')) {
+        $outboxCutoff = (new DateTimeImmutable('today'))->modify('-30 days')->format('Y-m-d H:i:s');
+        $outboxFailedCutoff = (new DateTimeImmutable('today'))->modify('-90 days')->format('Y-m-d H:i:s');
+        allstat_batched_delete($pdo, "DELETE FROM allstat_outbox WHERE status IN ('sent', 'cancelled') AND created_at < ?", [$outboxCutoff]);
+        allstat_batched_delete($pdo, 'DELETE FROM allstat_outbox WHERE created_at < ?', [$outboxFailedCutoff]);
+        allstat_batched_delete($pdo, 'DELETE FROM allstat_outbox WHERE (user_id IS NOT NULL AND user_id NOT IN (SELECT id FROM allstat_users)) OR (domain_id IS NOT NULL AND domain_id NOT IN (SELECT id FROM domains))', []);
+    }
+    if (allstat_table_exists($pdo, 'allstat_notify_subscriptions')) {
+        allstat_batched_delete($pdo, 'DELETE FROM allstat_notify_subscriptions WHERE user_id NOT IN (SELECT id FROM allstat_users) OR (domain_id IS NOT NULL AND domain_id NOT IN (SELECT id FROM domains))', []);
+    }
+    if (allstat_table_exists($pdo, 'allstat_domain_webhooks')) {
+        allstat_batched_delete($pdo, 'DELETE FROM allstat_domain_webhooks WHERE domain_id NOT IN (SELECT id FROM domains) OR profile_id NOT IN (SELECT id FROM allstat_delivery_profiles)', []);
+    }
+    if (allstat_table_exists($pdo, 'allstat_domain_delivery')) {
+        allstat_batched_delete($pdo, 'DELETE FROM allstat_domain_delivery WHERE domain_id NOT IN (SELECT id FROM domains)', []);
     }
 
     if (allstat_table_exists($pdo, 'allstat_user_audit_log')) {
