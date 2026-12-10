@@ -10,7 +10,8 @@
  * only=ID zpracuje jen jedno napojení (ruční opakování po výpadku jednoho zdroje); ostatní zdroje se nevolají,
  * takže se zbytečně nečerpají jejich denní limity (Clarity 10 volání denně).
  *
- * Fronta zpráv (lib/delivery.php): po syncu se odešle dávka čekajících zpráv (e-maily, webhooky) s opakováním.
+ * Fronta zpráv (lib/delivery.php): po syncu zařadí generátory (lib/notify-generators.php) upozornění a v pondělí
+ * týdenní souhrn, pak se odešle dávka čekajících zpráv (e-maily, webhooky) s opakováním.
  * outbox=1 (CLI --outbox) zpracuje jen frontu bez syncu, třeba z častějšího cronu kvůli opakovaným pokusům.
  *
  * Secret je v Nastavení (sync.cron_secret). Iteruje všechna zapnutá napojení
@@ -146,9 +147,13 @@ foreach ($connections as $row) {
 if ($only === 0) {
     allstat_add_sync_log_global($pdo, $okCount, $errCount, $skipCount, $batchMode ? [$remaining, $doneToday + $okCount + $errCount] : null);
 }
+
+// Upozornění a týdenní souhrn až po dokončeném syncu dne (v dávkovém režimu běh, po kterém nezbývá žádné napojení),
+// ještě pod zámkem, aby se generátory dvou běhů nepotkaly. Podrobnosti v allstat_cron_notify().
+$notify = $only === 0 ? allstat_cron_notify($pdo, $config, $batchMode, $remaining === 0, $okCount + $errCount > 0) : null;
 $pdo->query("SELECT RELEASE_LOCK('allstat_cron_sync')");
 
-// Fronta zpráv po syncu (generátory zpráv zařazují zprávy během syncu nebo po něm). Chyba odesílání sync neshodí.
+// Fronta zpráv po syncu (zprávy zařazené generátory odejdou ještě v tomto běhu). Chyba odesílání sync neshodí.
 // HTTP cron s limitem dávky dostane jen zbytek času, aby ho hosting neukončil uprostřed odesílání.
 $outbox = $only === 0 ? allstat_cron_outbox($pdo, $config, $isCli, $maxSeconds > 0 ? (int) floor($maxSeconds - (microtime(true) - $startedAt)) : null) : null;
 
@@ -174,9 +179,46 @@ echo json_encode([
     'errors' => $errCount,
     'skipped_disabled' => $skipCount,
     'batch' => $batchMode ? ['max_connections' => $maxConnections, 'max_seconds' => $maxSeconds, 'done_earlier_today' => $doneToday, 'remaining' => $remaining] : null,
+    'notify' => $notify,
     'outbox' => $outbox,
     'results' => $results,
 ], JSON_UNESCAPED_UNICODE | ($isCli ? JSON_PRETTY_PRINT : 0));
+
+/**
+ * Generátory zpráv (lib/notify-generators.php): upozornění a týdenní souhrn do fronty. Kdy a co běží, rozhoduje
+ * allstat_notify_cron_plan(). Chybějící soubor, tabulky z rozpracované aktualizace nebo chyba generátoru nesmí
+ * shodit cron.
+ */
+function allstat_cron_notify(PDO $pdo, array $config, bool $batchMode, bool $syncDone, bool $syncedSomething): ?array
+{
+    try {
+        if (!is_file(__DIR__ . '/../lib/notify-generators.php') || !is_file(__DIR__ . '/../lib/delivery.php')) {
+            return null;
+        }
+        require_once __DIR__ . '/../lib/notify-generators.php';
+        if (!allstat_table_exists($pdo, 'allstat_outbox')) {
+            return null;
+        }
+        $today = date('Y-m-d');
+        $plan = allstat_notify_cron_plan($batchMode, $syncDone, $syncedSomething, (int) date('G'), (string) allstat_setting($pdo, 'notify.alerts_day', ''), $today);
+        if ($plan === null) {
+            return null;
+        }
+        $out = allstat_notify_generate_all($pdo, $config, null, $plan['alerts']);
+        if ($plan['alerts']) {
+            allstat_set_setting($pdo, 'notify.alerts_day', $today);
+        }
+        if ($plan['partial']) {
+            $out['warning'] = 'Sync dne nedoběhl, upozornění a souhrn jsou z neúplných dat. Zvyš limit dávky nebo spouštěj cron častěji.';
+        }
+
+        return $out;
+    } catch (Throwable $exception) {
+        error_log('AllStat cron: generátory zpráv selhaly: ' . $exception->getMessage());
+
+        return ['error' => mb_substr($exception->getMessage(), 0, 200)];
+    }
+}
 
 /**
  * Odešle dávku fronty zpráv (lib/delivery.php). Chybějící soubor nebo chyba nesmí shodit cron.

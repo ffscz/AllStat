@@ -738,7 +738,7 @@ function allstat_notify_render(callable $render, array $context): ?array
  *     profilem), webhook dostane jednu zprávu za své weby.
  *   - render: callable(array $context): ?array, volá se v jazyce příjemce (t() funguje). $context = [
  *       'channel' => 'email'|'webhook', 'locale' => 'cs', 'type' => typ, 'domains' => list<{id, name, url}> (jen weby
- *       této zprávy), 'user' => {id, name, email, locale}|null (u webhooku null), 'app_url' => adresa AllStatu nebo ''].
+ *       této zprávy), 'user' => {id, name, email, locale, role}|null (u webhooku null), 'app_url' => adresa AllStatu nebo ''].
  *     Vrací ['subject' => ..., 'title' => ?, 'intro' => ?, 'sections' => [['heading' => ?, 'lines' => [...]]],
  *     'link' => ['url' => ..., 'label' => ?]] (jen text, bez HTML), nebo null, když pro tohoto příjemce není co poslat.
  *   - key: klíč proti dvojímu zařazení (např. 'weekly:2026-W50', 'alerts:5:2026-12-10'). Stejný klíč pro stejného
@@ -852,7 +852,7 @@ function allstat_notify_enqueue(PDO $pdo, array $config, array $request): array
             'locale' => $locale,
             'type' => $type,
             'domains' => array_values(array_intersect_key($domains, array_flip($groupDomains))),
-            'user' => $user !== null ? ['id' => (int) $user['id'], 'name' => (string) $user['name'], 'email' => (string) $user['email'], 'locale' => $locale] : null,
+            'user' => $user !== null ? ['id' => (int) $user['id'], 'name' => (string) $user['name'], 'email' => (string) $user['email'], 'locale' => $locale, 'role' => (string) ($user['role'] ?? 'user')] : null,
             'app_url' => $appUrl,
         ];
         $message = allstat_notify_render($render, $context);

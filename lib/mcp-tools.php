@@ -3370,22 +3370,14 @@ function allstat_mcp_tool_detect_changes(PDO $pdo, array $config, array $a): arr
         $annotations = allstat_annotations_for_range($pdo, $site['id'], $from, $to, 100);
         $categories = allstat_annotation_categories_cs();
         foreach ($r['changes'] as &$change) {
-            $change['annotations'] = [];
-            $before = (new DateTimeImmutable($change['window']['start']))->modify('-' . $span . ' days')->format('Y-m-d');
-            foreach ($annotations as $ann) {
-                $during = $ann['date_from'] <= $change['window']['end'] && $ann['date_to'] >= $change['window']['start'];
-                $endedBefore = !$during && $ann['date_to'] < $change['window']['start'] && $ann['date_to'] >= $before;
-                if ($during || $endedBefore) {
-                    $change['annotations'][] = [
-                        'timing' => $during ? 'in_window' : 'ended_before_window',
-                        'date_from' => $ann['date_from'],
-                        'date_to' => $ann['date_to'],
-                        'category' => $categories[$ann['category']] ?? 'Ostatní',
-                        'title' => allstat_mcp_tool_sanitize($ann['title'], ALLSTAT_ANNOTATION_TITLE_MAX),
-                        'note' => allstat_mcp_tool_sanitize_or_null($ann['note'], 300),
-                    ];
-                }
-            }
+            $change['annotations'] = array_map(static fn (array $ann): array => [
+                'timing' => $ann['timing'],
+                'date_from' => $ann['date_from'],
+                'date_to' => $ann['date_to'],
+                'category' => $categories[$ann['category']] ?? 'Ostatní',
+                'title' => allstat_mcp_tool_sanitize($ann['title'], ALLSTAT_ANNOTATION_TITLE_MAX),
+                'note' => allstat_mcp_tool_sanitize_or_null($ann['note'], 300),
+            ], allstat_annotations_near_window($annotations, $change['window']['start'], $change['window']['end'], $span));
         }
         unset($change);
     }

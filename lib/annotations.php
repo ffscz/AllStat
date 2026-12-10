@@ -314,15 +314,23 @@ function allstat_annotations_chart_payload(array $annotations): array
     ], $annotations);
 }
 
-/** Id událostí, které se překrývají s obdobím [$start, $end] (pro detect_changes a report pro AI). */
-function allstat_annotations_overlapping(array $annotations, string $start, string $end): array
+/**
+ * Události, které mohou vysvětlit změnu v okně [$start, $end] (MCP detect_changes, upozornění): zasahují do okna
+ * (timing in_window), nebo skončily nejvýš $spanDays dní před ním (ended_before_window, typicky pokles po konci
+ * kampaně). $annotations = výběr allstat_annotations_for_range od ($start − $spanDays) do $end.
+ *
+ * @return list<array> události z $annotations s klíčem timing
+ */
+function allstat_annotations_near_window(array $annotations, string $start, string $end, int $spanDays): array
 {
-    $ids = [];
+    $before = (new DateTimeImmutable($start))->modify('-' . max(1, $spanDays) . ' days')->format('Y-m-d');
+    $out = [];
     foreach ($annotations as $a) {
-        if ($a['date_from'] <= $end && $a['date_to'] >= $start) {
-            $ids[] = $a['id'];
+        $during = $a['date_from'] <= $end && $a['date_to'] >= $start;
+        if ($during || ($a['date_to'] < $start && $a['date_to'] >= $before)) {
+            $out[] = $a + ['timing' => $during ? 'in_window' : 'ended_before_window'];
         }
     }
 
-    return $ids;
+    return $out;
 }
