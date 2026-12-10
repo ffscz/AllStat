@@ -111,6 +111,7 @@ try {
     check(!$save(1, 'visits', 0, 'month:2026-12', '5000')['ok'], 'druhý cíl stejné metriky, zdroje a období se odmítne');
     check(!$save(1, 'visits', 0, 'month:2026-13', '5000')['ok'] && !$save(1, 'visits', 0, 'quarter:2026', '5000')['ok'], 'neplatné období se odmítne');
     check(!$save(1, 'visits', 0, 'month:2027-01', '0')['ok'] && !$save(1, 'visits', 0, 'month:2027-01', '-5')['ok'] && !$save(1, 'visits', 0, 'month:2027-01', 'hodně')['ok'], 'nulový, záporný i nečíselný cíl se odmítne');
+    check(!$save(1, 'visits', 0, 'month:2027-01', '0,00001')['ok'], 'cíl, který po zaokrouhlení na 4 desetinná místa vyjde 0, se odmítne');
     check(!$save(1, 'ad_spend', 41, 'month:2026-12', '1000')['ok'], 'napojení jiného webu se k cíli nepřipojí');
     check(!$save(1, 'followers', 21, 'month:2026-12', '1000')['ok'], 'metrika, kterou zdroj nemá (sledující u Google Ads), se odmítne');
     check(!$save(1, 'unknown_metric', 0, 'month:2026-12', '1')['ok'], 'neznámá metrika se odmítne');
@@ -121,6 +122,8 @@ try {
         'směr „podle metriky“: návštěvy víc je lépe, útrata za reklamu strop');
 
     echo "Čísla z formuláře\n";
+    check(allstat_goal_format(2.5, 'money', 'EUR') === '2,50 EUR' && allstat_goal_format(1062.4, 'money', 'CZK') === '1 062 Kč' && allstat_goal_format(45.0, 'money', 'CZK') === '45 Kč',
+        'částky pod 100 s haléři (2,50 EUR), větší a celé bez desetin');
     check(allstat_goal_parse_number('12 500', 'cs') === 12500.0 && allstat_goal_parse_number("12\u{00A0}500,5", 'cs') === 12500.5, 'mezera i pevná mezera jako oddělovač tisíců');
     check(allstat_goal_parse_number('12,5', 'cs') === 12.5 && allstat_goal_parse_number('12.5', 'cs') === 12.5 && allstat_goal_parse_number('12.500', 'cs') === 12500.0, 'čeština: desetinná čárka i tečka, tečka po trojicích = tisíce');
     check(allstat_goal_parse_number('12,500', 'en') === 12500.0 && allstat_goal_parse_number('2.5', 'en') === 2.5 && allstat_goal_parse_number('2,5', 'en') === 2.5, 'angličtina: čárka po trojicích = tisíce');
@@ -185,6 +188,20 @@ try {
     check(near($ev['actual'], 20.0) && $ev['direction'] === 'down' && $ev['status'] === 'on_track', 'PNO 2 000 ÷ 10 000 = 20 % pod stropem 25 %');
     $cpa = $save(1, 'ad_cpa', 21, 'month:2026-12', '400');
     check($eval($cpa['id'])['status'] === 'behind' && near($eval($cpa['id'])['actual'], 500.0), 'cena za konverzi 500 Kč nad stropem 400 Kč');
+    $pm->execute([1, $ads, 21, '2026-11-10', 'cost', '', 800]); // listopad: útrata bez jediné konverze
+    $cpaNov = $save(1, 'ad_cpa', 21, 'month:2026-11', '400');
+    $ev = $eval($cpaNov['id']);
+    check($ev['zeroBase'] && $ev['actual'] === null && $ev['status'] === 'missed', 'cena za konverzi s útratou a bez konverzí: „překročeno“, ne „bez dat“');
+    $ev = allstat_goal_evaluate($pdo, allstat_goal_get($pdo, $cpaNov['id'], 1), $connections, new DateTimeImmutable('2026-11-20'));
+    check($ev['zeroBase'] && $ev['status'] === 'behind', 'v běžícím měsíci útrata bez konverzí: „hrozí překročení“');
+    // Sezónnost reklamy: loňské pokrytí se posuzuje podle klíče metriky, ne podle jiných klíčů napojení.
+    $pm->execute([1, $ads, 21, '2025-11-01', 'cost', '', 100]);
+    $pm->execute([1, $ads, 21, '2026-01-05', 'cost', '', 100]);
+    for ($d = 5; $d <= 31; $d++) {
+        $pm->execute([1, $ads, 21, sprintf('2025-12-%02d', $d), 'clicks', '', 10]);
+    }
+    $adClicks = $save(1, 'ad_clicks', 21, 'month:2026-12', '500');
+    check($eval($adClicks['id'])['method'] === 'linear', 'kliknutí na reklamy loni až od 5. 12.: sezónnost se nepoužije, i když útrata loni byla celý měsíc');
     $roas = $save(1, 'ad_roas', 21, 'month:2026-12', '4');
     check(near($eval($roas['id'])['actual'], 5.0) && $eval($roas['id'])['status'] === 'on_track', 'ROAS 5× nad cílem 4×');
     // Bez poslední synchronizace se poslední den bere z dat (5. 12.).
@@ -204,6 +221,10 @@ try {
     check($ev['status'] === 'behind', 'tempo nestačí: „zaostává“');
     $pdo->prepare('UPDATE allstat_goals SET target_value = 1050 WHERE id = ?')->execute([$fol['id']]);
     check($eval($fol['id'])['status'] === 'achieved', 'stav nad cílem: „splněno“ hned');
+    $pdo->exec("DELETE FROM provider_metrics_daily WHERE connection_id = 31 AND metric_date = '2026-11-30'");
+    $ev = $eval($fol['id']);
+    check($ev['base'] === 990.0 && $ev['baseDate'] === '2026-11-20', 'základ z posledního snímku před obdobím se skutečným datem snímku (20. 11.)');
+    $pm->execute([1, $fb, 31, '2026-11-30', 'followers_total', '', 1000]);
 
     echo "Uzavřené a budoucí období, smazané napojení\n";
     for ($d = 1; $d <= 30; $d++) {
@@ -214,6 +235,14 @@ try {
     check($ev['final'] && $ev['status'] === 'achieved' && $ev['actual'] === 3000.0, 'listopad uzavřený: 3 000 ≥ 2 500, „splněno“');
     $pdo->prepare('UPDATE allstat_goals SET target_value = 4000 WHERE id = ?')->execute([$nov['id']]);
     check($eval($nov['id'])['status'] === 'missed', 'listopad pod cílem: „nesplněno“');
+    // Search Console za 29. a 30. 11. nedorazila: do 7. 12. listopad ještě běží, pak se uzavře podle skutečnosti.
+    $md->execute([1, '2026-11-29', 100, 40, 0, 0, 5, 1000]);
+    $md->execute([1, '2026-11-30', 100, 40, 0, 0, 5, 1000]);
+    $novClicks = $save(1, 'search_clicks', 0, 'month:2026-11', '290');
+    $ev = allstat_goal_evaluate($pdo, allstat_goal_get($pdo, $novClicks['id'], 1), $connections, new DateTimeImmutable('2026-12-05'));
+    check(!$ev['final'] && $ev['status'] === 'on_track' && $ev['dataThrough'] === '2026-11-28', '5. 12.: listopad čeká na data, prognóza 300 ≥ 290');
+    $ev = $eval($novClicks['id']);
+    check($ev['final'] && $ev['status'] === 'missed' && $ev['actual'] === 280.0 && $ev['forecast'] === 280.0, '10. 12.: listopad uzavřený bez posledních dvou dní, rozhoduje skutečnost 280 < 290');
     $jan = $save(1, 'visits', 0, 'month:2027-01', '3000');
     check($eval($jan['id'])['status'] === 'upcoming', 'leden 2027: „ještě nezačalo“');
     $pdo->exec("INSERT INTO allstat_goals (domain_id, metric, connection_id, period_type, period_start, target_value, direction) VALUES (1, 'ad_clicks', 999, 'month', '2026-12-01', 100, 'up')");
@@ -241,10 +270,11 @@ try {
     echo "Kopírování na další měsíc\n";
     $decCount = (int) $pdo->query("SELECT COUNT(*) FROM allstat_goals WHERE domain_id = 1 AND period_type = 'month' AND period_start = '2026-12-01'")->fetchColumn();
     $copy = allstat_goals_copy_month($pdo, 1, '2026-12-01', $userId);
-    check($copy['target'] === '2027-01-01' && $copy['copied'] === $decCount - 1 && $copy['skipped'] === 1, 'na leden se zkopíruje ' . ($decCount - 1) . ' cílů, návštěvy tam už byly');
+    check($copy['target'] === '2027-01-01' && $copy['copied'] === $decCount - 2 && $copy['skipped'] === 1 && $copy['orphaned'] === 1 && $copy['limited'] === 0,
+        'na leden se zkopíruje ' . ($decCount - 2) . ' cílů, návštěvy tam už byly, cíl smazaného napojení se nekopíruje');
     check((float) $pdo->query("SELECT target_value FROM allstat_goals WHERE domain_id = 1 AND metric = 'visits' AND period_start = '2027-01-01'")->fetchColumn() === 3000.0, 'existující lednový cíl zůstal beze změny');
     $again = allstat_goals_copy_month($pdo, 1, '2026-12-01', $userId);
-    check($again['copied'] === 0 && $again['skipped'] === $decCount, 'druhé kopírování nic nezdvojí');
+    check($again['copied'] === 0 && $again['skipped'] === $decCount - 1 && $again['orphaned'] === 1, 'druhé kopírování nic nezdvojí');
     check((int) $pdo->query("SELECT COUNT(*) FROM allstat_goals WHERE domain_id = 2 AND period_start = '2027-01-01'")->fetchColumn() === 0, 'kopírování webu A nesahá na web B');
 
     echo "Report pro AI\n";
@@ -257,6 +287,8 @@ try {
     $recs = $payload['recommendations'];
     check((bool) array_filter($recs, static fn (array $r): bool => $r['level'] === 'warn' && str_contains($r['title'], 'Cena za konverzi'))
         && (bool) array_filter($recs, static fn (array $r): bool => $r['level'] === 'bad' && str_contains($r['title'], 'Útrata za reklamu')), 'strop v ohrožení a překročený strop jsou v doporučeních');
+    $limited = allstat_goals_overlapping($pdo, 1, '2026-12-01', '2026-12-09', null, $today, true, 3);
+    check(count($limited) === 3 && !array_filter($limited, static fn (array $e): bool => $e['status'] === 'no_source'), 'report: limit a vynechání cílů smazaného napojení ještě před vyhodnocením');
     $payload = ['meta' => [], 'sections' => [], 'recommendations' => []];
     allstat_share_section_goals($pdo, 1, 21, 'google_ads', '2026-12-01', '2026-12-09', $payload);
     $rows = $payload['sections'][0]['rows'] ?? [];

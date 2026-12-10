@@ -29,7 +29,7 @@ function allstat_goal_filter_value(mixed $value): string
 {
     $value = allstat_goal_form_text($value);
 
-    return preg_match('/^(current|all|month:\d{4}-\d{2}|year:\d{4})$/', $value) ? $value : 'current';
+    return preg_match('/^(current|all|month:\d{4}-(0[1-9]|1[0-2])|year:\d{4})$/', $value) ? $value : 'current';
 }
 
 $formState = null;
@@ -75,6 +75,12 @@ if ($isPost) {
         $message = $copy['copied'] > 0
             ? tn($copy['copied'], 'Na {month} se zkopíroval {count} cíl.', 'Na {month} se zkopírovaly {count} cíle.', 'Na {month} se zkopírovalo {count} cílů.', ['month' => $nextLabel])
             : t('Na {month} se nic nezkopírovalo.', ['month' => $nextLabel]);
+        if ($copy['orphaned'] > 0) {
+            $message .= ' ' . tn($copy['orphaned'], '{count} cíl patří odebranému napojení, nezkopíroval se.', '{count} cíle patří odebranému napojení, nezkopírovaly se.', '{count} cílů patří odebranému napojení, nezkopírovaly se.');
+        }
+        if ($copy['limited'] > 0) {
+            $message .= ' ' . tn($copy['limited'], '{count} cíl se nevešel do limitu {max} cílů na web.', '{count} cíle se nevešly do limitu {max} cílů na web.', '{count} cílů se nevešlo do limitu {max} cílů na web.', ['max' => ALLSTAT_GOALS_MAX_PER_DOMAIN]);
+        }
         if ($copy['skipped'] > 0) {
             $message .= ' ' . tn($copy['skipped'], '{count} cíl tam už byl, zůstal beze změny.', '{count} cíle tam už byly, zůstaly beze změny.', '{count} cílů tam už bylo, zůstaly beze změny.');
         }
@@ -406,7 +412,7 @@ $statusPill = static fn (array $ev): string => '<span class="status ' . allstat_
                         <div class="name-stack"><span><?= h(allstat_goal_format($ev['target'], $ev['unit'], $ev['currency'])) ?></span><span class="name-sub"><?= h($g['direction'] === 'down' ? t('strop') : t('k dosažení')) ?></span></div>
                     </td>
                     <td class="num" data-sort="<?= $ev['actual'] === null ? '' : h((string) $ev['actual']) ?>">
-                        <div class="name-stack"><span><?= h(allstat_goal_format($ev['actual'], $ev['unit'], $ev['currency'])) ?></span><?php if ($ev['progress'] !== null): ?><span class="name-sub"><?= h(t('{pct} z cíle', ['pct' => allstat_goal_progress_label($ev['progress'])])) ?></span><?php endif; ?></div>
+                        <div class="name-stack"><span><?= h(allstat_goal_format($ev['actual'], $ev['unit'], $ev['currency'])) ?></span><?php if ($ev['zeroBase']): ?><span class="name-sub"><?= h(t(allstat_goal_zero_base_label($ev['goal']['metric']))) ?></span><?php elseif ($ev['progress'] !== null): ?><span class="name-sub"><?= h(t('{pct} z cíle', ['pct' => allstat_goal_progress_label($ev['progress'])])) ?></span><?php endif; ?></div>
                     </td>
                     <td class="num" data-sort="<?= $ev['forecast'] === null ? '' : h((string) $ev['forecast']) ?>"><?= h($ev['method'] === 'ratio' || $ev['final'] ? '–' : allstat_goal_format($ev['forecast'], $ev['unit'], $ev['currency'])) ?></td>
                     <td><?= $statusPill($ev) ?></td>

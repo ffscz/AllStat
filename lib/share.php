@@ -603,14 +603,10 @@ function allstat_share_section_goals(PDO $pdo, int $domainId, int $viewSourceId,
         $connectionIds = [$viewSourceId];
     }
     $today = date('Y-m-d');
-    $items = array_values(array_filter(
-        allstat_goals_overlapping($pdo, $domainId, $start, $providerKey === 'growth' ? max($end, $today) : $end, $connectionIds),
-        static fn (array $g): bool => $g['status'] !== 'no_source'
-    ));
+    $items = allstat_goals_overlapping($pdo, $domainId, $start, $providerKey === 'growth' ? max($end, $today) : $end, $connectionIds, null, true, 60);
     if (!$items) {
         return;
     }
-    $items = array_slice($items, 0, 60);
 
     $day = static fn (?string $d): string => $d ? (new DateTimeImmutable($d))->format('j. n.') : '';
     $fmt = static fn (?float $v, array $g): string => allstat_goal_format($v, $g['unit'], $g['currency']);
@@ -620,8 +616,8 @@ function allstat_share_section_goals(PDO $pdo, int $domainId, int $viewSourceId,
         $metric = $g['label'] . ' (' . $g['source'] . ($down ? ', strop' : '') . ')'
             . (($g['goal']['note'] ?? '') !== '' ? '; poznámka: ' . $g['goal']['note'] : '');
         $period = allstat_goal_period_label_cs($g['goal']['period_type'], $g['goal']['period_start'])
-            . ($g['status'] === 'upcoming' ? ', ještě nezačalo' : ($g['final'] ? ', uzavřené' : ($g['dataThrough'] ? ', běží, data do ' . $day($g['dataThrough']) : ', běží')));
-        $actual = $fmt($g['actual'], $g);
+            . ($g['status'] === 'upcoming' ? ', ještě nezačalo' : ($g['final'] ? ', uzavřené' . ($g['dataThrough'] && $g['dataThrough'] < $g['periodEnd'] ? ', data jen do ' . $day($g['dataThrough']) : '') : ($g['dataThrough'] ? ', běží, data do ' . $day($g['dataThrough']) : ', běží')));
+        $actual = $g['zeroBase'] ? mb_strtolower(allstat_goal_zero_base_label($g['goal']['metric'])) : $fmt($g['actual'], $g);
         if ($g['kind'] === 'state' && $g['actual'] !== null && $g['base'] !== null) {
             $change = $g['actual'] - $g['base'];
             $actual .= ' (' . ($change >= 0 ? '+' : '−') . $fmt(abs($change), $g) . ' od ' . $day($g['baseDate']) . ')';
@@ -634,7 +630,7 @@ function allstat_share_section_goals(PDO $pdo, int $domainId, int $viewSourceId,
             $actual,
             allstat_goal_progress_label($g['progress']),
             $isRatio || $g['final'] || $g['expected'] === null ? '–' : $fmt($g['expected'], $g) . ' k ' . $day($g['dataThrough']),
-            $isRatio || $g['forecast'] === null ? '–' : $fmt($g['forecast'], $g) . ' (' . allstat_goal_method_label_cs($g['method']) . ')',
+            $isRatio || $g['final'] || $g['forecast'] === null ? '–' : $fmt($g['forecast'], $g) . ' (' . allstat_goal_method_label_cs($g['method']) . ')',
             allstat_goal_status_label($g['status'], $g['direction']),
         ];
 
@@ -661,7 +657,9 @@ function allstat_share_section_goals(PDO $pdo, int $domainId, int $viewSourceId,
         . '(rovnoměrně, nebo podle průběhu stejného období loni, když jsou loňská data za celé období). Dny bez dat (zpoždění Search Console, '
         . 'výpadek synchronizace) se nepočítají jako nula. U „strop“ je méně lépe (útrata, PNO, cena za konverzi). U poměrů (konverzní poměr, PNO, '
         . 'ROAS, cena za konverzi) je skutečnost poměr součtů za období, prognóza se nepočítá. U stavových metrik (sledující, odběratelé) je '
-        . 'skutečnost poslední stav a očekávaný stav je přímka od stavu na začátku období k cíli.';
+        . 'skutečnost poslední stav a očekávaný stav je přímka od stavu na začátku období k cíli. Uzavřené období (data za poslední den, '
+        . 'nejpozději ' . ALLSTAT_GOALS_CLOSE_AFTER . ' dní po konci) se hodnotí podle skutečnosti, chybějící dny se nedopočítávají. '
+        . 'U PNO a ceny za konverzi znamená „útrata bez konverzí“, že útrata je, ale konverze (hodnota konverzí) nejsou.';
 }
 
 function allstat_iso_to_cz_date(?string $value): string

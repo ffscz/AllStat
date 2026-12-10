@@ -59,6 +59,8 @@ $gAside = $gIsAdmin ? '<a class="btn btn-secondary btn-sm" href="' . h($gAdminUr
                         $fill = $gClamp($g['actual'] / $g['target']);
                         $mark = !$isRatio && $g['expected'] !== null && !$g['final'] ? $gClamp($g['expected'] / $g['target']) : null;
                     }
+                } elseif ($g['zeroBase']) {
+                    $fill = 100.0;
                 }
                 $statusLabel = t(allstat_goal_status_label($g['status'], $g['direction']));
                 $sub = array_filter([$g['source'], allstat_goal_period_label($g['goal']['period_type'], $g['goal']['period_start'])]);
@@ -81,7 +83,7 @@ $gAside = $gIsAdmin ? '<a class="btn btn-secondary btn-sm" href="' . h($gAdminUr
                     <dl class="stats goal-stats">
                         <div>
                             <dt class="stat-label"><?= h(t('Skutečnost')) ?></dt>
-                            <dd class="stat-value num"><?= h($gFormat($g['actual'], $g)) ?><?php if ($change !== null): ?><small title="<?= h(t('Změna od {date}', ['date' => $gDay($g['baseDate'])])) ?>"><?= h(($change > 0 ? '+' : ($change < 0 ? '−' : '')) . $gFormat(abs($change), $g)) ?></small><?php elseif (!$isState && !$isRatio && $g['progress'] !== null): ?><small><?= h($gNbsp(allstat_goal_progress_label($g['progress']))) ?></small><?php endif; ?></dd>
+                            <?php if ($g['zeroBase']): ?><dd class="stat-value goal-stat-text"><?= h(t(allstat_goal_zero_base_label($g['goal']['metric']))) ?></dd><?php else: ?><dd class="stat-value num"><?= h($gFormat($g['actual'], $g)) ?><?php if ($change !== null): ?><small title="<?= h(t('Změna od {date}', ['date' => $gDay($g['baseDate'])])) ?>"><?= h(($change > 0 ? '+' : ($change < 0 ? '−' : '')) . $gFormat(abs($change), $g)) ?></small><?php elseif (!$isState && !$isRatio && $g['progress'] !== null): ?><small><?= h($gNbsp(allstat_goal_progress_label($g['progress']))) ?></small><?php endif; ?></dd><?php endif; ?>
                         </div>
                         <?php if ($isRatio): ?>
                             <div>

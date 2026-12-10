@@ -34,6 +34,8 @@ const ALLSTAT_GOALS_TARGET_MAX = 1000000000000.0;
 const ALLSTAT_GOALS_ZERO_FILL = ['meta_ads', 'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads', 'leadhub', 'ecomail'];
 /** Stavová hodnota na začátku období: poslední snímek nejvýš tolik dní před začátkem. */
 const ALLSTAT_GOALS_STATE_LOOKBACK = 31;
+/** Období se bere jako uzavřené nejpozději tolik dní po svém konci, i když poslední dny nemají data (zpoždění GSC je 2 až 3 dny). */
+const ALLSTAT_GOALS_CLOSE_AFTER = 7;
 
 /**
  * Pevný katalog metrik cílů. Klíč = metrika v allstat_goals.metric.
@@ -416,6 +418,7 @@ function allstat_goal_clean_input(PDO $pdo, int $domainId, array $input): array
     }
 
     $target = allstat_goal_parse_number($input['target'] ?? null);
+    $target = $target === null ? null : round($target, 4);
     if ($target === null || $target <= 0 || $target > ALLSTAT_GOALS_TARGET_MAX) {
         return [t('Zadej cílovou hodnotu jako kladné číslo, například 12 500 nebo 2,5.'), []];
     }
@@ -434,7 +437,7 @@ function allstat_goal_clean_input(PDO $pdo, int $domainId, array $input): array
         'connection_id' => $connectionId,
         'period_type' => $periodType,
         'period_start' => $periodStart,
-        'target' => round($target, 4),
+        'target' => $target,
         'direction' => $direction,
         'note' => $note,
     ]];
@@ -509,7 +512,8 @@ function allstat_goal_delete(PDO $pdo, int $goalId, int $domainId): bool
 
 /**
  * Zkopíruje měsíční cíle webu z měsíce $monthStart (YYYY-MM-01) na následující měsíc. Cíle, které tam už jsou
- * (stejná metrika, zdroj a období), se přeskočí. Vrací ['copied' => int, 'skipped' => int, 'target' => 'YYYY-MM-01'].
+ * (stejná metrika, zdroj a období), se přeskočí (skipped), cíle odebraného napojení se nekopírují (orphaned) a co se
+ * nevejde do limitu cílů webu, taky ne (limited). Vrací ['copied', 'skipped', 'orphaned', 'limited' => int, 'target' => 'YYYY-MM-01'].
  */
 function allstat_goals_copy_month(PDO $pdo, int $domainId, string $monthStart, ?int $userId = null): array
 {
@@ -519,16 +523,26 @@ function allstat_goals_copy_month(PDO $pdo, int $domainId, string $monthStart, ?
     $count = (int) (allstat_fetch_one($pdo, 'SELECT COUNT(*) AS c FROM allstat_goals WHERE domain_id = ?', [$domainId])['c'] ?? 0);
     $insert = $pdo->prepare("INSERT IGNORE INTO allstat_goals (domain_id, metric, connection_id, period_type, period_start, target_value, direction, note, created_by, updated_by)
         VALUES (?, ?, ?, 'month', ?, ?, ?, ?, ?, ?)");
-    $copied = 0;
+    $connections = allstat_goal_connections($pdo, $domainId);
+    $copied = $skipped = $orphaned = $limited = 0;
     foreach ($source as $row) {
+        if (allstat_goal_is_orphan(['metric' => (string) $row['metric'], 'connection_id' => (int) $row['connection_id']], $connections)) {
+            $orphaned++;
+            continue;
+        }
         if ($count + $copied >= ALLSTAT_GOALS_MAX_PER_DOMAIN) {
-            break;
+            $limited++;
+            continue;
         }
         $insert->execute([$domainId, (string) $row['metric'], (int) $row['connection_id'], $next, (float) $row['target_value'], (string) $row['direction'], $row['note'], $userId, $userId]);
-        $copied += $insert->rowCount();
+        if ($insert->rowCount() > 0) {
+            $copied++;
+        } else {
+            $skipped++;
+        }
     }
 
-    return ['copied' => $copied, 'skipped' => count($source) - $copied, 'target' => $next];
+    return ['copied' => $copied, 'skipped' => $skipped, 'orphaned' => $orphaned, 'limited' => $limited, 'target' => $next];
 }
 
 /* ------------------------------------------------------------------------------------------------
@@ -681,6 +695,21 @@ function allstat_goal_nonzero_days(array $values): array
     return array_fill_keys(array_keys(array_filter($values, static fn (float $v): bool => $v != 0.0)), true);
 }
 
+/** Cíl bez metriky z katalogu, nebo cíl zdroje, jehož napojení už neexistuje či je jiného typu (stav no_source). */
+function allstat_goal_is_orphan(array $goal, array $connections): bool
+{
+    $meta = allstat_goal_metrics()[$goal['metric']] ?? null;
+    if ($meta === null) {
+        return true;
+    }
+    if ($meta['group'] !== 'source') {
+        return false;
+    }
+    $conn = $connections[(int) $goal['connection_id']] ?? null;
+
+    return $conn === null || !in_array((string) $conn['provider_key'], allstat_goal_metric_providers($goal['metric']), true);
+}
+
 /** Stejný den loni (29. 2. → 28. 2.). */
 function allstat_goal_last_year_day(string $day): string
 {
@@ -704,9 +733,11 @@ function allstat_goal_seasonal_weights(PDO $pdo, int $domainId, array $ctx, stri
     $lyDays = allstat_goal_days($lyFrom, $lyTo);
 
     if (!$ctx['web'] && $ctx['zeroFill']) {
-        // Reklama a e-mail: loni se sbíralo, když napojení má data před začátkem loňského období a po jeho konci.
-        $span = allstat_fetch_one($pdo, "SELECT MIN(metric_date) AS f, MAX(metric_date) AS l FROM provider_metrics_daily
-            WHERE domain_id = ? AND connection_id = ? AND COALESCE(dimension, '') = ''", [$domainId, $ctx['connectionId']]);
+        // Reklama a e-mail: loni se sbíralo, když tahle metrika napojení má data před začátkem loňského období a po jeho
+        // konci. Jen klíč metriky: Ecomail přepočítává nové kontakty z celé historie, takže jiné klíče sahají dál do minulosti.
+        $key = allstat_goal_metrics()[$metric]['providers'][$ctx['provider']] ?? null;
+        $span = $key === null ? null : allstat_fetch_one($pdo, "SELECT MIN(metric_date) AS f, MAX(metric_date) AS l FROM provider_metrics_daily
+            WHERE domain_id = ? AND connection_id = ? AND metric_key = ? AND COALESCE(dimension, '') = ''", [$domainId, $ctx['connectionId'], $key]);
         if (empty($span['f']) || (string) $span['f'] > $lyFrom || (string) $span['l'] < $lyTo) {
             return null;
         }
@@ -740,7 +771,9 @@ function allstat_goal_seasonal_weights(PDO $pdo, int $domainId, array $ctx, stri
  * status (achieved | on_track | behind | missed | no_data | upcoming | no_source), actual, target, progress (skutečnost ÷ cíl),
  * expected (očekávaný stav k poslednímu dni s daty), forecast (prognóza konce období) a forecastLinear / forecastSeasonal,
  * method (seasonal | linear | state | ratio), dataThrough (poslední den s daty), daysWithData, daysElapsed, periodDays,
- * missingDays (dny bez dat do dataThrough), final (období je uzavřené a data za něj kompletní), currency (ISO kód nebo '').
+ * missingDays (dny bez dat do dataThrough), final (data za celé období, nebo od jeho konce uběhlo víc než ALLSTAT_GOALS_CLOSE_AFTER
+ * dní; stav uzavřeného období se rozhoduje ze skutečnosti), zeroBase (poměr „méně je lépe“ s nulovým jmenovatelem: útrata bez
+ * konverzí), currency (ISO kód nebo '').
  */
 function allstat_goal_evaluate(PDO $pdo, array $goal, array $connections, ?DateTimeImmutable $today = null): array
 {
@@ -776,11 +809,12 @@ function allstat_goal_evaluate(PDO $pdo, array $goal, array $connections, ?DateT
         'daysElapsed' => 0,
         'missingDays' => 0,
         'final' => false,
+        'zeroBase' => false,
         'currency' => '',
         'base' => null,
         'baseDate' => null,
     ];
-    if ($meta === null || ($meta['group'] === 'source' && ($conn === null || !in_array($providerKey, allstat_goal_metric_providers($goal['metric']), true)))) {
+    if (allstat_goal_is_orphan($goal, $connections)) {
         $out['status'] = 'no_source';
 
         return $out;
@@ -818,7 +852,7 @@ function allstat_goal_evaluate(PDO $pdo, array $goal, array $connections, ?DateT
         $covered = allstat_goal_covered_days($pdo, $domainId, $ctx, $from, $latest);
         $out['dataThrough'] = $latest;
         $out['daysElapsed'] = (int) (new DateTimeImmutable($from))->diff(new DateTimeImmutable($latest))->days + 1;
-        $out['final'] = $latest >= $pe->format('Y-m-d');
+        $out['final'] = $latest >= $pe->format('Y-m-d') || $today > $pe->modify('+' . ALLSTAT_GOALS_CLOSE_AFTER . ' days');
 
         if ($meta['kind'] === 'ratio') {
             [$numKey, $denKey, $scale] = $meta['ratio'];
@@ -829,6 +863,14 @@ function allstat_goal_evaluate(PDO $pdo, array $goal, array $connections, ?DateT
             $out['missingDays'] = max(0, $out['daysElapsed'] - $out['daysWithData']);
             $denSum = array_sum($den);
             if ($denSum <= 0) {
+                // Méně je lépe (PNO, cena za konverzi): útrata bez konverzí je nejhorší stav, ne „bez dat“.
+                if (!$up && array_sum($num) > 0) {
+                    $out['zeroBase'] = true;
+                    $out['method'] = 'ratio';
+                    $out['expected'] = $target;
+                    $out['status'] = $out['final'] ? 'missed' : 'behind';
+                }
+
                 return $out;
             }
             $actual = array_sum($num) / $denSum * $scale;
@@ -868,13 +910,17 @@ function allstat_goal_evaluate(PDO $pdo, array $goal, array $connections, ?DateT
         }
         $out['expected'] = $target * $share;
         $out['forecast'] = $share > 0 ? $actual / $share : null;
-        // Odhad celého období: po uzavření s kompletními daty je to skutečnost, s mezerami se dopočítají chybějící dny.
+        // Běžící období podle prognózy; uzavřené ze skutečnosti (dny bez dat ukazuje missingDays, nedopočítávají se,
+        // dopočet tempem zůstává ve forecastLinear a forecastSeasonal).
         $estimate = $out['forecast'] ?? $actual;
+        if ($out['final']) {
+            $out['forecast'] = $actual;
+        }
 
         if ($up) {
-            $out['status'] = $actual >= $target ? 'achieved' : ($out['final'] ? ($estimate >= $target ? 'achieved' : 'missed') : ($estimate >= $target ? 'on_track' : 'behind'));
+            $out['status'] = $actual >= $target ? 'achieved' : ($out['final'] ? 'missed' : ($estimate >= $target ? 'on_track' : 'behind'));
         } else {
-            $out['status'] = $actual > $target ? 'missed' : ($out['final'] ? ($estimate <= $target ? 'achieved' : 'missed') : ($estimate <= $target ? 'on_track' : 'behind'));
+            $out['status'] = $actual > $target ? 'missed' : ($out['final'] ? 'achieved' : ($estimate <= $target ? 'on_track' : 'behind'));
         }
     } catch (Throwable $exception) {
         error_log('AllStat goal evaluate: ' . $exception->getMessage());
@@ -896,11 +942,13 @@ function allstat_goal_evaluate_state(PDO $pdo, array $out, array $meta, array $c
         WHERE domain_id = ? AND connection_id = ? AND metric_key = ? AND COALESCE(dimension, '') = '' AND metric_date BETWEEN ? AND ?
         ORDER BY metric_date ASC", [(int) $out['goal']['domain_id'], $ctx['connectionId'], $key, $ps->modify('-' . ALLSTAT_GOALS_STATE_LOOKBACK . ' days')->format('Y-m-d'), $cap]);
     $before = null;
+    $beforeDay = null;
     $inPeriod = [];
     foreach ($rows as $row) {
         $day = substr((string) $row['d'], 0, 10);
         if ($day < $ps->format('Y-m-d')) {
             $before = (float) $row['v'];
+            $beforeDay = $day;
         } else {
             $inPeriod[$day] = (float) $row['v'];
         }
@@ -911,7 +959,7 @@ function allstat_goal_evaluate_state(PDO $pdo, array $out, array $meta, array $c
     $latestDay = (string) array_key_last($inPeriod);
     $actual = $inPeriod[$latestDay];
     if ($before !== null) {
-        $baseDate = $ps->modify('-1 day');
+        $baseDate = new DateTimeImmutable((string) $beforeDay);
         $base = $before;
     } else {
         $baseDate = new DateTimeImmutable((string) array_key_first($inPeriod));
@@ -951,11 +999,18 @@ function allstat_goal_format(?float $value, string $unit, string $currency = '')
     }
 
     return match ($unit) {
-        'money' => trim(allstat_number(round($value), 0) . ' ' . allstat_currency_label($currency)),
+        // Malé částky (cena za konverzi 2,50 €) s desetinami, jinak celé jednotky.
+        'money' => trim(allstat_number($value, abs($value) < 100 && abs($value - round($value)) >= 0.005 ? 2 : 0) . ' ' . allstat_currency_label($currency)),
         'percent' => allstat_number($value, abs($value) >= 10 ? 1 : 2) . ' %',
         'multiple' => allstat_number($value, 2) . '×',
         default => allstat_number($value, (abs($value) < 100 && abs($value - round($value)) > 0.001) ? 1 : 0),
     };
+}
+
+/** Skutečnost poměru „méně je lépe“ s nulovým jmenovatelem (zeroBase). Česky, v rozhraní přes t(). */
+function allstat_goal_zero_base_label(string $metric): string
+{
+    return $metric === 'ad_pno' ? 'Útrata bez hodnoty konverzí' : 'Útrata bez konverzí';
 }
 
 /** Plnění v procentech („70 %“) nebo „–“. */
@@ -994,10 +1049,11 @@ function allstat_goals_dashboard(PDO $pdo, int $domainId, ?DateTimeImmutable $to
 }
 
 /**
- * Cíle webu, jejichž období se překrývá s [$start, $end] (report pro AI, MCP), vyhodnocené k dnešku.
- * $connectionIds = jen cíle těchto napojení (detail zdroje), null = všechny.
+ * Cíle webu, jejichž období se překrývá s [$start, $end] (report pro AI), vyhodnocené k dnešku, nejnovější období první.
+ * $connectionIds = jen cíle těchto napojení (detail zdroje), null = všechny. $skipOrphans vynechá cíle odebraných napojení
+ * a $limit > 0 ořízne počet ještě před vyhodnocením (každý cíl stojí několik dotazů).
  */
-function allstat_goals_overlapping(PDO $pdo, int $domainId, string $start, string $end, ?array $connectionIds = null, ?DateTimeImmutable $today = null): array
+function allstat_goals_overlapping(PDO $pdo, int $domainId, string $start, string $end, ?array $connectionIds = null, ?DateTimeImmutable $today = null, bool $skipOrphans = false, int $limit = 0): array
 {
     $from = (new DateTimeImmutable($start))->modify('-1 year')->format('Y-m-d');
     $goals = array_filter(allstat_goals_for_domain($pdo, $domainId, $from, $end), static function (array $g) use ($start, $end, $connectionIds): bool {
@@ -1012,6 +1068,12 @@ function allstat_goals_overlapping(PDO $pdo, int $domainId, string $start, strin
         return [];
     }
     $connections = allstat_goal_connections($pdo, $domainId);
+    if ($skipOrphans) {
+        $goals = array_filter($goals, static fn (array $g): bool => !allstat_goal_is_orphan($g, $connections));
+    }
+    if ($limit > 0) {
+        $goals = array_slice($goals, 0, $limit);
+    }
     $out = [];
     foreach ($goals as $goal) {
         $out[] = allstat_goal_evaluate($pdo, $goal, $connections, $today);

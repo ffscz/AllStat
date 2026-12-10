@@ -1236,6 +1236,11 @@ td.ellipsis > .post-thumb {
     grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+.goal-stat-text {
+    white-space: normal;
+    text-wrap: pretty;
+}
+
 @container (max-width: 460px) {
     .goal-stats {
         grid-template-columns: repeat(2, minmax(0, 1fr));

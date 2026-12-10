@@ -749,7 +749,7 @@ return [
     'Skutečnost proti cíli k poslednímu dni s daty. Značka na pruhu ukazuje, kde by stav měl být při plnění podle plánu.' => 'Actual value against the goal as of the last day with data. The marker on the bar shows where you should be to stay on plan.',
     'Změna od {date}' => 'Change since {date}',
     'Data do' => 'Data through',
-    'Očekáváno k {date}' => 'Expected by {date}',
+    'Očekáváno k {date}' => 'Expected as of {date}',
     'Očekáváno' => 'Expected',
     'Strop' => 'Cap',
 ];

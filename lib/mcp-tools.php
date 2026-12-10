@@ -3048,6 +3048,7 @@ function allstat_mcp_tool_get_goals(PDO $pdo, array $config, array $a): array
             'direction' => $ev['direction'],
             'target' => $num($ev['target']),
             'actual' => $num($ev['actual']),
+            'zero_denominator' => $ev['zeroBase'],
             'progress_pct' => $ev['progress'] === null ? null : round($ev['progress'] * 100, 1),
             'expected' => $ev['kind'] === 'ratio' ? null : $num($ev['expected']),
             'forecast' => $ev['kind'] === 'ratio' ? null : $num($ev['forecast']),
@@ -3066,8 +3067,8 @@ function allstat_mcp_tool_get_goals(PDO $pdo, array $config, array $a): array
             'note' => $note,
         ];
         $rows[] = '| ' . $cell($ev['label'] . ($ev['direction'] === 'down' ? ' (strop)' : '')) . ' | ' . $cell($source) . ' | ' . allstat_goal_period_label_cs($goal['period_type'], $goal['period_start'])
-            . ' | ' . $fmt($ev['target']) . ' | ' . $fmt($ev['actual']) . ' | ' . allstat_goal_progress_label($ev['progress'])
-            . ' | ' . ($ev['kind'] === 'ratio' || $ev['final'] ? '–' : $fmt($ev['expected'])) . ' | ' . ($ev['kind'] === 'ratio' ? '–' : $fmt($ev['forecast']) . ' (' . allstat_goal_method_label_cs($ev['method']) . ')')
+            . ' | ' . $fmt($ev['target']) . ' | ' . ($ev['zeroBase'] ? mb_strtolower(allstat_goal_zero_base_label((string) $goal['metric'])) : $fmt($ev['actual'])) . ' | ' . allstat_goal_progress_label($ev['progress'])
+            . ' | ' . ($ev['kind'] === 'ratio' || $ev['final'] ? '–' : $fmt($ev['expected'])) . ' | ' . ($ev['kind'] === 'ratio' || $ev['final'] ? '–' : $fmt($ev['forecast']) . ' (' . allstat_goal_method_label_cs($ev['method']) . ')')
             . ' | ' . $day($ev['dataThrough']) . ' | ' . allstat_goal_status_label($ev['status'], $ev['direction']) . ($note !== null ? '; poznámka: ' . $cell($note) : '') . ' |';
     }
 

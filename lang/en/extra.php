@@ -51,4 +51,6 @@ return [
     'Překročeno' => 'Exceeded',
     'Ještě nezačalo' => 'Not started yet',
     'Chybí napojení' => 'Connection missing',
+    'Útrata bez konverzí' => 'Spend without conversions',
+    'Útrata bez hodnoty konverzí' => 'Spend without conversion value',
 ];

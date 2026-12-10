@@ -51,4 +51,6 @@ return [
     'Překročeno' => 'Prekročené',
     'Ještě nezačalo' => 'Ešte nezačalo',
     'Chybí napojení' => 'Chýba prepojenie',
+    'Útrata bez konverzí' => 'Výdavky bez konverzií',
+    'Útrata bez hodnoty konverzí' => 'Výdavky bez hodnoty konverzií',
 ];
