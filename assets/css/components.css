@@ -958,6 +958,11 @@ a.pill:hover {
     white-space: normal;
 }
 
+/* Název v široké tabulce (kampaně e-mailu): ať ho číselné sloupce nesmrsknou na pár znaků na řádek, tabulka se raději posune do strany. */
+.post.post-min {
+    min-width: 220px;
+}
+
 /* Hlavní číslo bloku za 28 dní (views/provider/_ig_window.php) */
 .w28-value {
     display: block;
@@ -1646,13 +1651,13 @@ td.ellipsis > .post-thumb {
 }
 
 /* Odkaz uvnitř textu: v popisech a nápovědách akcentem, v hlášce barvou hlášky */
-:where(.card-desc, .section-desc, .page-sub, .block-desc, .field-help, .auth-desc, .note-body, .empty-desc) a,
+:where(.card-desc, .card-foot, .section-desc, .page-sub, .block-desc, .field-help, .auth-desc, .note-body, .empty-desc) a,
 .callout a {
     text-decoration: underline;
     text-underline-offset: 3px;
 }
 
-:where(.card-desc, .section-desc, .page-sub, .block-desc, .field-help, .auth-desc, .note-body, .empty-desc) a,
+:where(.card-desc, .card-foot, .section-desc, .page-sub, .block-desc, .field-help, .auth-desc, .note-body, .empty-desc) a,
 :where(.table td) > a:not([class]) {
     color: var(--accent-text);
 }
