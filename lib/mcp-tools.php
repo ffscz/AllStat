@@ -22,6 +22,8 @@ require_once __DIR__ . '/ads-overview.php';
 require_once __DIR__ . '/insights.php';
 // E-mailové zdroje (Leadhub, Ecomail): souhrn, kampaně, automatizace a snímky seznamů.
 require_once __DIR__ . '/email.php';
+// Report pro AI (get_report) a společné čištění odkazů z e-mailů (allstat_share_safe_link).
+require_once __DIR__ . '/share.php';
 
 const ALLSTAT_MCP_TOOL_MAX_CHARS = 60000;
 const ALLSTAT_MCP_TOOL_STALE_HOURS = 48;
@@ -2066,8 +2068,17 @@ function allstat_mcp_tool_email_extra(array $c): array
         $out['machine_open_share_pct'] = allstat_email_rate((float) $x['machine_opens'], (float) $c['opens']);
     }
     if (!empty($x['links']) && is_array($x['links'])) {
-        $out['top_links'] = array_map(static fn (array $l): array => ['url' => allstat_mcp_tool_sanitize($l['url'] ?? '', 300, 'params'), 'clicks' => (int) ($l['clicks'] ?? 0)],
-            array_slice(array_filter($x['links'], 'is_array'), 0, 5));
+        // Stejné čištění jako veřejný report (allstat_share_safe_link): bez parametrů, e-mailů a osobních tokenů v cestě.
+        $links = [];
+        foreach (array_filter($x['links'], 'is_array') as $l) {
+            $url = (int) ($l['clicks'] ?? 0) >= 3 ? allstat_share_safe_link((string) ($l['url'] ?? '')) : null;
+            if ($url !== null && count($links) < 5) {
+                $links[] = ['url' => allstat_mcp_tool_sanitize($url, 300, 'params'), 'clicks' => (int) ($l['clicks'] ?? 0)];
+            }
+        }
+        if ($links) {
+            $out['top_links'] = $links;
+        }
     }
     foreach (['clients' => 'top_mail_clients', 'os' => 'top_systems', 'countries' => 'top_countries'] as $k => $name) {
         if (!empty($x[$k]) && is_array($x[$k])) {

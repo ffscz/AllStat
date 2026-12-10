@@ -189,6 +189,65 @@ try {
     $emailOv = array_values(array_filter($ovPayload['sections'], static fn (array $sec): bool => str_starts_with($sec['title'], 'E-mailový marketing')));
     check(count($emailOv) === 1 && count($emailOv[0]['rows']) === 2, 'přehled webu má oddíl E-mailový marketing s Leadhubem i Ecomailem');
 
+    echo "Report pro AI (Ecomail: odběratelé, zdroje, zdraví, detail kampaní)\n";
+    // Data jako po syncu Ecomailu: historie kontaktů, zdroje přihlášení, zdraví účtu a seznamu, rozpady kampaně, automatizace.
+    allstat_email_campaign_upsert($pdo, $ec, 'X', $stats('2026-11-15', 1000, 990, 300, 50, 5, 4, 4000, ['kind' => 'campaign', 'name' => 'Ecomail listopad', 'subject' => 'Akce',
+        'extra_json' => json_encode(['links' => [['url' => 'https://www.example.org/akce?utm_source=ecomail&uid=77', 'clicks' => 40],
+                ['url' => 'https://shop.example/kosik/obnovit/9f8e7d6c5b4a3f2e1d0c;jsessionid=AB12', 'clicks' => 9], ['url' => 'https://example.org/osobni', 'clicks' => 2],
+                ['url' => 'mailto:jan@example.org', 'clicks' => 5]],
+            'clients' => ['Gmail' => 200, 'Apple Mail' => 90], 'os' => ['Android' => 150], 'countries' => ['CZ' => 280], 'machine_opens' => 60, 'hard_bounces' => 7, 'soft_bounces' => 3])]));
+    allstat_email_campaign_upsert($pdo, $ec, 'P1', $stats('2026-01-05', 400, 395, 200, 40, 2, 0, 0, ['kind' => 'automation', 'name' => 'Uvítání', 'state' => 'active', 'sent_at' => null,
+        'extra_json' => json_encode(['triggered' => 160, 'ended' => 120])]));
+    foreach ([['2026-09-20', 'new_contacts', 1, ''], ['2026-10-10', 'new_contacts', 2, ''], ['2026-11-03', 'new_contacts', 5, ''], ['2026-11-20', 'new_contacts', 3, ''], ['2026-11-21', 'unsubscribed_contacts', 2, ''],
+        ['2026-11-03', 'new_contacts_source', 5, 'form'], ['2026-11-20', 'new_contacts_source', 3, 'import'],
+        ['2026-11-30', 'list_subscribed', 900, 'Hlavní'], ['2026-11-30', 'list_unconfirmed', 12, 'Hlavní'], ['2026-11-30', 'list_bounced', 30, 'Hlavní'],
+        ['2026-11-30', 'domain_status', 1, 'example.org'], ['2026-11-30', 'domain_status', 0, 'stara.example'],
+        ['2026-11-30', 'doi_delivered', 100, ALLSTAT_EMAIL_HEALTH_DIMENSION], ['2026-11-30', 'doi_unique_clicks', 70, ALLSTAT_EMAIL_HEALTH_DIMENSION]] as [$d, $k, $v, $dim]) {
+        allstat_email_snapshot($pdo, $ec, $d, $k, $v, $dim);
+    }
+    $er = allstat_share_build($pdo, [], ['domain_id' => 1, 'view_source_id' => 22, 'start_date' => '2026-11-01', 'end_date' => '2026-11-30', 'granularity' => 'day']);
+    $sec = static fn (string $prefix): ?array => array_values(array_filter($er['sections'], static fn (array $s): bool => str_starts_with($s['title'], $prefix)))[0] ?? null;
+    $flow = $sec('Odběratelé v období');
+    check($flow !== null && array_column($flow['rows'], 1, 0) === ['Noví odběratelé' => '8', 'Odhlášení' => '2', 'Čistý přírůstek' => '+6'] && $flow['rows'][0][2] === '2',
+        'odběratelé v období z historie kontaktů i s předchozím obdobím');
+    $src = $sec('Odkud se noví odběratelé přihlásili');
+    check($src !== null && array_column($src['rows'], 1, 0) === ['Formulář' => '5', 'Import' => '3'], 'zdroje přihlášení s čitelnými názvy');
+    $health = $sec('Zdraví účtu');
+    $hRows = $health ? array_column($health['rows'], 1, 0) : [];
+    check(($hRows['Odesílací doména example.org'] ?? '') === 'ověřená' && ($hRows['Odesílací doména stara.example'] ?? '') === 'neověřená'
+        && ($hRows['Potvrzovací e-maily (double opt-in): potvrzeno'] ?? '') === allstat_percent(70.0, 1) && !isset($hRows['Transakční e-maily: doručeno']), 'zdraví účtu: domény a double opt-in, nepoužité transakční e-maily vynechané');
+    $lists = $sec('Seznamy a segmenty');
+    check($lists !== null && in_array('Nedoručitelní', $lists['cols'], true) && $lists['rows'][0][1] === 'Hlavní' && $lists['rows'][0][4] === '12' && $lists['rows'][0][6] === '30', 'seznamy se zdravím (nepotvrzení, nedoručitelní)');
+    $det = $sec('Detail kampaní');
+    check($det !== null && $det['rows'][0][1] === 'example.org/akce 40, shop.example/kosik/obnovit/… 9' && str_starts_with($det['rows'][0][3], 'Gmail 200') && $det['rows'][0][7] === '7 / 3', 'detail nejlepší kampaně: odkazy, klienti, odrazy');
+    $erJson = json_encode($er, JSON_UNESCAPED_UNICODE);
+    check(!str_contains($erJson, 'jan@example.org') && !str_contains($erJson, 'uid=') && !str_contains($erJson, '9f8e7d6c') && !str_contains($erJson, 'jsessionid') && !str_contains($erJson, 'osobni'),
+        'odkazy bez parametrů, tokenů v cestě, e-mailů a osobních odkazů s 1 až 2 prokliky');
+    $em = mcp($pdo, 'get_source_metrics', $nov + ['source_id' => 22]);
+    $mcpLinks = array_column($em['best_campaigns']['by_click_rate'][0]['top_links'] ?? [], 'url');
+    check($mcpLinks === ['example.org/akce', 'shop.example/kosik/obnovit/…'], 'MCP: odkazy nejlepších kampaní stejně vyčištěné jako report');
+    check(allstat_share_safe_link('?uid=77') === null && allstat_share_safe_link('https://user:x@example.org/a') === null && allstat_share_safe_link('https://example.org/p;jsessionid=X') === 'example.org/p'
+        && allstat_share_safe_link('https://example.org/clanek/2026-vodik-v-regionu') === 'example.org/clanek/2026-vodik-v-regionu', 'čištění odkazů: běžná cesta zůstane, přihlašovací údaje a parametry ne');
+    $auto = $sec('Automatizace a pop-upy');
+    check($auto !== null && in_array('Spuštěno (kontakty vstoupily)', $auto['cols'], true) && $auto['rows'][0][3] === '160' && $auto['rows'][0][4] === '120', 'automatizace se Spuštěno a Dokončeno');
+    $camps = $sec('Kampaně odeslané v období');
+    check($camps !== null && in_array('Proklik z otevření (CTOR)', $camps['cols'], true) && in_array('Nedoručené', $camps['cols'], true) && in_array('Doručeno (% z odeslaných)', $camps['cols'], true), 'kampaně s doručeností, CTOR a nedoručenými');
+    $trendE = $sec('Vývoj po týdnech');
+    check($trendE !== null && in_array('Noví kontakty', $trendE['cols'], true), 'vývoj po týdnech s novými kontakty');
+    $mdE = substr(allstat_share_to_md($er), (int) strpos(allstat_share_to_md($er), '## E-mailový marketing'));
+    check(!preg_match('/[\x{2014}\x{2022}\x{00B7}]/u', $mdE) && str_contains($mdE, 'historie kontaktů'), 'Markdown bez dlouhé pomlčky a s poznámkou k historii kontaktů');
+    // Historie kontaktů přepočtená jen do poloviny období: upozornění, bez srovnání a bez kontaktů ve vývoji.
+    allstat_email_day_mark($pdo, 22, 'contacts', '2026-11-15');
+    $stale = allstat_share_build($pdo, [], ['domain_id' => 1, 'view_source_id' => 22, 'start_date' => '2026-11-01', 'end_date' => '2026-11-30', 'granularity' => 'day']);
+    $staleFlow = array_values(array_filter($stale['sections'], static fn (array $s): bool => str_starts_with($s['title'], 'Odběratelé v období')))[0] ?? null;
+    $staleTrend = array_values(array_filter($stale['sections'], static fn (array $s): bool => str_starts_with($s['title'], 'Vývoj po týdnech')))[0] ?? null;
+    check($staleFlow !== null && str_contains($staleFlow['title'], 'NEÚPLNÉ') && $staleFlow['rows'][0][2] === '–' && $staleFlow['rows'][0][3] === '–'
+        && str_contains(implode(' ', $stale['upozorneni'] ?? []), 'nejde o propad') && !in_array('Noví kontakty', $staleTrend['cols'] ?? [], true), 'zastaralá historie kontaktů: upozornění místo falešného propadu');
+    $pdo->exec("DELETE FROM allstat_settings WHERE setting_key = 'email.contacts_day.22'");
+    $lhr = allstat_share_build($pdo, [], ['domain_id' => 1, 'view_source_id' => 21, 'start_date' => '2026-11-01', 'end_date' => '2026-11-30', 'granularity' => 'day']);
+    $lhTitles = implode('|', array_column($lhr['sections'], 'title'));
+    check(!str_contains($lhTitles, 'Odběratelé v období') && !str_contains($lhTitles, 'Zdraví účtu'), 'Leadhub bez sekcí, které nemá (historie kontaktů, zdraví účtu)');
+
     echo "get_channel_growth a detect_changes\n";
     $g = mcp($pdo, 'get_channel_growth', ['website_id' => 2, 'months' => 12]);
     $ch = array_values(array_filter($g['channels'], static fn (array $x): bool => $x['provider'] === 'leadhub'))[0] ?? null;

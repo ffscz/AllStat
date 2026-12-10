@@ -156,6 +156,13 @@ try {
     check(abs($cost2 - $expected) < 0.01, 'HTTP 400 na konverze: záložní sada polí stáhne útratu');
     $t = allstat_openai_ads_test($conn, 'TEST_KEY');
     check($t['ok'] === true, 'test napojení projde');
+    // Report pro AI (tlačítko Analyzovat s AI): kampaně jako v detailu zdroje, ne jen u Microsoft Ads.
+    require_once __DIR__ . '/../lib/repository.php';
+    require_once __DIR__ . '/../lib/growth.php';
+    require_once __DIR__ . '/../lib/share.php';
+    $report = allstat_share_build($pdo, [], ['domain_id' => 1, 'view_source_id' => 7, 'start_date' => '2026-10-01', 'end_date' => '2026-10-28', 'granularity' => 'day']);
+    $camp = array_values(array_filter($report['sections'], static fn (array $s): bool => str_starts_with($s['title'], 'Kampaně OpenAI Ads')))[0] ?? null;
+    check($camp !== null && count($camp['rows']) === 3 && in_array('CTR', $camp['cols'], true) && in_array('CPC', $camp['cols'], true), 'report pro AI má tři kampaně s CTR a CPC');
     echo "OK: všechny kontroly prošly\n";
 } finally {
     $root->exec("DROP DATABASE IF EXISTS `$dbName`");

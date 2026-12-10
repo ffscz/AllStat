@@ -166,6 +166,17 @@ try {
     check($kurzy !== null && $kurzy['clicks'] === 6.0 && $kurzy['impressions'] === 400.0 && $kurzy['position'] === 5.0, 'dotaz sečtený za týden, pozice vážená zobrazeními (5,0)');
     check($top[0]['label'] === 'akce', 'dotazy seřazené podle kliknutí');
     check(count(allstat_get_bing_wmt_top($pdo, 11, '2026-10-01', '2026-10-31', 'page')) === 1, 'stránky uložené zvlášť');
+    // Report pro AI: vývoj denních součtů po týdnech a vývoj stavu (snímku) bez sčítání. Přidané řádky se pak smažou.
+    require_once __DIR__ . '/../lib/share.php';
+    $pm = allstat_pm_statement($pdo);
+    allstat_pm_put($pm, 1, (int) $bing['source_id'], 11, '2026-10-20', 'clicks', 5);
+    allstat_pm_put($pm, 1, (int) $bing['source_id'], 11, '2026-10-20', 'in_index', 130);
+    $bingReport = allstat_share_build($pdo, [], ['domain_id' => 1, 'view_source_id' => 11, 'start_date' => '2026-10-01', 'end_date' => '2026-10-31', 'granularity' => 'day']);
+    $bingTrend = array_values(array_filter($bingReport['sections'], static fn (array $s): bool => str_starts_with($s['title'], 'Vývoj po týdnech')))[0] ?? null;
+    check($bingTrend !== null && $bingTrend['cols'][1] === 'Kliknutí' && array_column($bingTrend['rows'], 1) === ['30', '5'], 'report pro AI: Bing vývoj kliknutí po týdnech');
+    $snap = allstat_share_snapshot_trend_section($pdo, 1, 11, ['in_index' => 'V indexu'], '2026-10-01', '2026-10-31', 'Vývoj indexu');
+    check($snap !== null && array_column($snap['rows'], 1) === ['125', '130'] && str_contains($snap['rows'][0][0], 'stav k 6. 10. 2026'), 'vývoj stavu: poslední hodnota týdne, ne součet');
+    $pdo->exec("DELETE FROM provider_metrics_daily WHERE connection_id = 11 AND metric_date = '2026-10-20'");
     allstat_engine_bing_wmt($pdo, [], $bing, 'BING_KEY', '2026-10-01', '2026-10-31', allstat_sync_recipe('bing_wmt'));
     check($sum(11, 'query_clicks', 'kurzy') === 6.0, 'opakovaný sync dotazy nezdvojí');
 
@@ -224,6 +235,14 @@ try {
     check(!isset($o['ga4']['meta_ads']), 'neplacený facebook / referral se reklamě nepřipisuje');
     check($o['ga4Paid']['sessions'] === 70 && $o['hasGa4Revenue'] === true, 'placené kanály GA4 a příznak tržeb');
     check(allstat_ads_ga4_platform('bing', 'cpc') === 'microsoft_ads' && allstat_ads_ga4_platform('chatgpt.com', 'cpc') === 'openai_ads' && allstat_ads_ga4_platform('google', 'organic') === null, 'mapování zdroje GA4 na platformu');
+    // Report pro AI z pohledu Reklamy (granularita 'ads'): účty vedle sebe, měny zvlášť, GA4 podle platformy.
+    $adsShare = allstat_share_create($pdo, 1, 0, '2026-10-01', '2026-10-15', 'md', 'ads', 15);
+    $adsReport = allstat_share_build($pdo, [], allstat_share_lookup($pdo, $adsShare['token']));
+    $adsSec = static fn (string $prefix): ?array => array_values(array_filter($adsReport['sections'], static fn (array $s): bool => str_starts_with($s['title'], $prefix)))[0] ?? null;
+    $adsAcc = $adsSec('Reklamní platformy: srovnání účtů');
+    check($adsReport['meta']['pohled'] === 'Reklamy (srovnání platforem)' && str_contains($adsReport['instructions'], 'přerozdělení rozpočtu'), 'report pro AI z pohledu Reklamy s vlastní instrukcí');
+    check($adsAcc !== null && count($adsAcc['rows']) === count($o['accounts']) && in_array('CPA', $adsAcc['cols'], true) && in_array('ROAS', $adsAcc['cols'], true), 'report Reklamy: všechny účty s CTR, CPC, CPA, ROAS');
+    check($adsSec('Součty po měnách') !== null && in_array('Google Ads', array_column($adsSec('GA4: příchody z placených zdrojů')['rows'] ?? [], 0), true), 'report Reklamy: součty po měnách a GA4 podle platformy s názvem');
 
     echo "Detekce neobvyklých změn\n";
     $md = $pdo->prepare('INSERT INTO metrics_daily (domain_id, metric_date, visits, conversions, clicks, impressions) VALUES (1, ?, ?, ?, ?, ?)');

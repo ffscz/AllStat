@@ -33,6 +33,11 @@ if ((string) ($_POST['view'] ?? '') === 'growth') {
     $granularity = 'growth';
     $viewSourceId = 0;
 }
+// Pohled Reklamy: srovnání všech reklamních účtů webu za rozsah filtru (allstat_share_section_ads_overview).
+if ((string) ($_POST['view'] ?? '') === 'ads') {
+    $granularity = 'ads';
+    $viewSourceId = 0;
+}
 $ttl = (int) ($_POST['ttl'] ?? 15);
 
 if ($domainId <= 0) {

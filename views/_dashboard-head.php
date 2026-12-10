@@ -154,13 +154,13 @@ $labelStack = static function (string $attr, string $label, array $sizers): stri
 
         <button class="btn-icon" type="submit" title="<?= h(t('Obnovit data')) ?>" aria-label="<?= h(t('Obnovit data')) ?>"><?= allstat_icon('refresh-cw', 'icon') ?></button>
     <?php endif; ?>
-        <?php // Sdílení pro AI umí přehled, růst a zdroje; trychtýř do něj nepatří (AI čte trychtýře přes MCP get_funnel). ?>
-        <?php if (!$isFunnelView && !$isAdsView): ?>
+        <?php // Sdílení pro AI umí přehled, růst, Reklamy (srovnání platforem) a zdroje; trychtýř do něj nepatří (AI čte trychtýře přes MCP get_funnel). ?>
+        <?php if (!$isFunnelView): ?>
         <button class="btn btn-primary" type="button" id="shareAiBtn" title="<?= h(t('Sdílet pro AI (dočasný odkaz)')) ?>"
             data-domain="<?= (int) $data['domain']['id'] ?>" data-source="<?= (int) $viewSourceId ?>"
             data-start="<?= h($curStart) ?>" data-end="<?= h($curEnd) ?>"
             data-gran="<?= h($granularity) ?>" data-csrf="<?= h(allstat_csrf_token()) ?>"
-            <?php if ($isGrowthView): ?>data-view="growth" data-months="<?= (int) $growth['window']['n'] ?>"<?php endif; ?>><?= allstat_icon('sparkles', 'icon-sm') ?><span><?= h(t('Analyzovat s AI')) ?></span></button>
+            <?php if ($isGrowthView): ?>data-view="growth" data-months="<?= (int) $growth['window']['n'] ?>"<?php elseif ($isAdsView): ?>data-view="ads"<?php endif; ?>><?= allstat_icon('sparkles', 'icon-sm') ?><span><?= h(t('Analyzovat s AI')) ?></span></button>
         <?php endif; ?>
     <?= $isGrowthView ? '</div>' : '</form>' ?>
 </div>
