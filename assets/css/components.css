@@ -2288,6 +2288,20 @@ button.legend-item:hover {
     overflow-wrap: anywhere;
 }
 
+/* Odběry zpráv (admin/notifications.php): sloupce typů se zaškrtávátky na střed. */
+.table-subs thead th:not(:first-child),
+.table-subs td {
+    text-align: center;
+}
+
+/* Delší texty rozhraní bez osamoceného slova na posledním řádku (kde prohlížeč text-wrap: pretty umí). */
+.callout,
+.field-help,
+.note-body p,
+.empty-desc {
+    text-wrap: pretty;
+}
+
 .table-data .cell-actions {
     justify-content: flex-end;
 }

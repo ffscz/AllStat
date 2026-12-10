@@ -15,6 +15,8 @@ $encColumns = [
     'domain_sources' => ['client_secret_enc', 'access_token_enc', 'refresh_token_enc', 'config_json_enc'],
     'allstat_users' => ['totp_secret_enc'],
     'allstat_oauth_accounts' => ['access_token_enc', 'refresh_token_enc'],
+    // Profily odesílání zpráv (lib/delivery.php): heslo SMTP a adresa webhooku (obsahuje podpis, je to tajemství).
+    'allstat_delivery_profiles' => ['smtp_password_enc', 'webhook_url_enc'],
 ];
 // Šifrovaná tajemství v nastavení (Meta App Secret, Google OAuth klient). Bez nich by je rotace nechala
 // zašifrovaná starým klíčem a po jeho zahození by nešla přečíst.
@@ -129,7 +131,7 @@ $suggestedKey = bin2hex(random_bytes(32));
             <?php endif; ?>
         </p>
 
-        <p><?= t('Šifrované sloupce: <code>domain_sources.client_secret_enc</code>, <code>access_token_enc</code>, <code>refresh_token_enc</code>, <code>config_json_enc</code>, <code>allstat_users.totp_secret_enc</code>, <code>allstat_oauth_accounts.access_token_enc</code>, <code>refresh_token_enc</code> a nastavení <code>meta.app_secret_enc</code>, <code>google.client_secret_enc</code>.') ?></p>
+        <p><?= t('Šifrované sloupce: <code>domain_sources.client_secret_enc</code>, <code>access_token_enc</code>, <code>refresh_token_enc</code>, <code>config_json_enc</code>, <code>allstat_users.totp_secret_enc</code>, <code>allstat_oauth_accounts.access_token_enc</code>, <code>refresh_token_enc</code>, <code>allstat_delivery_profiles.smtp_password_enc</code>, <code>webhook_url_enc</code> a nastavení <code>meta.app_secret_enc</code>, <code>google.client_secret_enc</code>.') ?></p>
 
         <div>
             <h3 class="block-title"><?= h(t('Rotace klíče')) ?></h3>

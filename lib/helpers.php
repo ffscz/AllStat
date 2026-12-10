@@ -27,6 +27,20 @@ function h(mixed $value): string
     return htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
 }
 
+/**
+ * Pevné mezery do textu odstavce: jednopísmenná předložka nebo spojka (k, s, v, z, o, u, a, i), číslo se slovem
+ * za ním a části data s časem (10. 12. 2026 15:17) se nezalomí na konci řádku. Jen pro texty rozhraní (z t()),
+ * ne pro hodnoty z formulářů.
+ */
+function allstat_nbsp(string $text): string
+{
+    $text = (string) preg_replace('/(?<=^|[\s\x{00A0}(„>])(\d{1,2}\.)[ \t]+(?=\d)/u', "\$1\u{00A0}", $text);
+    $text = (string) preg_replace('/(?<=\d)[ \t]+(?=\d{1,2}:\d{2})/u', "\u{00A0}", $text);
+    $text = (string) preg_replace('/(?<=^|[\s(„>])([kKsSvVzZoOuUaAiI])[ \t]+(?=\S)/u', "\$1\u{00A0}", $text);
+
+    return (string) preg_replace('/(?<=^|[\s(„>])(\d+(?:<\/[a-z]+>)?)[ \t]+(?=[\p{L}%])/u', "\$1\u{00A0}", $text);
+}
+
 function allstat_number(float|int|null $value, int $decimals = 0): string
 {
     [$decimal, $thousands] = allstat_locale_separators();
@@ -266,6 +280,8 @@ function allstat_icon(string $name, string $class = ''): string
         'megaphone' => '<path d="M11 6a13 13 0 0 0 8.4-2.8A1 1 0 0 1 21 4v12a1 1 0 0 1-1.6.8A13 13 0 0 0 11 14H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/><path d="M6 14a12 12 0 0 0 2.4 7.2 2 2 0 0 0 3.2-2.4A8 8 0 0 1 10 14"/><path d="M8 6v8"/>',
         'share-2' => '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/>',
         'activity' => '<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/>',
+        'send' => '<path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/>',
+        'bell' => '<path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/>',
     ];
 
     if (!isset($icons[$name])) {

@@ -74,6 +74,11 @@ function allstat_delete_domain(PDO $pdo, ?int $actorId, int $id): array
         $pdo->prepare('DELETE FROM allstat_funnels WHERE domain_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM allstat_annotations WHERE domain_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM allstat_goals WHERE domain_id = ?')->execute([$id]);
+        // Doručování zpráv: odběry, přiřazení profilů a zprávy ve frontě o tomto webu (i sloučené s jinými weby).
+        $pdo->prepare('DELETE FROM allstat_notify_subscriptions WHERE domain_id = ?')->execute([$id]);
+        $pdo->prepare('DELETE FROM allstat_domain_webhooks WHERE domain_id = ?')->execute([$id]);
+        $pdo->prepare('DELETE FROM allstat_domain_delivery WHERE domain_id = ?')->execute([$id]);
+        $pdo->prepare('DELETE FROM allstat_outbox WHERE domain_id = ? OR FIND_IN_SET(?, domain_ids) > 0')->execute([$id, (string) $id]);
         $statement = $pdo->prepare('DELETE FROM domains WHERE id = ?');
         $statement->execute([$id]);
         allstat_audit($pdo, $actorId, null, 'domain_deleted', (string) $id);

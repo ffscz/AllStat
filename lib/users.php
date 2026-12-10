@@ -198,6 +198,9 @@ function allstat_delete_user(PDO $pdo, ?int $actorId, int $id): array
     $statement = $pdo->prepare('DELETE FROM allstat_users WHERE id = ?');
     $statement->execute([$id]);
     $pdo->prepare('DELETE FROM allstat_user_domains WHERE user_id = ?')->execute([$id]);
+    // Odběry zpráv a jeho zprávy ve frontě (cizí klíč je smaže taky, tohle platí i pro tabulky z dumpu bez constraintů).
+    $pdo->prepare('DELETE FROM allstat_notify_subscriptions WHERE user_id = ?')->execute([$id]);
+    $pdo->prepare('DELETE FROM allstat_outbox WHERE user_id = ?')->execute([$id]);
     // Jistota i bez cizího klíče (tabulka obnovená z dumpu bez constraintů): nové id nesmí zdědit cizí kódy.
     allstat_backup_codes_delete($pdo, $id);
     allstat_passkeys_delete_all($pdo, $actorId, $id);
