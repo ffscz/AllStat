@@ -2170,6 +2170,9 @@ function allstat_provider_metric_meta(string $providerKey): array
             'orders' => ['label' => t('Objednávky z e-mailů'), 'icon' => 'shopping-cart', 'color' => 'teal', 'tooltip' => t('Objednávky, které e-mailový nástroj připsal kampaním a automatizacím, každá jednou.')],
             'revenue' => ['label' => t('Tržby z e-mailů'), 'icon' => 'banknote', 'color' => 'green', 'tooltip' => t('Hodnota objednávek připsaných e-mailům, každá objednávka jednou.')],
             'subscribers' => ['label' => t('Odběratelé'), 'icon' => 'users', 'color' => 'blue', 'tooltip' => t('Přihlášení odběratelé největšího seznamu, stav k poslednímu dni období.')],
+            // Ecomail: historie odběratelů z kontaktů (lib/ecomail.php), denní počty.
+            'new_contacts' => ['label' => t('Noví odběratelé'), 'icon' => 'user-plus', 'color' => 'green', 'tooltip' => t('Kontakty, které se v období poprvé přihlásily do kteréhokoli seznamu. Kontakt ve více seznamech se počítá jednou. Z historie kontaktů, takže i zpětně před napojením.')],
+            'unsubscribed_contacts' => ['label' => t('Odhlášení odběratelé'), 'icon' => 'user-minus', 'color' => 'orange', 'tooltip' => t('Kontakty, které se v období odhlásily ze seznamu (každý kontakt za den jednou), ze všech kampaní i automatizací.')],
         ],
         'seznam_wmt' => [
             'indexed' => ['label' => t('Indexované'), 'icon' => 'check-circle-2', 'color' => 'green', 'tooltip' => t('Počet stránek webu zařazených v indexu Seznam.cz (aktuální stav k poslednímu dni). Trend ukazuje vývoj, propad = problém s indexací.')],

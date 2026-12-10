@@ -232,15 +232,24 @@ if ($isGenericView) {
         // automatizace s celoživotními čísly, seznamy a segmenty se změnou v období.
         require_once __DIR__ . '/lib/email.php';
         $emailKpis = allstat_get_email_kpis($pdo, (int) $domainId, $viewSourceId, $start, $end, $granularity);
-        $emailCampaigns = allstat_get_email_campaigns($pdo, $viewSourceId, $start, $end, 50);
+        // Zkušební rozesílky (náhled, PDF) se ve výpisu skrývají, ?tests=1 je ukáže.
+        $emailShowTests = (string) ($_GET['tests'] ?? '') === '1';
+        $emailCampaigns = allstat_get_email_campaigns($pdo, $viewSourceId, $start, $end, 100, !$emailShowTests);
+        $emailTestCount = allstat_count_email_test_campaigns($pdo, $viewSourceId, $start, $end);
         $emailAutomations = allstat_get_email_automations($pdo, $viewSourceId, 50);
-        $emailLists = allstat_get_email_snapshots($pdo, $viewSourceId, 'list_subscribed', $start, $end);
+        $emailLists = allstat_get_email_lists($pdo, $viewSourceId, $start, $end);
         $emailSegments = allstat_get_email_snapshots($pdo, $viewSourceId, 'segment_users', $start, $end);
+        $emailFlow = allstat_get_email_contact_flow($pdo, $viewSourceId, $start, $end);
+        $emailSources = allstat_get_email_contact_sources($pdo, $viewSourceId, $start, $end);
+        $emailHealth = allstat_get_email_health($pdo, $viewSourceId);
+        // Detail kampaně nebo automatizace (?campaign=<id>): jen z vybraného napojení.
+        $emailCampaignId = is_string($_GET['campaign'] ?? null) ? mb_substr(trim($_GET['campaign']), 0, 100) : '';
+        $emailDetail = $emailCampaignId !== '' ? allstat_get_email_campaign_detail($pdo, $viewSourceId, $emailCampaignId) : null;
         $emailCurrency = (string) ($emailKpis['currency'] ?? 'CZK');
         $providerPayload = [
             'labels' => $emailKpis['labels'],
             'metrics' => $emailKpis['metrics'],
-            'chartKeys' => ['emails_sent', 'orders'],
+            'chartKeys' => $emailFlow !== null ? ['emails_sent', 'new_contacts'] : ['emails_sent', 'orders'],
             'showChart' => count($emailKpis['labels']) > 1,
             'hasData' => $emailKpis['hasData'] || $emailCampaigns !== [] || $emailAutomations !== [],
         ];

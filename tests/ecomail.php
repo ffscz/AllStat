@@ -7,7 +7,8 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
  * Ecomail proti simulovanému API (žádná síť, žádný klíč): stránkování kampaní po 50, opakování po 429,
  * vyřazení konceptů, naplánovaných a jiných kanálů, den odeslání z UTC (i starý sent_at v místním čase),
  * A/B test, SMS mimo součty e-mailů, konverze podle dne odeslání, automatizace bez srážky id s kampaní,
- * snímky seznamů, opakovaný běh bez zdvojení, test napojení a výpis detailu.
+ * snímky seznamů se zdravím, segmenty, historie odběratelů z kontaktů (bez e-mailů v datech), zdraví účtu,
+ * detail kampaně, opakovaný běh bez zdvojení, test napojení a výpis detailu.
  * Založí dočasnou databázi a na konci ji smaže.
  */
 require_once __DIR__ . '/../lib/helpers.php';
@@ -87,6 +88,23 @@ $pipelines = [
 ];
 $pipelineStats = [1 => $pipeline(700, 7, 12, 8400), 2 => $pipeline(300, 3, 1, 100)];
 $lists = [['id' => 3, 'name' => 'Newsletter', 'from_email' => 'info@example.org'], ['id' => 1, 'name' => 'První seznam'], ['id' => 6, 'name' => 'Newsletter']];
+$segmentsByList = [3 => ['segments' => ['11' => ['id' => 11, 'name' => 'Aktivní', 'count' => 900], '12' => ['id' => 12, 'name' => 'Praha', 'count' => 300]]],
+    6 => ['segments' => ['13' => ['id' => 13, 'name' => 'Aktivní', 'count' => 50]]]];
+// Kontakty: jan je ve dvou seznamech (počítá se jednou, k dřívějšímu přihlášení), eva se odhlásila, zdroj s e-mailem se nesmí uložit.
+$contacts = [
+    3 => ['subscribed' => [
+            ['email' => 'jan@example.org', 'status' => 1, 'subscribed_at' => '2026-11-02 10:00:00', 'unsubscribed_at' => null, 'source' => 'app_form'],
+            // Skutečné API: ISO subscribed_at je o posun Prahy dřív, platí subscribed_at_utc (v Praze 3. 11.).
+            ['email' => 'petr@example.org', 'status' => 1, 'subscribed_at' => '2026-11-02T22:30:00.000000Z', 'subscribed_at_utc' => '2026-11-02 23:30:00', 'unsubscribed_at' => null, 'source' => 'app_import'],
+            ['email' => 'iva@example.org', 'status' => 1, 'subscribed_at' => '2026-11-05 08:00:00', 'unsubscribed_at' => null, 'source' => 'iva@example.org'],
+        ],
+        // Nedoručitelný: zdroj členství přepsaný na sp_log, původ je u kontaktu.
+        'bounced' => [['email' => 'ola@example.org', 'status' => 4, 'subscribed_at' => '2026-11-06T08:00:00.000000Z', 'subscribed_at_utc' => '2026-11-06 09:00:00', 'unsubscribed_at' => null, 'source' => 'sp_log',
+            'subscriber' => ['email' => 'ola@example.org', 'source' => 'app_form']]],
+        'unsubscribed' => [['email' => 'eva@example.org', 'status' => 2, 'subscribed_at' => '2025-01-10 08:00:00', 'unsubscribed_at' => '2026-11-20 09:00:00', 'source' => 'form']],
+    ],
+    6 => ['subscribed' => [['email' => 'JAN@example.org', 'status' => 1, 'subscribed_at' => '2026-11-10 10:00:00', 'unsubscribed_at' => null, 'source' => 'api']]],
+];
 $listCounts = [
     3 => ['unknown' => 0, 'subscribed' => 1502, 'unsubscribed' => 71, 'hard_bounced' => 49, 'complained' => 0, 'unconfirmed' => 2],
     1 => ['unknown' => 0, 'subscribed' => 1, 'unsubscribed' => 1, 'hard_bounced' => 0, 'complained' => 0, 'unconfirmed' => 0],
@@ -96,7 +114,7 @@ $listCounts = [
 $calls = [];
 $rateLimitOnce = false;
 $failures = []; // regulární výraz cesty => HTTP stav, kterým API odpoví
-$GLOBALS['allstat_http_mock'] = static function (string $method, string $url, array $headers, ?string $body) use (&$calls, &$rateLimitOnce, &$failures, &$pipelines, &$campaigns, &$lists, $stats, $stat, $pipelineStats, $listCounts): array {
+$GLOBALS['allstat_http_mock'] = static function (string $method, string $url, array $headers, ?string $body) use (&$calls, &$rateLimitOnce, &$failures, &$pipelines, &$campaigns, &$lists, $stats, $stat, $pipelineStats, $listCounts, $segmentsByList, $contacts): array {
     $calls[] = $url;
     if ($method !== 'GET' || $body !== null) {
         throw new RuntimeException('Ecomail se smí jen číst: ' . $method . ' ' . $url);
@@ -136,6 +154,25 @@ $GLOBALS['allstat_http_mock'] = static function (string $method, string $url, ar
     }
     if ($path === '/lists') {
         return $json(200, $lists);
+    }
+    if (preg_match('~^/lists/(\d+)/segments$~', $path, $m)) {
+        return isset($segmentsByList[(int) $m[1]]) ? $json(200, $segmentsByList[(int) $m[1]]) : $json(200, ['segments' => []]);
+    }
+    if (preg_match('~^/lists/(\d+)/subscribers$~', $path, $m)) {
+        $rows = $contacts[(int) $m[1]][(string) ($q['status'] ?? 'subscribed')] ?? [];
+        $perPage = (int) ($q['per_page'] ?? 20);
+        $page = array_slice($rows, ((int) ($q['page'] ?? 1) - 1) * $perPage, $perPage);
+        return $json(200, ['data' => $page, 'total' => count($rows), 'per_page' => $perPage]);
+    }
+    if ($path === '/domains') {
+        return $json(200, [['name' => 'example.org', 'valid' => true, 'blocked' => false, 'type' => 'sending'], ['name' => 'stara.example', 'valid' => false, 'blocked' => false, 'type' => 'sending']]);
+    }
+    if ($path === '/transactional/stats') {
+        return $json(404, ['message' => 'Transactional not enabled']);
+    }
+    if ($path === '/transactional/stats/doi') {
+        return $json(200, ['stats' => ['open_rate' => 70, 'click_rate' => 60, 'count_injected' => 100, 'count_delivered' => 98, 'count_unique_rendered' => 70,
+            'count_unique_clicked' => 60, 'count_bounce' => 2, 'count_spam_complaint' => 0, 'count_rejected' => 0]]);
     }
     if (preg_match('~^/lists/(\d+)$~', $path, $m) && isset($listCounts[(int) $m[1]])) {
         return $json(200, ['list' => ['id' => $m[1], 'active_subscribers' => $listCounts[(int) $m[1]]['subscribed']], 'subscribers' => $listCounts[(int) $m[1]]]);
@@ -222,6 +259,30 @@ try {
         'snímek seznamů podle názvu, stejný název odlišený číslem seznamu');
     check($day('list_unsubscribed', $today, 'Newsletter') === 71.0 && $day('list_total', $today, 'Newsletter') === 1624.0, 'odhlášení a kontakty seznamu ve všech stavech');
     check($day('automation_sent_total', $today) === 1000.0, 'snímek odeslaných e-mailů automatizací');
+    check($day('list_unconfirmed', $today, 'Newsletter') === 2.0 && $day('list_bounced', $today, 'Newsletter') === 49.0 && $day('list_complained', $today, 'Newsletter') === 0.0,
+        'zdraví seznamu: nepotvrzení, nedoručitelní, stížnosti');
+    check($day('segment_users', $today, 'Aktivní') === 900.0 && $day('segment_users', $today, 'Praha') === 300.0 && $day('segment_users', $today, 'Aktivní (Newsletter (#6))') === 50.0,
+        'segmenty s počty, stejný název v jiném seznamu odlišený');
+    check($day('new_contacts', '2026-11-02') === 1.0 && $day('new_contacts', '2026-11-03') === 1.0 && $day('new_contacts', '2026-11-10') === 0.0 && $day('new_contacts', '2026-11-05') === 1.0,
+        'noví kontakty podle prvního přihlášení v zóně aplikace, kontakt ve dvou seznamech jednou');
+    check($day('new_contacts_source', '2026-11-02', 'form') === 1.0 && $day('new_contacts_source', '2026-11-03', 'import') === 1.0 && $day('new_contacts_source', '2026-11-05', 'other') === 1.0,
+        'zdroj přihlášení, zdroj s e-mailem jako jiný (other)');
+    check(!str_contains(allstat_ecomail_error(['status' => 200, 'json' => null, 'body' => '{"data":[{"email":"jan.novak@example.org']), '@'), 'useknutá odpověď 200: tělo s e-mailem se do hlášky nedostane');
+    check(allstat_ecomail_source_label('Jan Novák +420777123456') === 'other' && allstat_ecomail_source_label('https://x.cz/f?u=1') === 'other'
+        && allstat_ecomail_source_label('Form') === 'form' && allstat_ecomail_source_label('app_form') === 'form' && allstat_ecomail_source_label(null) === 'unknown'
+        && allstat_ecomail_source_label('sp_log') === 'unknown', 'zdroj: jen krátké kódy, volný text jako other, sjednocená velikost písmen');
+    check($day('new_contacts', '2026-11-06') === 1.0 && $day('new_contacts_source', '2026-11-06', 'form') === 1.0 && $day('new_contacts_source', '2026-11-06', 'sp_log') === 0.0,
+        'nedoručitelný kontakt: zdroj z kontaktu místo sp_log');
+    check(allstat_email_source_name('form') === 'Formulář' && allstat_email_source_name('api') === 'API' && allstat_email_source_name('jiny') === 'jiny', 'čitelné názvy zdrojů');
+    check($day('unsubscribed_contacts', '2026-11-20') === 1.0 && $sum('unsubscribed_contacts') === 1.0, 'odhlášení podle dne odhlášení');
+    $healthDim = ALLSTAT_EMAIL_HEALTH_DIMENSION;
+    check($day('domain_status', $today, 'example.org') === 1.0 && $day('domain_status', $today, 'stara.example') === 0.0 && $day('doi_delivered', $today, $healthDim) === 98.0
+        && $day('doi_unique_clicks', $today, $healthDim) === 60.0 && $sum('trans_delivered', $healthDim) === 0.0, 'zdraví účtu: domény, potvrzovací e-maily, transakční nezapnuté bez chyby');
+    $cx = json_decode((string) $row('101')['extra_json'], true);
+    check(($cx['archive_url'] ?? '') === 'https://firma.ecomailapp.cz/campaigns/render/101/hash' && ($cx['list_ids'] ?? []) === [3], 'webová verze a cílové seznamy kampaně');
+    $det = allstat_get_email_campaign_detail($pdo, 22, '101');
+    check($det !== null && $det['lists'] === ['Newsletter'] && $det['machine_opens'] === 5 && $det['links'][0]['clicks'] === 10 && $det['clicks_per_clicker'] === 3.0,
+        'detail kampaně: názvy seznamů, strojová otevření, odkazy, prokliky na klikajícího');
 
     echo "Opakovaný běh\n";
     $state = static fn (): array => [$sum('emails_sent'), $sum('orders'), $sum('revenue'), (int) $pdo->query('SELECT COUNT(*) FROM email_campaigns WHERE connection_id = 22')->fetchColumn(),
@@ -311,12 +372,22 @@ try {
     $emailLists = allstat_get_email_snapshots($pdo, 22, 'list_subscribed', '2026-11-01', $today);
     $emailSegments = allstat_get_email_snapshots($pdo, 22, 'segment_users', '2026-11-01', $today);
     $emailCurrency = 'CZK';
+    $emailLists = allstat_get_email_lists($pdo, 22, '2026-11-01', $today);
+    $emailDetail = allstat_get_email_campaign_detail($pdo, 22, '101');
+    $emailFlow = allstat_get_email_contact_flow($pdo, 22, '2026-11-01', '2026-11-30');
+    $emailSources = allstat_get_email_contact_sources($pdo, 22, '2026-11-01', '2026-11-30');
+    $emailHealth = allstat_get_email_health($pdo, 22);
+    $emailTestCount = 1;
+    check($emailFlow === ['new_contacts' => 4.0, 'unsubscribed' => 1.0, 'net' => 3.0] && count($emailSources) === 3, 'souhrn odběratelů a zdrojů v listopadu');
+    check($emailHealth['doi']['click_rate'] === round(60 / 98 * 100, 1) && $emailHealth['trans'] === null && count($emailHealth['domains']) === 2, 'zdraví účtu pro zobrazení');
     set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { throw new ErrorException($msg, 0, $no, $file, $line); });
     ob_start();
     include __DIR__ . '/../views/provider/ecomail.php';
     $html = (string) ob_get_clean();
     restore_error_handler();
     check(str_contains($html, 'Listopad 2') && str_contains($html, 'Opuštěný košík') && str_contains($html, 'Newsletter (#6)') && !str_contains($html, 'Uvítací série'), 'výpis detailu bez varování PHP');
+    check(str_contains($html, 'id="kampan"') && str_contains($html, 'example.org/akce') && str_contains($html, 'Odkud se noví přihlásili') && str_contains($html, 'Zdraví účtu')
+        && str_contains($html, 'campaign=101'), 'detail kampaně, zdroje přihlášení, zdraví účtu a odkazy na detail');
     check(!preg_match('/[\x{2014}\x{2022}\x{00B7}]/u', $html), 'výpis bez dlouhé pomlčky a puntíků');
 
     echo "Retence\n";

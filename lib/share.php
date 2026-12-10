@@ -1621,14 +1621,19 @@ function allstat_share_email_data(PDO $pdo, int $connectionId, string $start, st
         'summary' => allstat_get_email_summary($pdo, $connectionId, $start, $end),
         'previous' => allstat_get_email_summary($pdo, $connectionId, $prevStart, $prevEnd) + ['start' => $prevStart, 'end' => $prevEnd],
         'other_currencies' => $otherCurrencies,
-        'campaigns' => array_map('allstat_share_email_sms_rates', allstat_get_email_campaigns($pdo, $connectionId, $start, $end, 100)),
+        'campaigns' => array_map('allstat_share_email_sms_rates', allstat_get_email_campaigns($pdo, $connectionId, $start, $end, 100, true)),
+        'test_campaigns' => allstat_count_email_test_campaigns($pdo, $connectionId, $start, $end),
         'campaigns_total' => (int) ($total['n'] ?? 0),
         'best' => allstat_share_email_best($pdo, $connectionId, $start, $end),
         'automations' => array_map('allstat_share_email_sms_rates', allstat_get_email_automations($pdo, $connectionId, 50)),
         'subscribers' => allstat_share_email_state($pdo, $connectionId, 'subscribers', $start, $end),
         'automation_sent' => allstat_share_email_state($pdo, $connectionId, 'automation_sent_total', $start, $end),
-        'lists' => allstat_get_email_snapshots($pdo, $connectionId, 'list_subscribed', $start, $end),
+        'lists' => allstat_get_email_lists($pdo, $connectionId, $start, $end),
         'segments' => allstat_get_email_snapshots($pdo, $connectionId, 'segment_users', $start, $end),
+        'contact_flow' => allstat_get_email_contact_flow($pdo, $connectionId, $start, $end),
+        'contact_flow_previous' => allstat_get_email_contact_flow($pdo, $connectionId, $prevStart, $prevEnd),
+        'contact_sources' => allstat_get_email_contact_sources($pdo, $connectionId, $start, $end, 10),
+        'health' => allstat_get_email_health($pdo, $connectionId),
     ];
 }
 
@@ -1646,7 +1651,7 @@ function allstat_share_email_best(PDO $pdo, int $connectionId, string $start, st
 {
     $cols = 'campaign_id, kind, name, subject, state, metric_date, sent_at, utm_campaign, recipients, delivered, opens, unique_opens, clicks, unique_clicks,
         bounces, spam_complaints, unsubscribes, orders, revenue, currency, stats_at';
-    $where = 'connection_id = ? AND stats_at IS NOT NULL AND metric_date BETWEEN ? AND ?';
+    $where = 'connection_id = ? AND stats_at IS NOT NULL AND metric_date BETWEEN ? AND ? AND recipients >= ' . ALLSTAT_EMAIL_TEST_MAX_RECIPIENTS;
     $params = [$connectionId, $start, $end];
     $basis = 'CASE WHEN delivered > 0 THEN delivered ELSE recipients END';
     $byClick = static fn (string $extra): array => allstat_fetch_all($pdo, "SELECT $cols FROM email_campaigns
@@ -1742,9 +1747,11 @@ function allstat_share_section_email(PDO $pdo, int $domainId, int $viewSourceId,
     ];
     $campaignCols = ['Odesláno', 'Kampaň', 'Předmět', 'Druh', 'Příjemci (e-mailů nebo SMS)', 'Otevření', 'Proklik', 'Odhlášení', 'Objednávky', 'Tržby', 'UTM kampaň'];
     $campaigns = $d['campaigns'];
+    // Zkušební rozesílky výpis skrývá, celkový počet je proto bez nich.
+    $listedTotal = max(count($campaigns), (int) $d['campaigns_total'] - (int) ($d['test_campaigns'] ?? 0));
     if ($campaigns) {
         $payload['sections'][] = [
-            'title' => 'Kampaně odeslané v období (' . $d['campaigns_total'] . ($d['campaigns_total'] > count($campaigns) ? ', zobrazeno ' . count($campaigns) . ' nejnovějších' : '') . '; objednávky a tržby jednotlivých kampaní nesčítej)',
+            'title' => 'Kampaně odeslané v období (' . $listedTotal . ($listedTotal > count($campaigns) ? ', zobrazeno ' . count($campaigns) . ' nejnovějších' : '') . '; objednávky a tržby jednotlivých kampaní nesčítej)',
             'cols' => $campaignCols,
             'rows' => array_map($campaignRow, $campaigns),
         ];

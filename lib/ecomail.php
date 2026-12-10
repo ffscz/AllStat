@@ -10,8 +10,13 @@
  * nedává: denní orders a revenue jsou podle dne odeslání kampaně. Měnu konverzí API neuvádí.
  * Časy v API jsou v UTC, jen sent_at byl u kampaní do poloviny 2026 v místním čase. Den odeslání proto bere
  * changed_at (vždy UTC, sedí na první odeslaný e-mail v logu kampaně), sent_at jen když changed_at chybí.
- * Seznamy: GET /lists/{id} dává jen dnešní počty, vývoj odběratelů vzniká denními snímky od napojení.
- * Velikost segmentů API nedává. Ukládají se jen počty, žádné e-maily ani jména kontaktů. Ukládání: lib/email.php.
+ * Seznamy: GET /lists/{id} dává jen dnešní počty podle stavu, vývoj vzniká denními snímky od napojení.
+ * Segmenty: GET /lists/{id}/segments (název a počet), denní snímek.
+ * Historie odběratelů: GET /lists/{id}/subscribers?status=… (subscribed_at_utc, unsubscribed_at_utc, source) se jednou denně
+ * projde celá a uloží se jen denní počty: noví kontakty (první přihlášení do kteréhokoli seznamu), podle zdroje,
+ * a odhlášení. E-maily slouží jen v paměti k odstranění duplicit mezi seznamy, nic z kontaktu se neukládá.
+ * Zdraví účtu (jednou denně): GET /domains, /transactional/stats a /transactional/stats/doi (posledních 6 měsíců).
+ * Ukládají se jen počty, žádné e-maily ani jména kontaktů. Ukládání: lib/email.php.
  */
 
 require_once __DIR__ . '/email.php';
@@ -27,6 +32,10 @@ const ALLSTAT_ECOMAIL_PIPELINE_PREFIX = 'pipeline-';
 const ALLSTAT_ECOMAIL_TOP = 10;
 /** Po tolika selháních za sebou (5xx, timeout) API nejspíš nejede, zbytek kampaní dostane další běh. */
 const ALLSTAT_ECOMAIL_MAX_FAILURES = 3;
+/** Kontakty seznamu po stránkách (API dovolí až 5 000). */
+const ALLSTAT_ECOMAIL_CONTACTS_PER_PAGE = 1000;
+/** Stavy kontaktů v seznamu: všechny, aby šlo dohledat přihlášení i u později odhlášených a nedoručitelných. */
+const ALLSTAT_ECOMAIL_CONTACT_STATUSES = ['subscribed', 'unsubscribed', 'not_confirmed', 'bounced', 'complained'];
 
 /**
  * Jedno volání API s odstupem od předchozího a opakováním při překročení limitu (429), nejdéle do $deadline
@@ -71,6 +80,10 @@ function allstat_ecomail_error(array $resp): string
     }
     if ($status === 429) {
         return t('Ecomail API HTTP 429: překročený limit 1 000 dotazů za minutu, zbytek doplní další běh.');
+    }
+    if ($status >= 200 && $status < 300) {
+        // Úspěšný kód s nečitelným tělem: tělo může nést kontakty (useknutá odpověď), do hlášky ho nedávat.
+        return 'Ecomail API HTTP ' . $status . ': ' . t('neplatná odpověď');
     }
     $json = is_array($resp['json'] ?? null) ? $resp['json'] : [];
     $parts = isset($json['message']) && is_scalar($json['message']) ? [(string) $json['message']] : [];
@@ -169,7 +182,7 @@ function allstat_ecomail_campaign_fields(array $c, string $kind): ?array
  * Statistiky kampaně nebo automatizace → sloupce email_campaigns. Doručené: kampaň má delivery (= inject - bounce),
  * automatizace jen míru, proto inject - bounce. Konverze přicházejí se statistikami, proto i orders_at.
  */
-function allstat_ecomail_stats_fields(array $s): array
+function allstat_ecomail_stats_fields(array $s, array $meta = []): array
 {
     $n = static fn (string $k): int => max(0, (int) ($s[$k] ?? 0));
     $recipients = $n('inject') ?: $n('send');
@@ -187,19 +200,52 @@ function allstat_ecomail_stats_fields(array $s): array
         'unsubscribes' => $n('unsub'),
         'orders' => $n('conversions'),
         'revenue' => round(max(0.0, (float) ($s['conversions_value'] ?? 0)), 2),
-        'extra_json' => allstat_ecomail_extra($s),
+        'extra_json' => allstat_ecomail_extra($s, $meta),
         'stats_at' => $now,
         'orders_at' => $now,
     ];
 }
 
 /**
+ * Údaje kampaně ze seznamu kampaní pro detail: webová verze (veřejný náhled e-mailu) a cílové seznamy (id).
+ * Odkaz jen https a jen bez znaku @ (náhled patří kampani, ne kontaktu).
+ */
+function allstat_ecomail_campaign_meta(array $c): array
+{
+    $meta = [];
+    $url = trim((string) ($c['archive_url'] ?? ''));
+    if (preg_match('#^https://[^\s@]+$#i', $url) && stripos($url, '%40') === false && mb_strlen($url) <= 300) {
+        $meta['archive_url'] = $url;
+    }
+    $lists = $c['recepient_lists'] ?? $c['recipient_lists'] ?? null;
+    if (is_string($lists)) {
+        $lists = json_decode($lists, true);
+    }
+    $ids = [];
+    foreach (is_array($lists) ? $lists : [] as $k => $v) {
+        if (is_numeric($v)) {
+            $ids[] = (int) $v;
+        } elseif ($k === 'lists' && is_array($v)) {
+            $ids = array_merge($ids, array_map('intval', array_filter($v, 'is_numeric')));
+        } elseif (is_array($v) && is_numeric($v['list'] ?? $v['list_id'] ?? null)) {
+            $ids[] = (int) ($v['list'] ?? $v['list_id']);
+        }
+    }
+    $ids = array_values(array_unique(array_filter($ids, static fn (int $i): bool => $i > 0)));
+    if ($ids) {
+        $meta['list_ids'] = array_slice($ids, 0, 20);
+    }
+
+    return $meta;
+}
+
+/**
  * Doplňky statistik do extra_json: strojová otevření (Ecomail za strojová nepočítá Gmail proxy), odrazy,
  * u automatizací spuštění a dokončení, nejklikanější odkazy, poštovní klienti, systémy a země (jen počty).
  */
-function allstat_ecomail_extra(array $s): ?string
+function allstat_ecomail_extra(array $s, array $meta = []): ?string
 {
-    $extra = [];
+    $extra = $meta;
     foreach (['total_user_open' => 'human_opens', 'machine_open' => 'machine_opens', 'prefetched' => 'prefetched_opens', 'proxy' => 'proxy_opens',
         'soft_bounce' => 'soft_bounces', 'hard_bounce' => 'hard_bounces', 'triggered' => 'triggered', 'ended' => 'ended'] as $from => $to) {
         if (isset($s[$from]) && is_numeric($s[$from])) {
@@ -377,7 +423,7 @@ function allstat_engine_ecomail(PDO $pdo, array $config, array $connection, stri
         }
         $failedInRow = 0;
         allstat_email_undefer($pdo, $connectionId, $id);
-        $fields = allstat_ecomail_stats_fields($resp['json']['stats']);
+        $fields = allstat_ecomail_stats_fields($resp['json']['stats'], isset($campaigns[(int) $id]) ? allstat_ecomail_campaign_meta($campaigns[(int) $id]) : []);
         if ($fields['recipients'] === 0 && (int) ($known[$id]['recipients'] ?? 0) > 0) {
             // Prázdné statistiky dřív odeslané kampaně nepřepíšou uložená čísla.
             $fields = ['stats_at' => $now, 'orders_at' => $now];
@@ -391,7 +437,7 @@ function allstat_engine_ecomail(PDO $pdo, array $config, array $connection, stri
         $notes .= ', ' . mb_substr($lastError, 0, 100);
     }
 
-    // 4) Seznamy kontaktů: jednou denně, jen když zbývá čas.
+    // 4) Seznamy kontaktů a segmenty: jednou denně, jen když zbývá čas.
     $lists = 0;
     $hasToday = (bool) allstat_fetch_one($pdo, "SELECT 1 FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ? AND metric_key = 'subscribers' AND dimension = '' LIMIT 1", [(int) $connection['domain_id'], $connectionId, $today]);
     if (!$hasToday && microtime(true) < $deadline) {
@@ -402,6 +448,27 @@ function allstat_engine_ecomail(PDO $pdo, array $config, array $connection, stri
             $notes .= ', seznamy: ' . mb_substr($e->getMessage(), 0, 80);
         }
     }
+
+    // 5) Zdraví účtu (pár lehkých dotazů) a historie odběratelů z kontaktů (celý průchod, u velkých účtů dlouhý):
+    // každé jednou denně, zdraví první. Historie má jeden pokus denně: nedokončená nebo chybná by jinak při každém
+    // běhu znovu spálila celý zbytek času. Chyba neblokuje zbytek syncu.
+    foreach (['health' => 'allstat_ecomail_account_health', 'contacts' => 'allstat_ecomail_contact_history'] as $task => $fn) {
+        if (allstat_email_day_done($pdo, $connectionId, $task) === $today || microtime(true) > $deadline) {
+            continue;
+        }
+        if ($task === 'contacts') {
+            if (allstat_email_day_done($pdo, $connectionId, 'contacts_try') === $today) {
+                continue;
+            }
+            allstat_email_day_mark($pdo, $connectionId, 'contacts_try', $today);
+        }
+        try {
+            $note = $fn($pdo, $connection, $base, $key, $today, $deadline);
+            $notes .= $note;
+        } catch (RuntimeException $e) {
+            $notes .= ', ' . ($task === 'contacts' ? 'historie odběratelů' : 'zdraví účtu') . ': ' . mb_substr($e->getMessage(), 0, 80);
+        }
+    }
     // Smazané automatizace zůstávají v součtu, jinak by celoživotní počet klesl a přírůstek vyšel záporný.
     $autoTotal = allstat_fetch_one($pdo, "SELECT COUNT(*) AS n, COALESCE(SUM(recipients), 0) AS sent FROM email_campaigns
         WHERE connection_id = ? AND kind = 'automation' AND stats_at IS NOT NULL", [$connectionId]);
@@ -409,7 +476,7 @@ function allstat_engine_ecomail(PDO $pdo, array $config, array $connection, stri
         allstat_email_snapshot($pdo, $connection, $today, 'automation_sent_total', (float) $autoTotal['sent']);
     }
 
-    // 5) Denní metriky z kampaní, konverze podle dne odeslání.
+    // 6) Denní metriky z kampaní, konverze podle dne odeslání.
     $daily = allstat_email_rebuild_daily($pdo, $connection, false);
     if ($failed > 0 && $statsDone === 0) {
         throw new RuntimeException($lastError);
@@ -440,6 +507,8 @@ function allstat_ecomail_snapshots(PDO $pdo, array $connection, string $base, st
     $complete = true;
     $maxSubscribed = null;
     $names = [];
+    $segmentNames = [];
+    $byId = [];
     foreach ($all as $list) {
         $id = (int) ($list['id'] ?? 0);
         if ($id <= 0) {
@@ -455,6 +524,7 @@ function allstat_ecomail_snapshots(PDO $pdo, array $connection, string $base, st
             $name .= ' (#' . $id . ')';
         }
         $names[$name] = true;
+        $byId[$id] = $name;
         try {
             $counts = allstat_ecomail_get($base, $key, '/lists/' . $id, [], $deadline)['subscribers'] ?? null;
         } catch (RuntimeException $e) {
@@ -472,14 +542,241 @@ function allstat_ecomail_snapshots(PDO $pdo, array $connection, string $base, st
         allstat_email_snapshot($pdo, $connection, $today, 'list_subscribed', $subscribed, $name);
         allstat_email_snapshot($pdo, $connection, $today, 'list_unsubscribed', (float) ($counts['unsubscribed'] ?? 0), $name);
         allstat_email_snapshot($pdo, $connection, $today, 'list_total', (float) array_sum(array_filter($counts, 'is_numeric')), $name);
+        // Zdraví seznamu: nepotvrzení (double opt-in), nedoručitelní, stížnosti na spam.
+        $num = static fn (string $k): float => (float) (is_numeric($counts[$k] ?? null) ? $counts[$k] : 0);
+        allstat_email_snapshot($pdo, $connection, $today, 'list_unconfirmed', $num('unconfirmed'), $name);
+        allstat_email_snapshot($pdo, $connection, $today, 'list_bounced', $num('hard_bounced') + $num('soft_bounced'), $name);
+        allstat_email_snapshot($pdo, $connection, $today, 'list_complained', $num('complained'), $name);
         $maxSubscribed = max($maxSubscribed ?? 0, $subscribed);
         $lists++;
+
+        // Segmenty seznamu: název a počet. Chyba segmentů neblokuje seznamy (účet je nemusí používat).
+        try {
+            $segments = allstat_ecomail_get($base, $key, '/lists/' . $id . '/segments', [], $deadline);
+        } catch (RuntimeException) {
+            continue;
+        }
+        $segments = is_array($segments['segments'] ?? null) ? $segments['segments'] : $segments;
+        foreach ($segments as $segId => $segment) {
+            if (!is_array($segment) || !is_numeric($segment['count'] ?? null)) {
+                continue;
+            }
+            $segName = mb_substr(trim((string) ($segment['name'] ?? '')) ?: '#' . ($segment['id'] ?? $segId), 0, 100);
+            if (isset($segmentNames[$segName])) {
+                $segName = mb_substr($segName, 0, 80) . ' (' . $name . ')';
+            }
+            $segmentNames[$segName] = true;
+            allstat_email_snapshot($pdo, $connection, $today, 'segment_users', (float) $segment['count'], $segName);
+        }
     }
     if ($complete && $failed === 0 && $maxSubscribed !== null) {
         allstat_email_snapshot($pdo, $connection, $today, 'subscribers', $maxSubscribed);
     }
+    if ($byId) {
+        // Názvy seznamů podle id pro detail kampaně (cílové seznamy má kampaň jen jako id).
+        allstat_email_setting_put($pdo, 'email.lists.' . (int) $connection['id'], json_encode($byId, JSON_UNESCAPED_UNICODE | JSON_FORCE_OBJECT));
+    }
 
     return [$lists, ($failed > 0 ? sprintf(', %d seznamů selhalo', $failed) : '') . ($complete ? '' : ', seznamy nedokončené (doplní další běh)')];
+}
+
+/**
+ * Historie odběratelů z kontaktů všech seznamů: denní počty nových kontaktů (první přihlášení do kteréhokoli
+ * seznamu, takže kontakt ve více seznamech se počítá jednou), nových podle zdroje a odhlášených (kontakt a den
+ * jednou). Projde se vše a přepočítá celé, protože API časovou řadu nedává. Zapíše se jen kompletní průchod;
+ * neúplný (termín, chyba, nečekaná odpověď) nechá data beze změny a další pokus je až zítra (volající).
+ * Stránkování podle last_page z odpovědi. E-mail slouží jen v paměti jako binární otisk, nikdy ne v hlášce.
+ * Paměť: kontakt = 16 B klíč + int (den × 32 + index zdroje), aby se vešly i stovky tisíc kontaktů.
+ */
+function allstat_ecomail_contact_history(PDO $pdo, array $connection, string $base, string $key, string $today, float $deadline): string
+{
+    $lists = allstat_ecomail_items(allstat_ecomail_get($base, $key, '/lists', [], $deadline));
+    $first = [];     // otisk => Ymd × 32 + index zdroje
+    $unsub = [];     // otisk . Ymd => true
+    $sources = ['other' => 0];   // zdroj => index (nejvýš 32, další spadnou do other)
+    foreach ($lists as $list) {
+        $listId = (int) ($list['id'] ?? 0);
+        if ($listId <= 0) {
+            continue;
+        }
+        foreach (ALLSTAT_ECOMAIL_CONTACT_STATUSES as $status) {
+            for ($page = 1; $page <= 10000; $page++) {
+                if (microtime(true) > $deadline) {
+                    return ', historie odběratelů nedokončená (zkusí se zítra)';
+                }
+                $resp = allstat_ecomail_request($base, $key, '/lists/' . $listId . '/subscribers',
+                    ['status' => $status, 'per_page' => ALLSTAT_ECOMAIL_CONTACTS_PER_PAGE, 'page' => $page], $deadline);
+                $code = (int) $resp['status'];
+                if ($code === 404 && $page === 1) {
+                    continue 2; // seznam mezitím smazaný
+                }
+                if ($code !== 200) {
+                    throw new RuntimeException(allstat_ecomail_error($resp));
+                }
+                $json = $resp['json'];
+                if (!is_array($json) || (!array_is_list($json) && !is_array($json['data'] ?? null))) {
+                    // Tělo může nést kontakty (useknutá odpověď), do hlášky nikdy.
+                    throw new RuntimeException(t('Ecomail API vrátil neplatnou odpověď u kontaktů seznamu, historie se nezapsala.'));
+                }
+                $rows = allstat_ecomail_items($json);
+                foreach ($rows as $row) {
+                    $email = strtolower(trim((string) ($row['email'] ?? $row['subscriber']['email'] ?? '')));
+                    if ($email === '') {
+                        continue;
+                    }
+                    $hash = md5($email, true);
+                    // Skutečné UTC je v *_at_utc; ISO subscribed_at je o posun Prahy dřív (ověřeno 10. 12. 2026).
+                    $sub = allstat_ecomail_time($row['subscribed_at_utc'] ?? null) ?? allstat_ecomail_time($row['subscribed_at'] ?? null);
+                    if ($sub !== null) {
+                        $day = (int) $sub->format('Ymd');
+                        if (!isset($first[$hash]) || $day < intdiv($first[$hash], 32)) {
+                            // U nedoručitelných přepíše Ecomail zdroj členství na sp_log, původ zůstává u kontaktu.
+                            $source = $row['source'] ?? null;
+                            if (!is_string($source) || trim($source) === '' || $source === 'sp_log') {
+                                $source = $row['subscriber']['source'] ?? null;
+                            }
+                            $label = allstat_ecomail_source_label($source);
+                            if (!isset($sources[$label]) && count($sources) < 32) {
+                                $sources[$label] = count($sources);
+                            }
+                            $first[$hash] = $day * 32 + ($sources[$label] ?? 0);
+                        }
+                    }
+                    $out = allstat_ecomail_time($row['unsubscribed_at_utc'] ?? null) ?? allstat_ecomail_time($row['unsubscribed_at'] ?? null);
+                    if ($out !== null) {
+                        $unsub[$hash . $out->format('Ymd')] = true;
+                    }
+                }
+                $lastPage = is_numeric($json['last_page'] ?? null) ? (int) $json['last_page'] : null;
+                if ($lastPage !== null ? $page >= $lastPage : count($rows) < ALLSTAT_ECOMAIL_CONTACTS_PER_PAGE) {
+                    break;
+                }
+                if ($rows === []) {
+                    throw new RuntimeException(t('Ecomail API vrátil prázdnou stránku kontaktů před koncem, historie se nezapsala.'));
+                }
+            }
+        }
+    }
+
+    $names = array_flip($sources);
+    $retention = allstat_email_retention_start($pdo);
+    $toDay = static fn (int $ymd): string => sprintf('%04d-%02d-%02d', intdiv($ymd, 10000), intdiv($ymd, 100) % 100, $ymd % 100);
+    $newByDay = [];
+    $bySource = [];
+    foreach ($first as $packed) {
+        $day = $toDay(intdiv($packed, 32));
+        if ($day < $retention || $day > $today) {
+            continue;
+        }
+        $source = $names[$packed % 32] ?? 'other';
+        $newByDay[$day] = ($newByDay[$day] ?? 0) + 1;
+        $bySource[$day][$source] = ($bySource[$day][$source] ?? 0) + 1;
+    }
+    unset($first);
+    $unsubByDay = [];
+    foreach ($unsub as $k => $_) {
+        $day = $toDay((int) substr((string) $k, 16));
+        if ($day >= $retention && $day <= $today) {
+            $unsubByDay[$day] = ($unsubByDay[$day] ?? 0) + 1;
+        }
+    }
+    unset($unsub);
+
+    $domainId = (int) $connection['domain_id'];
+    $connectionId = (int) $connection['id'];
+    $stmt = allstat_pm_statement($pdo);
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_key IN ('" . implode("','", ALLSTAT_EMAIL_CONTACT_KEYS) . "')")
+            ->execute([$domainId, $connectionId]);
+        foreach ($newByDay as $day => $n) {
+            allstat_pm_put($stmt, $domainId, (int) $connection['source_id'], $connectionId, (string) $day, 'new_contacts', (float) $n);
+            foreach ($bySource[$day] as $source => $m) {
+                allstat_pm_put($stmt, $domainId, (int) $connection['source_id'], $connectionId, (string) $day, 'new_contacts_source', (float) $m, (string) $source);
+            }
+        }
+        foreach ($unsubByDay as $day => $n) {
+            allstat_pm_put($stmt, $domainId, (int) $connection['source_id'], $connectionId, (string) $day, 'unsubscribed_contacts', (float) $n);
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+    allstat_email_day_mark($pdo, $connectionId, 'contacts', $today);
+
+    return sprintf(', historie odběratelů: %d nových v období retence', array_sum($newByDay));
+}
+
+/**
+ * Zdroj přihlášení kontaktu jako dimenze. Ecomail plní kódy app_form, app_import, api, u odrazů sp_log;
+ * předpona app_ se zahodí (form, import). Integrace přes API mohou poslat volný text (jméno, telefon, adresu),
+ * proto projde jen krátký kód z malých písmen, číslic a podtržítka, jinak „other“; prázdný a sp_log „unknown“.
+ */
+function allstat_ecomail_source_label(mixed $source): string
+{
+    $label = is_scalar($source) ? strtolower(trim((string) $source)) : '';
+    if ($label === '' || $label === 'sp_log') {
+        return 'unknown';
+    }
+    if (str_starts_with($label, 'app_')) {
+        $label = substr($label, 4);
+    }
+
+    return preg_match('/^[a-z][a-z0-9_]{0,29}$/', $label) ? $label : 'other';
+}
+
+/**
+ * Zdraví účtu jednou denně: ověřené odesílací domény a souhrn transakčních a potvrzovacích (double opt-in)
+ * e-mailů za posledních 6 měsíců (Ecomail jinou délku nedává). Každá část zvlášť: účet bez transakčních
+ * e-mailů vrací chybu jen u té části. Snímky: domain_status (dimenze = doména; 1 ověřená, 0 neověřená,
+ * -1 blokovaná), trans_* a doi_* (počty za 6 měsíců, dimenze ALLSTAT_EMAIL_HEALTH_DIMENSION, aby je součty dimenze '' nesčítaly).
+ */
+function allstat_ecomail_account_health(PDO $pdo, array $connection, string $base, string $key, string $today, float $deadline): string
+{
+    $parts = [];
+    $transient = false;
+    // Trvalé odmítnutí (403, 404: účet část nemá nebo klíč na ni nemá právo) den uzavře, jiné chyby (5xx, 429,
+    // výpadek) ne: neúplný snímek by na den schoval kartu, další běh to zkusí znovu.
+    $permanent = static fn (RuntimeException $e): bool => (bool) preg_match('/HTTP (400|403|404|422)\b/', $e->getMessage());
+    try {
+        foreach (allstat_ecomail_items(allstat_ecomail_get($base, $key, '/domains', [], $deadline)) as $domain) {
+            $name = strtolower(trim((string) ($domain['name'] ?? $domain['domain'] ?? '')));
+            if ($name === '' || str_contains($name, '@') || mb_strlen($name) > 100) {
+                continue;
+            }
+            $value = !empty($domain['blocked']) ? -1.0 : (!empty($domain['valid']) ? 1.0 : 0.0);
+            allstat_email_snapshot($pdo, $connection, $today, 'domain_status', $value, $name);
+        }
+        $parts[] = 'domény';
+    } catch (RuntimeException $e) {
+        // bez domén (nebo bez práva klíče) se karta jen neukáže
+        $transient = $transient || !$permanent($e);
+    }
+    foreach (['trans' => '/transactional/stats', 'doi' => '/transactional/stats/doi'] as $prefix => $path) {
+        try {
+            $stats = allstat_ecomail_get($base, $key, $path, [], $deadline);
+        } catch (RuntimeException $e) {
+            $transient = $transient || !$permanent($e);
+            continue;
+        }
+        $stats = is_array($stats['stats'] ?? null) ? $stats['stats'] : $stats;
+        foreach (['count_delivered' => 'delivered', 'count_unique_rendered' => 'unique_opens', 'count_unique_clicked' => 'unique_clicks',
+            'count_bounce' => 'bounces', 'count_spam_complaint' => 'spam_complaints', 'count_rejected' => 'rejected'] as $from => $to) {
+            if (is_numeric($stats[$from] ?? null)) {
+                allstat_email_snapshot($pdo, $connection, $today, $prefix . '_' . $to, max(0.0, (float) $stats[$from]), ALLSTAT_EMAIL_HEALTH_DIMENSION);
+            }
+        }
+        $parts[] = $prefix === 'trans' ? 'transakční' : 'potvrzovací';
+    }
+    if ($transient) {
+        return ', zdraví účtu neúplné (doplní další běh)';
+    }
+    allstat_email_day_mark($pdo, (int) $connection['id'], 'health', $today);
+
+    return $parts ? ', zdraví účtu (' . implode(', ', $parts) . ')' : '';
 }
 
 /** Test napojení: seznam kontaktních seznamů (jedno lehké GET, ověří klíč). */

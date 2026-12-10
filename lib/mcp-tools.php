@@ -2043,7 +2043,43 @@ function allstat_mcp_tool_email_campaign(array $c): array
         'unsubscribe_rate_pct' => $c['unsubscribe_rate'],
         'revenue_per_email' => $c['revenue_per_email'],
         'utm_campaign' => allstat_mcp_tool_sanitize_or_null($c['utm_campaign'] ?? null, 120, 'params'),
-    ];
+    ] + allstat_mcp_tool_email_extra($c);
+}
+
+/**
+ * Doplňky kampaně z extra_json (Ecomail): strojová otevření, tvrdé a měkké odrazy, prokliky celkem,
+ * nejklikanější odkazy (bez query) a největší skupiny klientů, systémů a zemí. Jen co je uložené.
+ */
+function allstat_mcp_tool_email_extra(array $c): array
+{
+    $x = is_array($c['extra'] ?? null) ? $c['extra'] : [];
+    $out = [];
+    if (isset($c['clicks'])) {
+        $out['total_clicks'] = (int) $c['clicks'];
+    }
+    foreach (['machine_opens', 'hard_bounces', 'soft_bounces', 'triggered', 'ended'] as $k) {
+        if (isset($x[$k]) && is_numeric($x[$k])) {
+            $out[$k] = (int) $x[$k];
+        }
+    }
+    if (isset($x['machine_opens'], $c['opens']) && (int) $c['opens'] > 0) {
+        $out['machine_open_share_pct'] = allstat_email_rate((float) $x['machine_opens'], (float) $c['opens']);
+    }
+    if (!empty($x['links']) && is_array($x['links'])) {
+        $out['top_links'] = array_map(static fn (array $l): array => ['url' => allstat_mcp_tool_sanitize($l['url'] ?? '', 300, 'params'), 'clicks' => (int) ($l['clicks'] ?? 0)],
+            array_slice(array_filter($x['links'], 'is_array'), 0, 5));
+    }
+    foreach (['clients' => 'top_mail_clients', 'os' => 'top_systems', 'countries' => 'top_countries'] as $k => $name) {
+        if (!empty($x[$k]) && is_array($x[$k])) {
+            $out[$name] = array_map(static fn ($label, $n): array => ['name' => allstat_mcp_tool_sanitize($label, 60), 'opens' => (int) $n],
+                array_keys(array_slice($x[$k], 0, 3, true)), array_values(array_slice($x[$k], 0, 3, true)));
+        }
+    }
+    if (!empty($c['is_test'])) {
+        $out['is_test'] = true;
+    }
+
+    return $out;
 }
 
 /** Automatizace nebo pop-up s čísly za celou dobu běhu. */
@@ -2065,6 +2101,11 @@ function allstat_mcp_tool_email_automation(array $a): array
         'click_rate_pct' => $a['click_rate'],
         'unsubscribe_rate_pct' => $a['unsubscribe_rate'],
     ];
+    foreach (['triggered', 'ended'] as $k) {
+        if (isset($a['extra'][$k]) && is_numeric($a['extra'][$k])) {
+            $row[$k] = (int) $a['extra'][$k];
+        }
+    }
     if ((string) $a['kind'] === 'popup') {
         $popup = [];
         foreach (['impressions_teaser', 'impressions_content', 'reach', 'leads'] as $k) {
@@ -2109,7 +2150,8 @@ function allstat_mcp_tool_email_payload(PDO $pdo, int $cid, string $providerKey,
         'change_in_period' => $it['change'] === null ? null : (int) round($it['change']),
     ], array_slice($items, 0, 20));
     $campaigns = $e['campaigns'];
-    $total = $e['campaigns_total'];
+    // Zkušební rozesílky výpis skrývá (test_campaigns_hidden), počet kampaní je proto bez nich.
+    $total = max(0, (int) $e['campaigns_total'] - (int) ($e['test_campaigns'] ?? 0));
 
     $out = [
         'currency' => $e['summary']['currency'],
@@ -2132,12 +2174,42 @@ function allstat_mcp_tool_email_payload(PDO $pdo, int $cid, string $providerKey,
     $out['automations'] = array_map('allstat_mcp_tool_email_automation', array_slice($e['automations'], 0, 15));
     $out['subscribers'] = $state($e['subscribers']);
     $out['automation_sent_in_period'] = $e['automation_sent'] && $e['automation_sent']['change'] !== null ? (int) round($e['automation_sent']['change']) : null;
-    $out['lists'] = $snapshots($e['lists'], 'subscribers');
+    $out['lists'] = array_map(static function (array $row, array $l): array {
+        foreach (['unconfirmed', 'unsubscribed', 'bounced', 'complained'] as $k) {
+            if (isset($l[$k])) {
+                $row[$k] = (int) round((float) $l[$k]);
+            }
+        }
+        return $row;
+    }, $snapshots($e['lists'], 'subscribers'), array_slice($e['lists'], 0, 20));
     $out['segments'] = $snapshots($e['segments'], 'users');
+    if ($e['test_campaigns'] > 0) {
+        $out['test_campaigns_hidden'] = $e['test_campaigns'];
+    }
+    if ($e['contact_flow'] !== null) {
+        $flow = static fn (?array $f): ?array => $f === null ? null : ['new_contacts' => (int) $f['new_contacts'], 'unsubscribed' => (int) $f['unsubscribed'], 'net' => (int) $f['net']];
+        $out['contacts'] = $flow($e['contact_flow']) + ['previous' => $flow($e['contact_flow_previous'])];
+        $out['contacts']['signup_sources'] = array_map(static fn (array $r): array => ['source' => allstat_mcp_tool_sanitize($r['source'], 60), 'new_contacts' => (int) $r['contacts'], 'share_pct' => $r['share']],
+            $e['contact_sources']);
+    }
+    if ($e['health'] !== null) {
+        $h = $e['health'];
+        $out['account_health'] = ['as_of' => $h['date'],
+            'domains' => array_map(static fn (array $d): array => ['domain' => allstat_mcp_tool_sanitize($d['domain'], 100), 'status' => $d['status']], $h['domains'])];
+        foreach (['doi' => 'double_opt_in_last_6_months', 'trans' => 'transactional_last_6_months'] as $g => $name) {
+            if ($h[$g] !== null) {
+                $out['account_health'][$name] = ['delivered' => (int) ($h[$g]['delivered'] ?? 0), 'open_rate_pct' => $h[$g]['open_rate'],
+                    'click_rate_pct' => $h[$g]['click_rate'], 'bounce_rate_pct' => $h[$g]['bounce_rate'], 'spam_complaints' => (int) ($h[$g]['spam_complaints'] ?? 0)];
+            }
+        }
+    }
     $out['note'] = 'summary počítá jednorázové e-mailové kampaně a A/B testy odeslané v období (bez SMS a automatizací); míry jsou v procentech z doručených e-mailů, change má u počtů změnu v % (*_pct), u měr v procentních bodech (*_pp). '
         . allstat_share_email_orders_note($providerKey)
         . ' Otevření je jen orientační (Apple a některé schránky obrázky načítají samy), zájem lépe ukazuje míra prokliku. Odběratelé, seznamy a segmenty jsou stav k datu as_of, nesčítají se. '
         . 'automations mají čísla za celou dobu běhu, ne za období; automation_sent_in_period je přírůstek zpráv odeslaných automatizacemi mezi prvním a posledním snímkem v období (jen e-mailové automatizace, bez SMS). Kontakt bývá ve více seznamech a segmentech, jejich počty se nesčítají. '
+        . 'Kampaně pod ' . ALLSTAT_EMAIL_TEST_MAX_RECIPIENTS . ' příjemců jsou zkušební rozesílky (náhled, PDF): v campaigns a best_campaigns nejsou, v summary ano (test_campaigns_hidden). '
+        . 'contacts je z historie kontaktů (Ecomail): noví = první přihlášení do kteréhokoli seznamu v období, odhlášení = kontakty odhlášené v období, signup_sources = zdroj přihlášení nových; double_opt_in click_rate = podíl potvrzených přihlášek. '
+        . 'top_links, top_mail_clients, top_systems a top_countries u kampaně jsou za celou dobu od odeslání; machine_open_share_pct = podíl strojových otevření ze všech otevření. '
         . 'Příchody na web z e-mailů měří GA4: query_data dataset channels (kanál Email) nebo utm.';
 
     return $out;
@@ -2779,6 +2851,7 @@ function allstat_mcp_tool_get_sync_status(PDO $pdo, array $config, array $a): ar
             WHERE domain_id = ? AND metric_key NOT IN ('followers_total', 'fans_total', 'views_total', 'videos_total', 'geo_country', 'viewer_age', 'viewer_gender', 'subscribers', 'automation_sent_total')
               AND metric_key NOT LIKE 'dem\\_%' AND metric_key NOT LIKE 'foll\\_%' AND metric_key NOT LIKE 'pv\\_%'
               AND metric_key NOT LIKE 'list\\_%' AND metric_key NOT LIKE 'segment\\_%'
+              AND metric_key NOT LIKE 'trans\\_%' AND metric_key NOT LIKE 'doi\\_%' AND metric_key NOT IN ('domain_status', 'new_contacts', 'new_contacts_source', 'unsubscribed_contacts')
             GROUP BY connection_id", [$id]) as $r) {
             $latest[(int) $r['connection_id']] = (string) $r['d'];
         }

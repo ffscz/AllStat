@@ -652,8 +652,9 @@ function allstat_mcp_query_source_metrics(PDO $pdo, array $q): array
 function allstat_mcp_query_breakdown_is_snapshot(string $metricKey): bool
 {
     // reach_28d_unique / reach_month_unique(_days) = různí lidé za okno; okna se překrývají, sčítat je nejde.
-    // list_* a segment_users jsou počty kontaktů v seznamech a segmentech e-mailového nástroje, také stav k datu.
-    return (bool) preg_match('/^(dem_|eng_dem_|foll_|pv_|viewer_|reach_28d_|reach_month_|w28_|list_|segment_)/', $metricKey) || $metricKey === 'geo_country';
+    // list_* a segment_users jsou počty kontaktů v seznamech a segmentech e-mailového nástroje, také stav k datu;
+    // trans_*, doi_* (souhrn za 6 měsíců) a domain_status (stav domény) jsou denní snímky zdraví účtu Ecomailu.
+    return (bool) preg_match('/^(dem_|eng_dem_|foll_|pv_|viewer_|reach_28d_|reach_month_|w28_|list_|segment_|trans_|doi_)/', $metricKey) || in_array($metricKey, ['geo_country', 'domain_status'], true);
 }
 
 function allstat_mcp_query_source_breakdown(PDO $pdo, array $q): array
