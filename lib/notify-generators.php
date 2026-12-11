@@ -41,6 +41,8 @@ const ALLSTAT_NOTIFY_MAX_CHANGES = 5;
 const ALLSTAT_NOTIFY_STATE_MAX_BYTES = 60000;
 /** Hlavní řady webu: u nich se hlásí i středně velký pokles, u ostatních jen velké změny. */
 const ALLSTAT_NOTIFY_MAIN_SERIES = ['web.visits', 'web.conversions', 'web.revenue', 'web.clicks'];
+/** Cíl, který zaostává, se ohlásí až po tolika dnech období s daty (první dny měsíce prognózu rozkolíšou). */
+const ALLSTAT_NOTIFY_GOAL_MIN_DAYS = 7;
 
 /* ===================== Společné ===================== */
 
@@ -163,14 +165,19 @@ function allstat_notify_change_label(array $change): string
     };
 }
 
+/** Zdroj do závorky v šabloně: „Meta Ads (Firma)“ jako „Meta Ads, Firma“, aby nevznikly dvojité závorky. */
+function allstat_notify_source_inline(string $source): string
+{
+    return (string) preg_replace('/^(.+?) \((.+)\)$/u', '$1, $2', $source);
+}
+
 /** Jedna neobvyklá změna jako věta: metrika, zdroj, hodnota za okno, obvyklá hodnota a změna. */
 function allstat_notify_change_line(array $change): string
 {
     $pct = allstat_notify_pct($change['change_pct'] === null ? null : (float) $change['change_pct']);
     $vars = [
         'metric' => allstat_notify_change_label($change),
-        // „Meta Ads (Firma)“ je v šabloně už v závorce: „(Meta Ads, Firma)“ místo dvojitých závorek.
-        'source' => (string) preg_replace('/^(.+?) \((.+)\)$/u', '$1, $2', (string) $change['source']),
+        'source' => allstat_notify_source_inline((string) $change['source']),
         'value' => allstat_notify_num((float) $change['value']),
         'typical' => allstat_notify_num((float) $change['typical']),
         'range' => allstat_notify_range($change['window']['start'], $change['window']['end']),
@@ -287,10 +294,91 @@ function allstat_notify_change_issues(PDO $pdo, int $domainId, DateTimeImmutable
 }
 
 /**
+ * Cíle, které se zhoršily: zaostávají (u „méně je lépe“ hrozí překročení), nejdřív po ALLSTAT_NOTIFY_GOAL_MIN_DAYS
+ * dnech období s daty, nebo jsou nesplněné (překročené). Běžící období a období skončená nejvýš před
+ * ALLSTAT_GOALS_CLOSE_AFTER + 1 dny (uzavírají se se zpožděním dat). Klíč obsahuje stav, takže přechod ze
+ * „zaostává“ do „nesplněno“ je nové upozornění; nesplněný cíl se už nezlepší, proto bez připomínek (once).
+ *
+ * @return list<array>
+ */
+function allstat_notify_goal_issues(PDO $pdo, int $domainId, DateTimeImmutable $today): array
+{
+    $from = $today->modify('-' . (ALLSTAT_GOALS_CLOSE_AFTER + 1) . ' days')->format('Y-m-d');
+    $issues = [];
+    foreach (allstat_goals_overlapping($pdo, $domainId, $from, $today->format('Y-m-d'), null, $today, true, 30) as $g) {
+        $status = (string) $g['status'];
+        if ($status !== 'missed' && ($status !== 'behind' || (int) $g['daysElapsed'] < ALLSTAT_NOTIFY_GOAL_MIN_DAYS)) {
+            continue;
+        }
+        $issues[] = [
+            'kind' => 'goal',
+            'key' => 'goal:' . (int) $g['goal']['id'] . ':' . $status,
+            'once' => $status === 'missed',
+            'status' => $status,
+            'direction' => (string) $g['direction'],
+            'label' => (string) $g['label'],
+            'source' => (string) $g['source'],
+            'period_type' => (string) $g['goal']['period_type'],
+            'period_start' => (string) $g['goal']['period_start'],
+            'actual' => $g['actual'] === null ? null : (float) $g['actual'],
+            'zero_base' => !empty($g['zeroBase']) ? allstat_goal_zero_base_label((string) $g['goal']['metric']) : '',
+            // U poměrů (ROAS, PNO, cena za konverzi) je prognóza jen skutečnost, report ani MCP ji neukazují.
+            'forecast' => $g['forecast'] === null || !empty($g['final']) || $g['kind'] === 'ratio' ? null : (float) $g['forecast'],
+            'target' => (float) $g['target'],
+            'unit' => (string) $g['unit'],
+            'currency' => (string) ($g['currency'] ?? ''),
+        ];
+    }
+
+    return $issues;
+}
+
+/** Cíl, který se zhoršil, jako věta (skutečnost, cíl nebo strop, prognóza na konec období). */
+function allstat_notify_goal_line(array $issue): string
+{
+    $format = static fn (?float $value): string => $value === null ? '–' : allstat_goal_format($value, $issue['unit'], $issue['currency']);
+    $vars = [
+        'metric' => t($issue['label']),
+        'source' => allstat_notify_source_inline($issue['source']),
+        'period' => allstat_goal_period_label($issue['period_type'], $issue['period_start']),
+        // Útrata bez konverzí u PNO a ceny za konverzi: poměr nejde spočítat, skutečnost je slovy.
+        'actual' => $issue['actual'] === null && ($issue['zero_base'] ?? '') !== '' ? allstat_notify_lcfirst(t($issue['zero_base'])) : $format($issue['actual']),
+        'target' => $format($issue['target']),
+        'forecast' => $format($issue['forecast']),
+    ];
+    $down = $issue['direction'] === 'down';
+    if ($issue['status'] === 'missed') {
+        $text = $down
+            ? t('Cíl {metric} ({source}, {period}): strop {target} je překročený, skutečnost {actual}.', $vars)
+            : t('Cíl {metric} ({source}, {period}) nebyl splněn: {actual} z {target}.', $vars);
+    } elseif ($issue['forecast'] !== null) {
+        $text = $down
+            ? t('Cíl {metric} ({source}, {period}): hrozí překročení stropu {target}, zatím {actual}, prognóza na konec období {forecast}.', $vars)
+            : t('Cíl {metric} ({source}, {period}) zaostává: zatím {actual} z {target}, prognóza na konec období {forecast}.', $vars);
+    } else {
+        $text = $down
+            ? t('Cíl {metric} ({source}, {period}): hrozí překročení stropu {target}, zatím {actual}.', $vars)
+            : t('Cíl {metric} ({source}, {period}) zaostává: zatím {actual} z {target}.', $vars);
+    }
+    if (!empty($issue['reminder'])) {
+        $text .= ' ' . t('(Připomenutí, poprvé ohlášeno {date}.)', ['date' => allstat_notify_day($issue['first_sent'])]);
+    }
+
+    return $text;
+}
+
+/** Klíče, které stav drží ještě týden po odeslání, i když zrovna nejsou hlášené (změny v datech a cíle kolísají). */
+function allstat_notify_state_remembered(string $key): bool
+{
+    return str_starts_with($key, 'change:') || str_starts_with($key, 'goal:');
+}
+
+/**
  * Které problémy poslat a nový stav (čistá funkce, testovatelná bez DB). Nový problém se pošle hned, trvající
- * jako připomenutí po ALLSTAT_NOTIFY_REMIND_DAYS dnech. Problém napojení, který zmizel, se ze stavu smaže (když se
- * vrátí, přijde hned). Změna se pamatuje ještě týden po odeslání, i když ji detekce zrovna nehlásí, aby kolísání
- * kolem prahu neposílalo stejnou zprávu znovu. Weby, které se nekontrolovaly, ze stavu vypadnou.
+ * jako připomenutí po ALLSTAT_NOTIFY_REMIND_DAYS dnech, problém s příznakem once (nesplněný cíl) jen jednou.
+ * Problém napojení, který zmizel, se ze stavu smaže (když se vrátí, přijde hned). Změna a cíl se pamatují ještě
+ * týden po odeslání, i když je detekce zrovna nehlásí, aby kolísání kolem prahu neposílalo stejnou zprávu znovu.
+ * Weby, které se nekontrolovaly, ze stavu vypadnou.
  *
  * @param array<int, list<array>> $issues id webu => problémy s klíčem key
  * @param array<string|int, array<string, array{first: string, last: string}>> $state
@@ -306,7 +394,7 @@ function allstat_notify_alerts_select(array $issues, array $state, string $today
         $known = is_array($state[$domainId] ?? null) ? $state[$domainId] : [];
         foreach ($issues[$domainId] ?? [] as $issue) {
             $prev = is_array($known[$issue['key']] ?? null) ? $known[$issue['key']] : null;
-            if ($prev === null || (string) ($prev['last'] ?? '') <= $remindFrom) {
+            if ($prev === null || (empty($issue['once']) && (string) ($prev['last'] ?? '') <= $remindFrom)) {
                 $first = $prev !== null ? (string) ($prev['first'] ?? $today) : $today;
                 $send[$domainId][] = $issue + ['reminder' => $prev !== null, 'first_sent' => $first];
                 $next[$domainId][$issue['key']] = ['first' => $first, 'last' => $today];
@@ -315,7 +403,7 @@ function allstat_notify_alerts_select(array $issues, array $state, string $today
             }
         }
         foreach ($known as $key => $prev) {
-            if (!isset($next[$domainId][$key]) && str_starts_with((string) $key, 'change:') && is_array($prev) && (string) ($prev['last'] ?? '') > $remindFrom) {
+            if (!isset($next[$domainId][$key]) && allstat_notify_state_remembered((string) $key) && is_array($prev) && (string) ($prev['last'] ?? '') > $remindFrom) {
                 $next[$domainId][$key] = $prev;
             }
         }
@@ -325,8 +413,8 @@ function allstat_notify_alerts_select(array $issues, array $state, string $today
 }
 
 /**
- * Stav upozornění se musí vejít do allstat_settings (TEXT): nad limit zapomene nejdřív změny s nejstarším odesláním
- * (nejvýš se pošlou znovu), problémy napojení nechá.
+ * Stav upozornění se musí vejít do allstat_settings (TEXT): nad limit zapomene nejdřív změny a cíle s nejstarším
+ * odesláním (nejvýš se pošlou znovu), problémy napojení nechá.
  */
 function allstat_notify_state_fit(array $state, int $maxBytes = ALLSTAT_NOTIFY_STATE_MAX_BYTES): array
 {
@@ -337,7 +425,7 @@ function allstat_notify_state_fit(array $state, int $maxBytes = ALLSTAT_NOTIFY_S
     $changes = [];
     foreach ($state as $domainId => $keys) {
         foreach ($keys as $key => $value) {
-            if (str_starts_with((string) $key, 'change:')) {
+            if (allstat_notify_state_remembered((string) $key)) {
                 // {"klíč":hodnota} má o jeden znak víc, než položka ve stavu ušetří (čárka místo závorek).
                 $changes[] = [(string) ($value['last'] ?? ''), $domainId, (string) $key, strlen((string) json_encode([$key => $value], JSON_UNESCAPED_UNICODE)) - 1];
             }
@@ -396,7 +484,11 @@ function allstat_notify_render_alerts(array $ctx, array $send): ?array
     foreach ($ctx['domains'] as $domain) {
         $lines = [];
         foreach ($send[(int) $domain['id']] ?? [] as $issue) {
-            $lines[] = allstat_notify_text($issue['kind'] === 'change' ? allstat_notify_change_line($issue) : allstat_notify_health_line($issue, $admin));
+            $lines[] = allstat_notify_text(match ($issue['kind']) {
+                'change' => allstat_notify_change_line($issue),
+                'goal' => allstat_notify_goal_line($issue),
+                default => allstat_notify_health_line($issue, $admin),
+            });
         }
         if ($lines) {
             $sections[] = ['heading' => $domain['name'], 'lines' => $lines];
@@ -412,7 +504,7 @@ function allstat_notify_render_alerts(array $ctx, array $send): ?array
         'subject' => $single !== null
             ? t('AllStat: upozornění pro {site}', ['site' => $single['name']])
             : tn(count($sections), 'AllStat: upozornění pro {count} web', 'AllStat: upozornění pro {count} weby', 'AllStat: upozornění pro {count} webů'),
-        'intro' => allstat_notify_text(t('Problémy s napojením zdrojů a neobvyklé změny v datech od posledního upozornění. Stejný problém se připomene nejdřív za týden.')),
+        'intro' => allstat_notify_text(t('Problémy s napojením zdrojů, neobvyklé změny v datech a cíle, které se nedaří plnit, od posledního upozornění. Stejný problém se připomene nejdřív za týden.')),
         'sections' => $sections,
         'link' => $ctx['app_url'] !== ''
             ? ($single !== null
@@ -438,14 +530,16 @@ function allstat_notify_generate_alerts(PDO $pdo, array $config, ?DateTimeImmuta
     $issues = allstat_notify_in_cs(static function () use ($pdo, $domainIds, $now, $today): array {
         $issues = $domainIds ? allstat_notify_health_issues($pdo, $domainIds, $now) : [];
         foreach ($domainIds as $domainId) {
-            try {
-                $changes = allstat_notify_change_issues($pdo, $domainId, $today);
-            } catch (Throwable $exception) {
-                error_log('AllStat upozornění: změny webu ' . $domainId . ' selhaly: ' . $exception->getMessage());
-                $changes = [];
-            }
-            if ($changes) {
-                $issues[$domainId] = array_merge($issues[$domainId] ?? [], $changes);
+            foreach (['změny' => 'allstat_notify_change_issues', 'cíle' => 'allstat_notify_goal_issues'] as $what => $fn) {
+                try {
+                    $found = $fn($pdo, $domainId, $today);
+                } catch (Throwable $exception) {
+                    error_log('AllStat upozornění: ' . $what . ' webu ' . $domainId . ' selhaly: ' . $exception->getMessage());
+                    $found = [];
+                }
+                if ($found) {
+                    $issues[$domainId] = array_merge($issues[$domainId] ?? [], $found);
+                }
             }
         }
 
@@ -490,20 +584,26 @@ function allstat_notify_generate_alerts(PDO $pdo, array $config, ?DateTimeImmuta
 /* ===================== Týdenní souhrn ===================== */
 
 /**
- * Má se teď zařadit týdenní souhrn? Za minulý týden, v pondělí od 6:00 do konce středy, jen jednou.
+ * Týden, za který souhrn je: vždy minulý ISO týden (pondělí až neděle), ať se posílá kterýkoli den.
  *
- * @return array{start: string, end: string, key: string}|null
+ * @return array{start: string, end: string, key: string}
  */
-function allstat_notify_weekly_due(DateTimeImmutable $now, string $lastKey): ?array
+function allstat_notify_weekly_period(DateTimeImmutable $now): array
+{
+    $start = $now->setTime(0, 0)->modify('monday this week')->modify('-7 days');
+
+    return ['start' => $start->format('Y-m-d'), 'end' => $start->modify('+6 days')->format('Y-m-d'), 'key' => 'weekly:' . $start->format('o-\WW')];
+}
+
+/**
+ * Je souhrn minulého týdne pro den $day (1 = pondělí až 5 = pátek) na řadě? Ode dne $day v ALLSTAT_NOTIFY_WEEKLY_HOUR
+ * do neděle: když cron ve zvolený den neběží, souhrn přijde v nejbližším dalším běhu.
+ */
+function allstat_notify_weekly_is_due(int $day, DateTimeImmutable $now): bool
 {
     $weekday = (int) $now->format('N');
-    if ($weekday > 3 || ($weekday === 1 && (int) $now->format('G') < 6)) {
-        return null;
-    }
-    $start = $now->setTime(0, 0)->modify('monday this week')->modify('-7 days');
-    $key = 'weekly:' . $start->format('o-\WW');
 
-    return $key === $lastKey ? null : ['start' => $start->format('Y-m-d'), 'end' => $start->modify('+6 days')->format('Y-m-d'), 'key' => $key];
+    return $weekday > $day || ($weekday === $day && (int) $now->format('G') >= ALLSTAT_NOTIFY_WEEKLY_HOUR);
 }
 
 /**
@@ -730,9 +830,11 @@ function allstat_notify_weekly_lines(array $w): array
     foreach ($w['goals'] as $g) {
         $vars = [
             'metric' => t((string) $g['label']),
-            'source' => (string) $g['source'],
+            'source' => allstat_notify_source_inline((string) $g['source']),
             'period' => allstat_goal_period_label($g['goal']['period_type'], $g['goal']['period_start']),
-            'actual' => $g['actual'] === null ? '–' : allstat_goal_format((float) $g['actual'], $g['unit'], (string) ($g['currency'] ?? '')),
+            'actual' => $g['actual'] === null
+                ? (!empty($g['zeroBase']) ? allstat_notify_lcfirst(t(allstat_goal_zero_base_label((string) $g['goal']['metric']))) : '–')
+                : allstat_goal_format((float) $g['actual'], $g['unit'], (string) ($g['currency'] ?? '')),
             'target' => allstat_goal_format((float) $g['target'], $g['unit'], (string) ($g['currency'] ?? '')),
             'status' => allstat_notify_lcfirst(t(allstat_goal_status_label($g['status'], $g['direction']))),
         ];
@@ -786,49 +888,93 @@ function allstat_notify_render_weekly(array $ctx, array $week, callable $data): 
 }
 
 /**
- * Zařadí týdenní souhrn za minulý týden, když je čas a ještě nebyl zařazený (nastavení notify.weekly_last).
+ * Zařadí týdenní souhrn za minulý týden příjemcům, kterým nastal jejich den (Moje upozornění, jinak výchozí den
+ * instalace; webhooky vždy výchozí den). Kdo ho za tento týden dostal (uživatelé a profily webhooků), je v nastavení
+ * notify.weekly_sent, takže pozdější běhy v týdnu pošlou jen těm, na které teprve došlo (a změna webů v odběru nepošle
+ * souhrn podruhé). Změny a cíle se počítají k pondělí po týdnu pro všechny stejně; zdroje se zpožděním (Search
+ * Console, YouTube) mohou mít u pozdějšího dne úplnější data. Web, jehož data selhala, se zkusí znovu nejdřív
+ * další den (failed), ne v každém běhu cronu; zpráva ostatních webů příjemce odejde bez něj.
  *
- * @return array{due: bool, week: ?string, domains: int, queued: int, duplicates: int, warnings: list<string>}
+ * @return array{week: string, domains: int, recipients: int, queued: int, duplicates: int, warnings: list<string>}
  */
 function allstat_notify_generate_weekly(PDO $pdo, array $config, ?DateTimeImmutable $now = null): array
 {
     $now ??= new DateTimeImmutable('now');
-    $out = ['due' => false, 'week' => null, 'domains' => 0, 'queued' => 0, 'duplicates' => 0, 'warnings' => []];
-    $week = allstat_notify_weekly_due($now, (string) allstat_setting($pdo, 'notify.weekly_last', ''));
-    if ($week === null) {
-        return $out;
+    $week = allstat_notify_weekly_period($now);
+    $out = ['week' => $week['key'], 'domains' => 0, 'recipients' => 0, 'queued' => 0, 'duplicates' => 0, 'warnings' => []];
+    if (!allstat_notify_weekly_is_due(1, $now)) {
+        return $out; // v pondělí před 6:00 nemá den nikdo
     }
-    $out['due'] = true;
-    $out['week'] = $week['key'];
+    $sent = json_decode((string) allstat_setting($pdo, 'notify.weekly_sent', '{}'), true);
+    if (!is_array($sent) || ($sent['week'] ?? '') !== $week['key']) {
+        $sent = [];
+    }
+    $sentUsers = array_map('intval', is_array($sent['users'] ?? null) ? $sent['users'] : []);
+    $sentHooks = array_map('intval', is_array($sent['hooks'] ?? null) ? $sent['hooks'] : []);
+    $today = $now->format('Y-m-d');
+    $failed = array_filter(is_array($sent['failed'] ?? null) ? $sent['failed'] : [], static fn ($day): bool => $day === $today);
+    $defaultDay = allstat_notify_weekly_default_day($pdo);
+    $days = allstat_notify_weekly_user_days($pdo);
     $domainIds = allstat_notify_target_domains($pdo, 'weekly');
     $out['domains'] = count($domainIds);
-    if ($domainIds) {
-        $today = $now->setTime(0, 0);
-        $cache = [];
-        $data = static function (int $domainId) use (&$cache, $pdo, $week, $today): ?array {
-            if (!array_key_exists($domainId, $cache)) {
+    if (!$domainIds) {
+        return $out;
+    }
+
+    $asOf = (new DateTimeImmutable($week['end']))->modify('+1 day');
+    $cache = [];
+    $data = static function (int $domainId) use (&$cache, &$failed, $pdo, $week, $asOf, $today): ?array {
+        if (!array_key_exists($domainId, $cache)) {
+            $cache[$domainId] = null;
+            if (!isset($failed[$domainId])) {
                 try {
                     // Počítá se uvnitř renderu prvního příjemce, tedy v jeho jazyce: popisky musí vzniknout česky.
-                    $cache[$domainId] = allstat_notify_in_cs(static fn (): array => allstat_notify_weekly_data($pdo, $domainId, $week['start'], $today));
+                    $cache[$domainId] = allstat_notify_in_cs(static fn (): array => allstat_notify_weekly_data($pdo, $domainId, $week['start'], $asOf));
                 } catch (Throwable $exception) {
                     error_log('AllStat týdenní souhrn: web ' . $domainId . ' selhal: ' . $exception->getMessage());
-                    $cache[$domainId] = null;
+                    $failed[$domainId] = $today;
                 }
             }
+        }
 
-            return $cache[$domainId];
-        };
-        $result = allstat_notify_enqueue($pdo, $config, [
-            'type' => 'weekly',
-            'domain_ids' => $domainIds,
-            'key' => $week['key'],
-            'render' => static fn (array $ctx): ?array => allstat_notify_render_weekly($ctx, $week, $data),
-        ]);
-        $out['queued'] = $result['queued'];
-        $out['duplicates'] = $result['duplicates'];
-        $out['warnings'] = $result['warnings'];
+        return $cache[$domainId];
+    };
+    $failedBefore = $failed;
+    $newUsers = [];
+    $newHooks = [];
+    $render = static function (array $ctx) use ($week, $data, $now, $days, $defaultDay, $sentUsers, $sentHooks, &$newUsers, &$newHooks): ?array {
+        $userId = $ctx['user'] !== null ? (int) $ctx['user']['id'] : null;
+        $profileId = (int) ($ctx['profile_id'] ?? 0);
+        if ($userId === null ? in_array($profileId, $sentHooks, true) : in_array($userId, $sentUsers, true)) {
+            return null;
+        }
+        if (!allstat_notify_weekly_is_due($userId === null ? $defaultDay : ($days[$userId] ?? $defaultDay), $now)) {
+            return null;
+        }
+        $message = allstat_notify_render_weekly($ctx, $week, $data);
+        if ($message !== null) {
+            if ($userId === null) {
+                $newHooks[$profileId] = true;
+            } else {
+                $newUsers[$userId] = true;
+            }
+        }
+
+        return $message;
+    };
+    $result = allstat_notify_enqueue($pdo, $config, ['type' => 'weekly', 'domain_ids' => $domainIds, 'key' => $week['key'], 'render' => $render]);
+    $out['recipients'] = count($newUsers) + count($newHooks);
+    $out['queued'] = $result['queued'];
+    $out['duplicates'] = $result['duplicates'];
+    $out['warnings'] = $result['warnings'];
+    if ($newUsers || $newHooks || $failed !== $failedBefore) {
+        allstat_set_setting($pdo, 'notify.weekly_sent', (string) json_encode([
+            'week' => $week['key'],
+            'users' => array_values(array_unique(array_merge($sentUsers, array_keys($newUsers)))),
+            'hooks' => array_values(array_unique(array_merge($sentHooks, array_keys($newHooks)))),
+            'failed' => (object) $failed,
+        ]));
     }
-    allstat_set_setting($pdo, 'notify.weekly_last', $week['key']);
 
     return $out;
 }

@@ -20,6 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     try {
         allstat_notify_save_subscriptions($pdo, $user, $matrix, $isAdmin && ($_POST['system'] ?? '') === '1');
+        allstat_notify_save_weekly_day($pdo, (int) $user['id'], allstat_notify_weekly_day_clean($_POST['weekly_day'] ?? ''));
         allstat_flash('ok', t('Upozornění byla uložena.'));
     } catch (Throwable $exception) {
         error_log('AllStat notifications: ' . $exception->getMessage());
@@ -31,6 +32,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $domains = allstat_notify_visible_domains($pdo, $user);
 $subs = allstat_notify_user_subscriptions($pdo, (int) $user['id']);
 $typeLabels = allstat_notify_type_labels();
+$dayLabels = allstat_notify_weekly_day_labels();
+$weeklyDay = allstat_notify_weekly_day_clean($user['notify_weekly_day'] ?? null);
+$defaultDay = allstat_notify_weekly_default_day($pdo);
 $hasDefault = allstat_delivery_default_profile($pdo) !== null;
 $localeLabel = ALLSTAT_LOCALES[(string) ($user['locale'] ?? '')] ?? ALLSTAT_LOCALES[(string) allstat_setting($pdo, 'app.locale', 'cs')] ?? ALLSTAT_LOCALES['cs'];
 
@@ -95,6 +99,26 @@ allstat_admin_header(t('Moje upozornění'), 'notifications', $user, $config, nu
         </div>
         <p class="field-help card-body" data-bulk-empty hidden><?= h(allstat_nbsp(t('Žádný web neodpovídá hledání.'))) ?></p>
         <?php endif; ?>
+    </section>
+
+    <section class="card" aria-labelledby="weekly-title">
+        <div class="card-head">
+            <div>
+                <h2 class="card-title" id="weekly-title"><?= h(allstat_nbsp(t('Týdenní souhrn'))) ?></h2>
+                <p class="card-desc"><?= h(allstat_nbsp(t('Souhrn je vždy za minulý týden (pondělí až neděle) a za weby se zapnutým Týdenním souhrnem. Přijde s první synchronizací dat ve zvolený den po {hour}:00, a když se data stahují jen v noci, až další den.', ['hour' => ALLSTAT_NOTIFY_WEEKLY_HOUR]))) ?></p>
+            </div>
+        </div>
+        <div class="card-body form-grid">
+            <label class="field">
+                <span class="field-label"><?= h(allstat_nbsp(t('Posílat v den'))) ?></span>
+                <select class="input" name="weekly_day">
+                    <option value=""<?= $weeklyDay === null ? ' selected' : '' ?>><?= h(allstat_nbsp(t('Výchozí podle správce ({day})', ['day' => $dayLabels[$defaultDay]]))) ?></option>
+                    <?php foreach ($dayLabels as $day => $label): ?>
+                    <option value="<?= $day ?>"<?= $weeklyDay === $day ? ' selected' : '' ?>><?= h($label) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
+        </div>
     </section>
 
     <?php if ($isAdmin): ?>

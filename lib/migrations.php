@@ -11,7 +11,7 @@ require_once __DIR__ . '/providers.php';
  * v allstat_default_providers, nové výchozí settings) ZVEDNI tuhle konstantu — jinak se změna na
  * produkci neprovede. Formát: YYYY-MM-DD.N.
  */
-const ALLSTAT_SCHEMA_VERSION = '2026-12-10.5';
+const ALLSTAT_SCHEMA_VERSION = '2026-12-11.1';
 
 function allstat_schema_is_current(PDO $pdo): bool
 {
@@ -1033,6 +1033,8 @@ function allstat_migrate_delivery(PDO $pdo): void
         CONSTRAINT allstat_notify_subscriptions_user_fk FOREIGN KEY (user_id) REFERENCES allstat_users (id) ON DELETE CASCADE,
         CONSTRAINT allstat_notify_subscriptions_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+    // Den týdenního souhrnu (2026-12-11.1): 1 = pondělí až 5 = pátek, NULL = výchozí den instalace (notify.weekly_day).
+    allstat_add_column($pdo, 'allstat_users', 'notify_weekly_day', 'notify_weekly_day TINYINT UNSIGNED NULL AFTER locale');
 
     // Fronta zpráv: jedna řádka = jedna zpráva jednomu příjemci (e-mail) nebo jednomu webhooku. Obsah je strukturovaný
     // (message_json) v jazyce příjemce, podobu pro e-mail nebo službu sestaví až odeslání. Adresa příjemce se ve frontě

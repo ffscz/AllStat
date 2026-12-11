@@ -10,8 +10,8 @@
  * only=ID zpracuje jen jedno napojení (ruční opakování po výpadku jednoho zdroje); ostatní zdroje se nevolají,
  * takže se zbytečně nečerpají jejich denní limity (Clarity 10 volání denně).
  *
- * Fronta zpráv (lib/delivery.php): po syncu zařadí generátory (lib/notify-generators.php) upozornění a v pondělí
- * týdenní souhrn, pak se odešle dávka čekajících zpráv (e-maily, webhooky) s opakováním.
+ * Fronta zpráv (lib/delivery.php): po syncu zařadí generátory (lib/notify-generators.php) upozornění a týdenní
+ * souhrn (příjemcům, kterým nastal jejich den), pak se odešle dávka čekajících zpráv (e-maily, webhooky) s opakováním.
  * outbox=1 (CLI --outbox) zpracuje jen frontu bez syncu, třeba z častějšího cronu kvůli opakovaným pokusům.
  *
  * Secret je v Nastavení (sync.cron_secret). Iteruje všechna zapnutá napojení
@@ -222,7 +222,7 @@ function allstat_cron_notify(PDO $pdo, array $config, bool $batchMode, bool $syn
 
 /**
  * Odešle dávku fronty zpráv (lib/delivery.php). Chybějící soubor nebo chyba nesmí shodit cron.
- * Příkazová řádka nemá časový limit webu: víc zpráv a víc času (denní cron musí stihnout pondělní souhrny do 72 h).
+ * Příkazová řádka nemá časový limit webu: víc zpráv a víc času (denní cron musí stihnout týdenní souhrny do 72 h).
  * $secondsLeft = zbytek rozpočtu HTTP cronu (sync.cron_max_seconds; null = bez limitu, 60 s). Vyčerpaný rozpočet
  * (sync se přetáhl) dá frontě jen 15 s.
  */

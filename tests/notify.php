@@ -52,6 +52,15 @@ $r6 = allstat_notify_alerts_select([1 => [$change]], $r4['state'], '2026-12-18',
 check(($r6['send'][1] ?? []) === [], 'změna, která kolísá kolem prahu, se do týdne nepošle znovu');
 $r7 = allstat_notify_alerts_select([], $r['state'], '2026-12-15', [2]);
 check(!isset($r7['state'][1]), 'web bez odběru ze stavu vypadne');
+$behind = ['key' => 'goal:5:behind', 'kind' => 'goal'];
+$g1 = allstat_notify_alerts_select([1 => [$behind]], [], '2026-12-14', [1]);
+$g2 = allstat_notify_alerts_select([1 => []], $g1['state'], '2026-12-15', [1]);
+$g3 = allstat_notify_alerts_select([1 => [$behind]], $g2['state'], '2026-12-16', [1]);
+check(count($g1['send'][1]) === 1 && isset($g2['state'][1]['goal:5:behind']) && ($g3['send'][1] ?? []) === [], 'cíl, který kolísá kolem prognózy, se do týdne nepošle znovu');
+$missed = ['key' => 'goal:6:missed', 'kind' => 'goal', 'once' => true];
+$m1 = allstat_notify_alerts_select([1 => [$missed]], [], '2026-12-01', [1]);
+$m2 = allstat_notify_alerts_select([1 => [$missed]], $m1['state'], '2026-12-09', [1]);
+check(count($m1['send'][1]) === 1 && ($m2['send'][1] ?? []) === [] && isset($m2['state'][1]['goal:6:missed']), 'nesplněný cíl přijde jednou, bez připomínek');
 
 $big = [1 => ['conn:1:failing' => ['first' => '2026-12-01', 'last' => '2026-12-01']]];
 for ($i = 0; $i < 300; $i++) {
@@ -71,12 +80,14 @@ check(allstat_notify_clean_note("cron chyba: HTTP 500\n  https://graph.example.o
     && allstat_notify_clean_note('Limit API: zkus později') === 'Limit API: zkus později', 'hláška bez předpony běhu a bez adres s tokenem');
 
 echo "Termín týdenního souhrnu\n";
-$due = static fn (string $at, string $last = ''): ?array => allstat_notify_weekly_due(new DateTimeImmutable($at), $last);
-check($due('2026-12-14 05:59') === null, 'v pondělí před 6:00 ještě ne (GA4 dopočítává neděli)');
-check($due('2026-12-14 06:00') === ['start' => '2026-12-07', 'end' => '2026-12-13', 'key' => 'weekly:2026-W50'], 'v pondělí od 6:00 za minulý týden (pondělí až neděle)');
-check($due('2026-12-16 23:59')['key'] === 'weekly:2026-W50' && $due('2026-12-17 08:00') === null, 'do konce středy, ve čtvrtek už ne');
-check($due('2026-12-15 08:00', 'weekly:2026-W50') === null, 'zařazený týden se znovu nezařadí');
-check($due('2027-01-04 07:00') === ['start' => '2026-12-28', 'end' => '2027-01-03', 'key' => 'weekly:2026-W53'], 'týden přes konec roku má ISO číslo týdne (2026-W53)');
+$period = static fn (string $at): array => allstat_notify_weekly_period(new DateTimeImmutable($at));
+$isDue = static fn (int $day, string $at): bool => allstat_notify_weekly_is_due($day, new DateTimeImmutable($at));
+check($period('2026-12-14 06:00') === ['start' => '2026-12-07', 'end' => '2026-12-13', 'key' => 'weekly:2026-W50'] && $period('2026-12-18 09:00')['key'] === 'weekly:2026-W50', 'souhrn je vždy za minulý týden (pondělí až neděle), i když se posílá v pátek');
+check($period('2027-01-04 07:00') === ['start' => '2026-12-28', 'end' => '2027-01-03', 'key' => 'weekly:2026-W53'], 'týden přes konec roku má ISO číslo týdne (2026-W53)');
+check(!$isDue(1, '2026-12-14 05:59') && $isDue(1, '2026-12-14 06:00'), 'pondělí od 6:00, dřív ne (GA4 dopočítává neděli)');
+check(!$isDue(3, '2026-12-15 23:00') && !$isDue(3, '2026-12-16 05:00') && $isDue(3, '2026-12-16 06:00'), 'středa až ve středu od 6:00');
+check($isDue(2, '2026-12-17 08:00') && $isDue(5, '2026-12-20 23:59'), 'zmeškaný den (cron neběžel) se dožene později v týdnu, nejpozději v neděli');
+check(allstat_notify_weekly_day_clean('3') === 3 && allstat_notify_weekly_day_clean('') === null && allstat_notify_weekly_day_clean(6) === null && allstat_notify_weekly_day_clean('1x') === null, 'den souhrnu jen 1 až 5');
 
 echo "Formát čísel\n";
 check(allstat_notify_pct(12.4) === '+12 %' && allstat_notify_pct(-5.04) === "\u{2212}5 %" && allstat_notify_pct(3.25) === '+3,3 %'
@@ -236,9 +247,20 @@ try {
     allstat_set_setting($pdo, 'meta_ads.currency.' . $meta, 'CZK');
     $goal = allstat_goal_save($pdo, 1, null, ['metric' => 'visits', 'connection_id' => 0, 'period' => 'month:2026-12', 'target' => '30000', 'direction' => 'auto'], $annaId);
     check($goal['ok'], 'měsíční cíl návštěv');
-    check(allstat_notify_generate_weekly($pdo, $config, new DateTimeImmutable('2026-12-14 05:00'))['due'] === false, 'v pondělí v 5:00 se souhrn ještě nezařadí');
+    allstat_notify_save_weekly_day($pdo, $evaId, 3);
+    check(allstat_notify_weekly_user_days($pdo) === [$evaId => 3], 'Eva si vybrala středu, ostatní mají výchozí den');
+    $GLOBALS['allstat_dns_mock'] = static fn (string $host): array => $host === 'hooks.slack.com' ? ['93.184.216.34'] : throw new RuntimeException('Neočekávaný překlad DNS: ' . $host);
+    $s1 = allstat_delivery_save_profile($pdo, $config, $annaId, ['kind' => 'slack', 'name' => 'Slack Alfa', 'webhook_url' => 'https://hooks.slack.com/services/T1/B1/ALFA']);
+    check($s1['ok'] && allstat_delivery_assign_webhook($pdo, $annaId, [1], (int) $s1['id'], ['weekly'], false)['ok'], 'webhook Slack s týdenním souhrnem Alfy');
+    check(allstat_notify_generate_weekly($pdo, $config, new DateTimeImmutable('2026-12-14 05:00'))['recipients'] === 0, 'v pondělí v 5:00 se souhrn ještě nezařadí');
+    allstat_set_setting($pdo, 'notify.weekly_day', '2');
     $w = allstat_notify_generate_weekly($pdo, $config, $now);
-    check($w['due'] && $w['week'] === 'weekly:2026-W50' && $w['domains'] === 2 && $w['queued'] === 3, 'v pondělí v 7:00 souhrn za týden 50: Anna jednou za oba weby, Eva a Bert za Alfu');
+    check($w['recipients'] === 0 && $w['queued'] === 0 && allstat_setting($pdo, 'notify.weekly_sent') === null, 'výchozí den instalace úterý: v pondělí nikdo');
+    allstat_set_setting($pdo, 'notify.weekly_day', 'x');
+    check(allstat_notify_weekly_default_day($pdo) === 1, 'neplatný výchozí den = pondělí');
+    $w = allstat_notify_generate_weekly($pdo, $config, $now);
+    check($w['week'] === 'weekly:2026-W50' && $w['domains'] === 2 && $w['recipients'] === 3 && $w['queued'] === 3, 'v pondělí v 7:00 souhrn za týden 50: Anna jednou za oba weby, Bert za Alfu, webhook Alfy; Eva až ve středu');
+    check(json_decode((string) allstat_setting($pdo, 'notify.weekly_sent'), true) === ['week' => 'weekly:2026-W50', 'users' => [$bertId, $annaId], 'hooks' => [(int) $s1['id']], 'failed' => []], 'stav týdne: kdo souhrn dostal (uživatelé a profily webhooků)');
     $annaW = $row($annaId, 'weekly');
     $annaWMsg = json_decode($annaW['message_json'], true);
     $alfa = implode("\n", $annaWMsg['sections'][0]['lines']);
@@ -254,6 +276,21 @@ try {
     check(str_contains($beta, "Návštěvy:\u{00A0}250\n") &&str_contains($beta, "Google Analytics má za týden data jen za 5\u{00A0}dní ze\u{00A0}7."), 'neúplný týden GA4: bez procent proti úplnému týdnu, s poznámkou');
     check(str_contains($beta, "YouTube (5.\u{00A0}12. – 11.\u{00A0}12.): zhlédnutí videí 700 (0\u{00A0}% proti předchozímu týdnu)"), 'zdroj se zpožděním: týden končí posledním dnem s daty');
     check(!str_contains($beta, 'Neobvyklá změna'), 'stálý web bez neobvyklých změn');
+    check(allstat_notify_generate_weekly($pdo, $config, $now->modify('+5 hours'))['queued'] === 0, 'další běh v pondělí nic nezařadí');
+    $pdo->prepare("DELETE FROM allstat_notify_subscriptions WHERE user_id = ? AND domain_id = 2 AND message_type = 'weekly'")->execute([$annaId]);
+    check(allstat_notify_generate_weekly($pdo, $config, $now->modify('+1 day'))['queued'] === 0, 'v úterý nic: Anna souhrn má, i když se jí změnily weby v odběru (jiná sada webů by jinak byla nová zpráva)');
+    check($row($evaId, 'weekly') === null, 'Eva v pondělí ani v úterý nic');
+    // Středa: nový webhook pro Betu a data Alfy dnes selhala (stav jako po výjimce v allstat_notify_weekly_data).
+    $s2 = allstat_delivery_save_profile($pdo, $config, $annaId, ['kind' => 'slack', 'name' => 'Slack Beta', 'webhook_url' => 'https://hooks.slack.com/services/T2/B2/BETA']);
+    allstat_delivery_assign_webhook($pdo, $annaId, [2], (int) $s2['id'], ['weekly'], false);
+    $st = json_decode((string) allstat_setting($pdo, 'notify.weekly_sent'), true);
+    allstat_set_setting($pdo, 'notify.weekly_sent', (string) json_encode(['failed' => ['1' => '2026-12-16']] + $st));
+    $w = allstat_notify_generate_weekly($pdo, $config, $now->modify('+2 days'));
+    $st = json_decode((string) allstat_setting($pdo, 'notify.weekly_sent'), true);
+    check($w['recipients'] === 1 && $w['queued'] === 1 && $row($evaId, 'weekly') === null && $st['hooks'] === [(int) $s1['id'], (int) $s2['id']],
+        've středu: nový webhook Bety souhrn dostane (webhooky se evidují po profilech), Eva čeká, protože data Alfy dnes selhala');
+    $w = allstat_notify_generate_weekly($pdo, $config, $now->modify('+3 days'));
+    check($w['recipients'] === 1 && $w['queued'] === 1, 've čtvrtek se Alfa zkusí znovu a souhrn přijde Evě');
     $evaW = json_decode($row($evaId, 'weekly')['message_json'], true);
     $evaWText = implode("\n", $evaW['sections'][0]['lines']);
     check($row($evaId, 'weekly')['subject'] === 'AllStat: Alfa, week 7 Dec – 13 Dec' && str_contains($evaWText, 'Visits: 2,800') && str_contains($evaWText, 'vs the previous week')
@@ -263,13 +300,52 @@ try {
     $bertW = $row($bertId, 'weekly');
     check($bertW['locale'] === 'sk' && str_contains($bertW['subject'], 'týždeň') && str_contains(implode(' ', json_decode($bertW['message_json'], true)['sections'][0]['lines']), 'oproti predchádzajúcemu týždňu')
         && str_contains(implode(' ', json_decode($bertW['message_json'], true)['sections'][0]['lines']), 'Nezvyčajná zmena: Kliknutia na reklamy ('), 'Bert slovensky');
-    check(allstat_notify_generate_weekly($pdo, $config, $now->modify('+1 day'))['due'] === false, 'v úterý se týž týden znovu nezařadí');
+    check(allstat_notify_generate_weekly($pdo, $config, $now->modify('+4 days'))['queued'] === 0, 'v pátek už nikdo');
+    $next = allstat_notify_generate_weekly($pdo, $config, $now->modify('+7 days'));
+    check($next['week'] === 'weekly:2026-W51' && $next['recipients'] === 4, 'další pondělí nový týden: Anna, Bert a oba webhooky znovu, Eva až ve středu');
+
+    echo "Cíle v upozorněních\n";
+    $clicksGoal = allstat_goal_save($pdo, 1, null, ['metric' => 'search_clicks', 'connection_id' => 0, 'period' => 'month:2026-12', 'target' => '1000000', 'direction' => 'auto'], $annaId);
+    $novGoal = allstat_goal_save($pdo, 1, null, ['metric' => 'visits', 'connection_id' => 0, 'period' => 'month:2026-11', 'target' => '1000000', 'direction' => 'auto'], $annaId);
+    $capGoal = allstat_goal_save($pdo, 1, null, ['metric' => 'ad_spend', 'connection_id' => $meta, 'period' => 'month:2026-12', 'target' => '500', 'direction' => 'auto'], $annaId);
+    $cpaGoal = allstat_goal_save($pdo, 1, null, ['metric' => 'ad_cpa', 'connection_id' => $meta, 'period' => 'month:2026-12', 'target' => '10', 'direction' => 'auto'], $annaId);
+    check($clicksGoal['ok'] && $novGoal['ok'] && $capGoal['ok'] && $cpaGoal['ok'], 'cíle: kliknutí z hledání, listopad, strop útraty a cena za konverzi');
+    $early = array_column(allstat_notify_goal_issues($pdo, 1, new DateTimeImmutable('2026-12-05')), 'key');
+    check(!in_array('goal:' . $clicksGoal['id'] . ':behind', $early, true) && in_array('goal:' . $novGoal['id'] . ':missed', $early, true), 'první dny měsíce se zaostávání nehlásí, skončený listopad ano (nesplněno)');
+    $goalIssues = array_column(allstat_notify_goal_issues($pdo, 1, $now->setTime(0, 0)), null, 'key');
+    $visitsKey = 'goal:' . $goal['id'] . ':behind';
+    $capKey = 'goal:' . $capGoal['id'] . ':missed';
+    check(isset($goalIssues[$visitsKey], $goalIssues['goal:' . $clicksGoal['id'] . ':behind'], $goalIssues[$capKey]) && !isset($goalIssues['goal:' . $novGoal['id'] . ':missed'])
+        && $goalIssues[$visitsKey]['actual'] === 8800.0 && $goalIssues[$visitsKey]['forecast'] !== null && $goalIssues[$capKey]['once'] === true, 'k 14. 12.: dva zaostávající cíle a překročený strop (listopad už je mimo okno)');
+    $synced('+9 days');
+    allstat_notify_generate_alerts($pdo, $config, $now->modify('+9 days'));
+    $annaG = implode("\n", json_decode($row($annaId, 'alerts')['message_json'], true)['sections'][0]['lines']);
+    check(str_contains($annaG, "Cíl Návštěvy webu (Google Analytics, prosinec\u{00A0}2026) zaostává: zatím 8\u{00A0}800\u{00A0}z\u{00A0}30\u{00A0}000, prognóza na konec období "), 'zaostávající cíl v upozornění s prognózou');
+    check(str_contains($annaG, "Cíl Útrata za reklamu (Meta Ads, Firma s.r.o., prosinec\u{00A0}2026): strop 500\u{00A0}Kč je překročený, skutečnost 1\u{00A0}300\u{00A0}Kč."), 'překročený strop útraty');
+    check(str_contains($annaG, "Cíl Cena za konverzi (Meta Ads, Firma s.r.o., prosinec\u{00A0}2026): hrozí překročení stropu 10\u{00A0}Kč, zatím útrata bez konverzí."),'poměr bez konverzí: skutečnost slovy, bez prognózy (u poměru je jen skutečnost)');
+    $evaG = json_decode($row($evaId, 'alerts')['message_json'], true);
+    check(str_contains(implode(' ', $evaG['sections'][0]['lines']), 'Goal Website visits (Google Analytics, December') && str_contains(implode(' ', $evaG['sections'][0]['lines']), 'is behind: 8,800 of 30,000 so far'), 'Eva dostane cíl anglicky');
+    $state = json_decode((string) allstat_setting($pdo, 'notify.alerts_state'), true);
+    check(isset($state[1][$visitsKey], $state[1][$capKey]), 'cíle jsou ve stavu upozornění');
+    $synced('+10 days');
+    check(allstat_notify_generate_alerts($pdo, $config, $now->modify('+10 days'))['sent_issues'] === 0, 'druhý den se cíle znovu neposílají');
 
     echo "Odeslání přes frontu\n";
     $pending = (int) $pdo->query("SELECT COUNT(*) FROM allstat_outbox WHERE status = 'pending'")->fetchColumn();
     $processed = allstat_outbox_process($pdo, $config, 100, 30);
     $weeklyMail = array_values(array_filter($sent, static fn (array $e): bool => ($e['to'] ?? '') === 'eva@example.invalid' && str_contains((string) $e['subject'], 'week')));
     check($pending > 0 && count($sent) === $pending && $weeklyMail && str_contains($weeklyMail[0]['text'], 'Visits: 2,800') && str_contains($weeklyMail[0]['html'], 'Alfa'), 'fronta odešle všechny zprávy, e-mail má text i HTML');
+    check($weeklyMail[0]['headers'] === ['List-Unsubscribe' => '<https://stat.example.org/admin/notifications.php>'], 'e-mail s odběrem má hlavičku List-Unsubscribe na Moje upozornění');
+    $profileRow = allstat_fetch_one($pdo, 'SELECT * FROM allstat_delivery_profiles WHERE id = ?', [(int) $profile['id']]);
+    $userRow = allstat_fetch_one($pdo, 'SELECT * FROM allstat_users WHERE id = ?', [$annaId]);
+    $item = ['message_json' => (string) json_encode(['subject' => 'S', 'title' => 'S', 'intro' => 'I', 'sections' => [], 'link' => null]), 'locale' => 'cs', 'channel' => 'email', 'message_type' => 'alerts'];
+    $sent = [];
+    allstat_outbox_send_item($config, $profileRow, $item, $userRow, 'https://stat.example.org', false);
+    allstat_outbox_send_item($config, $profileRow, ['message_type' => 'test'] + $item, $userRow, 'https://stat.example.org', true);
+    allstat_outbox_send_item($config, $profileRow, $item, $userRow, '', true);
+    check(array_column($sent, 'headers') === [[], [], []], 'bez hlavičky: vypnutá správcem, zkušební zpráva, bez adresy AllStatu');
+    allstat_set_setting($pdo, 'delivery.list_unsubscribe', '0');
+    check(!allstat_delivery_list_unsubscribe($pdo), 'správce hlavičku vypne v Odesílání');
 
     echo "Zapojení do cronu\n";
     $cron = (string) file_get_contents(__DIR__ . '/../cron/sync.php');

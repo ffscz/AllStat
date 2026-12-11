@@ -29,6 +29,8 @@ const ALLSTAT_NOTIFY_TYPES = ['alerts', 'weekly'];
 const ALLSTAT_NOTIFY_SYSTEM = 'system';
 /** Zkušební zpráva profilu (jen záznam ve frontě, posílá se hned). */
 const ALLSTAT_NOTIFY_TEST = 'test';
+/** Týdenní souhrn odchází ve zvolený den (Moje upozornění, výchozí v Odesílání) od této hodiny, po ranním syncu. */
+const ALLSTAT_NOTIFY_WEEKLY_HOUR = 6;
 
 /** Pokusy o odeslání a odstup před dalším pokusem (sekundy po N-tém neúspěchu). */
 const ALLSTAT_OUTBOX_MAX_ATTEMPTS = 3;
@@ -51,9 +53,53 @@ function allstat_delivery_now(): string
 function allstat_notify_type_labels(): array
 {
     return [
-        'alerts' => ['label' => tc('typ zprávy', 'Upozornění'), 'desc' => t('Problém s napojením (token vyprší, sync selhává, zdroj bez nových dat) a neobvyklé změny.')],
-        'weekly' => ['label' => t('Týdenní souhrn'), 'desc' => t('V pondělí hlavní čísla za minulý týden, největší změny a plnění cílů.')],
+        'alerts' => ['label' => tc('typ zprávy', 'Upozornění'), 'desc' => t('Problém s napojením (token vyprší, sync selhává, zdroj bez nových dat), neobvyklé změny a cíle, které se nedaří plnit.')],
+        'weekly' => ['label' => t('Týdenní souhrn'), 'desc' => t('Ve zvolený den hlavní čísla za minulý týden, největší změny a plnění cílů.')],
     ];
+}
+
+/** Dny, ve kterých může chodit týdenní souhrn: 1 = pondělí až 5 = pátek. */
+function allstat_notify_weekly_day_labels(): array
+{
+    return [1 => t('pondělí'), 2 => t('úterý'), 3 => t('středa'), 4 => t('čtvrtek'), 5 => t('pátek')];
+}
+
+/** Platný den souhrnu (1 až 5), jinak null. */
+function allstat_notify_weekly_day_clean(mixed $day): ?int
+{
+    $day = is_numeric($day) ? (int) $day : 0;
+
+    return $day >= 1 && $day <= 5 ? $day : null;
+}
+
+/** Výchozí den souhrnu instalace: pro webhooky a uživatele, kteří si den nevybrali. */
+function allstat_notify_weekly_default_day(PDO $pdo): int
+{
+    return allstat_notify_weekly_day_clean(allstat_setting($pdo, 'notify.weekly_day', '1')) ?? 1;
+}
+
+/**
+ * Dny souhrnu, které si uživatelé sami vybrali (ostatní mají výchozí den instalace).
+ *
+ * @return array<int, int> id uživatele => den
+ */
+function allstat_notify_weekly_user_days(PDO $pdo): array
+{
+    $out = [];
+    foreach (allstat_fetch_all($pdo, 'SELECT id, notify_weekly_day FROM allstat_users WHERE notify_weekly_day IS NOT NULL') as $row) {
+        $day = allstat_notify_weekly_day_clean($row['notify_weekly_day']);
+        if ($day !== null) {
+            $out[(int) $row['id']] = $day;
+        }
+    }
+
+    return $out;
+}
+
+/** Uloží den souhrnu uživatele (null = výchozí den instalace). */
+function allstat_notify_save_weekly_day(PDO $pdo, int $userId, ?int $day): void
+{
+    $pdo->prepare('UPDATE allstat_users SET notify_weekly_day = ? WHERE id = ?')->execute([allstat_notify_weekly_day_clean($day), $userId]);
 }
 
 /** Popisky typů profilů. */
@@ -738,7 +784,8 @@ function allstat_notify_render(callable $render, array $context): ?array
  *     profilem), webhook dostane jednu zprávu za své weby.
  *   - render: callable(array $context): ?array, volá se v jazyce příjemce (t() funguje). $context = [
  *       'channel' => 'email'|'webhook', 'locale' => 'cs', 'type' => typ, 'domains' => list<{id, name, url}> (jen weby
- *       této zprávy), 'user' => {id, name, email, locale, role}|null (u webhooku null), 'app_url' => adresa AllStatu nebo ''].
+ *       této zprávy), 'user' => {id, name, email, locale, role}|null (u webhooku null), 'profile_id' => profil
+ *       odesílání, 'app_url' => adresa AllStatu nebo ''].
  *     Vrací ['subject' => ..., 'title' => ?, 'intro' => ?, 'sections' => [['heading' => ?, 'lines' => [...]]],
  *     'link' => ['url' => ..., 'label' => ?]] (jen text, bez HTML), nebo null, když pro tohoto příjemce není co poslat.
  *   - key: klíč proti dvojímu zařazení (např. 'weekly:2026-W50', 'alerts:5:2026-12-10'). Stejný klíč pro stejného
@@ -853,6 +900,7 @@ function allstat_notify_enqueue(PDO $pdo, array $config, array $request): array
             'type' => $type,
             'domains' => array_values(array_intersect_key($domains, array_flip($groupDomains))),
             'user' => $user !== null ? ['id' => (int) $user['id'], 'name' => (string) $user['name'], 'email' => (string) $user['email'], 'locale' => $locale, 'role' => (string) ($user['role'] ?? 'user')] : null,
+            'profile_id' => (int) $profileId,
             'app_url' => $appUrl,
         ];
         $message = allstat_notify_render($render, $context);
@@ -993,6 +1041,7 @@ function allstat_outbox_process(PDO $pdo, array $config, int $maxMessages = 40, 
 
         $fingerprint = allstat_delivery_fingerprint();
         $appUrl = allstat_notify_app_url($pdo);
+        $listUnsubscribe = allstat_delivery_list_unsubscribe($pdo);
         $profiles = [];
         $skip = []; // profily, jejichž zprávy teď čekají: pozastavené na tomto otisku nebo na limitu
         $paused = [];
@@ -1044,7 +1093,7 @@ function allstat_outbox_process(PDO $pdo, array $config, int $maxMessages = 40, 
                     $skip[$profileId] = true;
                     continue 2; // další stránka už bez tohoto profilu
                 }
-                $result = allstat_outbox_send_one($pdo, $config, $profile, $item, $appUrl, $claim, $cancel, $lastWebhookAt, $stats);
+                $result = allstat_outbox_send_one($pdo, $config, $profile, $item, $appUrl, $claim, $cancel, $lastWebhookAt, $stats, $listUnsubscribe);
                 if ($result === null) {
                     continue;
                 }
@@ -1088,7 +1137,7 @@ function allstat_outbox_process(PDO $pdo, array $config, int $maxMessages = 40, 
  * Jedna zpráva z fronty: kontrola příjemce, převzetí (status sending), odeslání a zápis výsledku.
  * Vrací výsledek odeslání, nebo null, když se o odeslání nepokusila (zrušená nebo převzatá jiným během).
  */
-function allstat_outbox_send_one(PDO $pdo, array $config, array $profile, array $item, string $appUrl, PDOStatement $claim, PDOStatement $cancel, array &$lastWebhookAt, array &$stats): ?array
+function allstat_outbox_send_one(PDO $pdo, array $config, array $profile, array $item, string $appUrl, PDOStatement $claim, PDOStatement $cancel, array &$lastWebhookAt, array &$stats, bool $listUnsubscribe = false): ?array
 {
     $profileId = (int) $profile['id'];
     $user = null;
@@ -1114,7 +1163,7 @@ function allstat_outbox_send_one(PDO $pdo, array $config, array $profile, array 
     if ($item['channel'] === 'webhook' && isset($lastWebhookAt[$profileId]) && ($wait = 0.3 - (microtime(true) - $lastWebhookAt[$profileId])) > 0) {
         usleep((int) ($wait * 1000000));
     }
-    $result = allstat_outbox_send_item($config, $profile, $item, $user, $appUrl);
+    $result = allstat_outbox_send_item($config, $profile, $item, $user, $appUrl, $listUnsubscribe);
     if ($item['channel'] === 'webhook') {
         $lastWebhookAt[$profileId] = microtime(true);
     }
@@ -1157,7 +1206,7 @@ function allstat_outbox_finish(PDO $pdo, int $id, int $attempt, array $result): 
  *
  * @return array{ok: bool, error: string, retry: bool, retry_after?: int}
  */
-function allstat_outbox_send_item(array $config, array $profile, array $item, ?array $user, string $appUrl = ''): array
+function allstat_outbox_send_item(array $config, array $profile, array $item, ?array $user, string $appUrl = '', bool $listUnsubscribe = false): array
 {
     $message = json_decode((string) $item['message_json'], true);
     if (!is_array($message)) {
@@ -1168,7 +1217,11 @@ function allstat_outbox_send_item(array $config, array $profile, array $item, ?a
     try {
         $footer = allstat_notify_footer((string) $item['message_type'], $appUrl);
         if ($item['channel'] === 'email') {
-            return allstat_delivery_send_email($config, $profile, (string) $user['email'], (string) $user['name'], $message, $footer);
+            $headers = $listUnsubscribe && $appUrl !== '' && $item['message_type'] !== ALLSTAT_NOTIFY_TEST
+                ? ['List-Unsubscribe' => '<' . $appUrl . '/admin/notifications.php>']
+                : [];
+
+            return allstat_delivery_send_email($config, $profile, (string) $user['email'], (string) $user['name'], $message, $footer, $headers);
         }
 
         return allstat_delivery_send_webhook($config, $profile, $message, $footer, (string) $item['message_type']);
@@ -1177,6 +1230,15 @@ function allstat_outbox_send_item(array $config, array $profile, array $item, ?a
     } finally {
         allstat_locale($previous);
     }
+}
+
+/**
+ * Přidávat do e-mailů hlavičku List-Unsubscribe (Gmail a Outlook ukážou Odhlásit, odkaz vede na Moje upozornění)?
+ * Výchozí ano, správce vypne v Odesílání (nastavení delivery.list_unsubscribe).
+ */
+function allstat_delivery_list_unsubscribe(PDO $pdo): bool
+{
+    return (string) allstat_setting($pdo, 'delivery.list_unsubscribe', '1') !== '0';
 }
 
 /** Patička zprávy podle typu (v aktuálním jazyce). */

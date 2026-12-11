@@ -615,11 +615,11 @@ function allstat_delivery_load_phpmailer(): void
 
 /**
  * Odešle e-mail přes profil (SMTP nebo PHP mail()). Text + jednoduché HTML, hlavičky automatické zprávy
- * (žádné automatické odpovědi).
+ * (žádné automatické odpovědi) a $headers (List-Unsubscribe u zpráv s odběrem).
  *
  * @return array{ok: bool, error: string, retry: bool, code?: string}
  */
-function allstat_delivery_send_email(array $config, array $profile, string $to, string $toName, array $message, string $footer): array
+function allstat_delivery_send_email(array $config, array $profile, string $to, string $toName, array $message, string $footer, array $headers = []): array
 {
     allstat_delivery_load_phpmailer();
     // PHPMailer je přísnější než allstat_is_valid_email (jan..novak@): jeho výjimka by vypadala jako chyba celého profilu.
@@ -629,7 +629,7 @@ function allstat_delivery_send_email(array $config, array $profile, string $to, 
     $text = allstat_delivery_plain_text($message, $footer);
     $html = allstat_delivery_email_html($message, $footer);
     if (PHP_SAPI === 'cli' && isset($GLOBALS['allstat_delivery_mock']) && is_callable($GLOBALS['allstat_delivery_mock'])) {
-        return ($GLOBALS['allstat_delivery_mock'])($profile, ['channel' => 'email', 'to' => $to, 'subject' => $message['subject'], 'text' => $text, 'html' => $html]);
+        return ($GLOBALS['allstat_delivery_mock'])($profile, ['channel' => 'email', 'to' => $to, 'subject' => $message['subject'], 'text' => $text, 'html' => $html, 'headers' => $headers]);
     }
 
     $mail = new \PHPMailer\PHPMailer\PHPMailer(true);
@@ -679,6 +679,9 @@ function allstat_delivery_send_email(array $config, array $profile, string $to, 
         $mail->AltBody = $text;
         $mail->addCustomHeader('Auto-Submitted', 'auto-generated');
         $mail->addCustomHeader('X-Auto-Response-Suppress', 'All');
+        foreach ($headers as $name => $value) {
+            $mail->addCustomHeader((string) $name, (string) $value);
+        }
         $mail->send();
 
         return ['ok' => true, 'error' => '', 'retry' => false];

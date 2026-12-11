@@ -83,8 +83,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $result = ['ok' => false, 'message' => t('Adresa AllStatu musí být celá adresa začínající https:// (bez parametrů za otazníkem).')];
             } else {
                 allstat_set_setting($pdo, 'delivery.app_url', $url);
-                allstat_audit($pdo, $actorId, null, 'settings_updated', 'delivery.app_url');
-                $result = ['ok' => true, 'message' => t('Adresa pro odkazy ve zprávách byla uložena.')];
+                allstat_set_setting($pdo, 'notify.weekly_day', (string) (allstat_notify_weekly_day_clean($_POST['weekly_day'] ?? '') ?? 1));
+                allstat_set_setting($pdo, 'delivery.list_unsubscribe', ($_POST['list_unsubscribe'] ?? '') === '1' ? '1' : '0');
+                allstat_audit($pdo, $actorId, null, 'settings_updated', 'delivery.app_url,notify.weekly_day,delivery.list_unsubscribe');
+                $result = ['ok' => true, 'message' => t('Nastavení zpráv bylo uloženo.')];
             }
             $back = 'admin/delivery.php#links';
             break;
@@ -131,6 +133,8 @@ $domains = allstat_admin_domains($pdo);
 $preselect = (int) ($_GET['domain'] ?? 0);
 $outbox = allstat_outbox_overview($pdo, 50);
 $appUrl = (string) allstat_setting($pdo, 'delivery.app_url', '');
+$weeklyDefault = allstat_notify_weekly_default_day($pdo);
+$listUnsubscribe = allstat_delivery_list_unsubscribe($pdo);
 $lastRun = (string) allstat_setting($pdo, 'delivery.last_run', '');
 $statusLabels = ['pending' => t('Čeká'), 'sending' => t('Odesílá se'), 'sent' => t('Odesláno'), 'failed' => t('Neodesláno'), 'cancelled' => t('Zrušeno')];
 $statusTones = ['pending' => 'pending', 'sending' => 'pending', 'sent' => 'ok', 'failed' => 'error', 'cancelled' => 'off'];
@@ -486,8 +490,8 @@ allstat_admin_header(t('Odesílání'), 'delivery', $user, $config, null, [
 <section class="card" id="links" aria-labelledby="links-title">
     <div class="card-head">
         <div>
-            <h2 class="card-title" id="links-title"><?= h(allstat_nbsp(t('Odkazy ve zprávách'))) ?></h2>
-            <p class="card-desc"><?= h(allstat_nbsp(t('Celá adresa AllStatu, na kterou vedou odkazy v e-mailech a webhoocích. Cron ji sám nezjistí, proto je uložená tady.'))) ?></p>
+            <h2 class="card-title" id="links-title"><?= h(allstat_nbsp(t('Nastavení zpráv'))) ?></h2>
+            <p class="card-desc"><?= h(allstat_nbsp(t('Adresa pro odkazy, výchozí den týdenního souhrnu a odkaz na odhlášení v e-mailech.'))) ?></p>
         </div>
     </div>
     <form method="post" class="card-body form-grid">
@@ -496,9 +500,23 @@ allstat_admin_header(t('Odesílání'), 'delivery', $user, $config, null, [
         <label class="field field-full">
             <span class="field-label"><?= h(allstat_nbsp(t('Adresa AllStatu'))) ?></span>
             <input class="input" type="url" name="app_url" maxlength="300" value="<?= h($appUrl !== '' ? $appUrl : allstat_notify_detect_app_url($config)) ?>" placeholder="https://example.cz/allstat" spellcheck="false">
+            <span class="field-help"><?= h(allstat_nbsp(t('Celá adresa AllStatu, na kterou vedou odkazy v e-mailech a webhoocích. Cron ji sám nezjistí, proto je uložená tady.'))) ?></span>
             <?php if ($appUrl === ''): ?><span class="field-help"><?= h(allstat_nbsp(t('Zatím neuložená, předvyplněná podle této stránky. Ulož ji, jinak zprávy budou bez odkazů.'))) ?></span><?php endif; ?>
         </label>
-        <div class="form-actions field-full"><button class="btn btn-primary" type="submit"><?= h(allstat_nbsp(t('Uložit adresu'))) ?></button></div>
+        <label class="field">
+            <span class="field-label"><?= h(allstat_nbsp(t('Výchozí den týdenního souhrnu'))) ?></span>
+            <select class="input" name="weekly_day">
+                <?php foreach (allstat_notify_weekly_day_labels() as $day => $label): ?>
+                <option value="<?= $day ?>"<?= $day === $weeklyDefault ? ' selected' : '' ?>><?= h($label) ?></option>
+                <?php endforeach; ?>
+            </select>
+            <span class="field-help"><?= h(allstat_nbsp(t('Pro webhooky a uživatele, kteří si v Moje upozornění den nevybrali. Souhrn je vždy za minulý týden.'))) ?></span>
+        </label>
+        <div class="field field-full">
+            <label class="check"><input type="checkbox" name="list_unsubscribe" value="1"<?= $listUnsubscribe ? ' checked' : '' ?>><span><?= h(allstat_nbsp(t('Přidávat do e-mailů odkaz na odhlášení (hlavička List-Unsubscribe)'))) ?></span></label>
+            <span class="field-help"><?= h(allstat_nbsp(t('Poštovní programy u zprávy mohou ukázat Odhlásit (Gmail jen u odkazu jedním kliknutím, ten AllStat nemá). Odkaz vede na Moje upozornění, kde si příjemce po přihlášení zprávy vypne. Pomáhá doručitelnosti, potřebuje uloženou adresu AllStatu.'))) ?></span>
+        </div>
+        <div class="form-actions field-full"><button class="btn btn-primary" type="submit"><?= h(allstat_nbsp(t('Uložit nastavení zpráv'))) ?></button></div>
     </form>
 </section>
 <script src="<?= h(allstat_asset_url($config, 'assets/js/delivery.js')) ?>" nonce="<?= h(allstat_nonce()) ?>"></script>
