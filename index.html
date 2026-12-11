@@ -622,7 +622,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 <ul>
   <li><strong>Upozornění</strong> přijde, když se u&nbsp;webu objeví problém: přihlášení ke službě vyprší do 7&nbsp;dní, stahování dat selhává déle než 36&nbsp;hodin, zdroj 48&nbsp;hodin nedostal nová data, v&nbsp;datech je neobvyklá změna (s&nbsp;událostmi, které ji mohou vysvětlit) nebo cíl zaostává či překročil strop. Stejný problém se připomene nejdřív po 7&nbsp;dnech, vyřešený se zapomene. Zaostávání cíle se hlásí až od 7.&nbsp;dne období. Text chyby od služby vidí jen&nbsp;administrátoři.</li>
   <li><strong>Týdenní souhrn</strong> shrne minulý týden (pondělí až neděle): hlavní čísla proti předchozímu týdnu a&nbsp;loňsku, metriky napojených zdrojů, neobvyklé změny, plnění cílů a&nbsp;události. Den od pondělí do pátku si každý vybere v&nbsp;poli „Posílat v&nbsp;den“, jinak platí výchozí den ze stránky Odesílání. Souhrn odchází ve zvolený den od 6:00. Když cron ten den neběží, přijde v&nbsp;nejbližším dalším běhu do neděle.</li>
-  <li><strong>Systémové zprávy</strong> jsou jen pro administrátory a&nbsp;chodí vždy přes výchozí profil. Zapnete je na stejné stránce volbou „Posílat mi systémové zprávy“. Přijdou, když vyjde nová verze AllStatu, cron neběžel déle než 26&nbsp;hodin, stahování za den nedoběhlo (dávkový režim), stahování selhalo u&nbsp;všech napojení dva běhy cronu po sobě nebo se zprávu nepodařilo odeslat ani po opakování. Hlásí také bezpečnostní události: nového administrátora, nové připojení AI, znovu použitý kód nebo token AI (AllStat takové připojení zruší), výměnu šifrovacího klíče, zrušené dvoufázové ověření, tři a&nbsp;více chybných kódů 2FA po správném hesle a&nbsp;20&nbsp;a&nbsp;více neúspěšných přihlášení od posledního běhu cronu.</li>
+  <li><strong>Systémové zprávy</strong> jsou jen pro administrátory a&nbsp;chodí vždy přes výchozí profil. Zapnete je na stejné stránce volbou „Posílat mi systémové zprávy“. Přijdou, když vyjde nová verze AllStatu, cron po výpadku delším než 26&nbsp;hodin znovu naběhne (dokud stojí, ukazuje výpadek stav v&nbsp;Nastavení), stahování za den nedoběhlo (dávkový režim), stahování selhává u&nbsp;všech napojení dvě celá kola po sobě (při dvou a&nbsp;více napojeních) nebo se zprávu nepodařilo odeslat ani po opakování. Hlásí také bezpečnostní události: nového administrátora, zapnutí připojení AI, nové připojení AI, znovu použitý kód nebo token AI (AllStat takové připojení zruší), výměnu šifrovacího klíče, zrušené dvoufázové ověření, tři a&nbsp;více chybných kódů 2FA u&nbsp;jednoho účtu po správném hesle a&nbsp;20&nbsp;a&nbsp;více neúspěšných přihlášení, obojí za&nbsp;den.</li>
 </ul>
 <p>Webhook přiřazený k&nbsp;webu dostává zvolené typy zpráv toho webu bez ohledu na odběry uživatelů, v&nbsp;jazyce instalace a&nbsp;souhrn ve výchozí den. Souhrn za víc webů může přijít ve víc <span class="nw">e-mailech</span>, když weby posílají přes různé <span class="nw">e-mailové</span>&nbsp;profily.</p>
 
@@ -823,7 +823,7 @@ return ['keys' =&gt; [
 <h3>Cron neběží</h3>
 <p>Otevřete Nastavení. Stav „Zatím neproběhl“ nebo „Neběžel přes 26 h“ znamená, že úloha nedorazila. Vyzkoušejte adresu s tajným klíčem v prohlížeči: odpověď začínající <code>{"ok":true</code> znamená, že AllStat je v pořádku a chyba je v nastavení úlohy na hostingu. Odpověď „Neplatný cron secret“ znamená, že klíč v úloze nesedí (mohl se změnit tlačítkem „Vygenerovat nový cron secret“). Když hosting příkaz <code>curl</code> nezná, zkuste <code>wget</code>, PHP z příkazového řádku nebo externí službu (kapitola 5).</p>
 <h3>Upozornění nebo souhrny nechodí</h3>
-<p>Zprávy odcházejí jen z&nbsp;cronu, proto nejdřív zkontrolujte, že běží (viz výše). Pak na stránce „Odesílání“ ověřte, že existuje výchozí <span class="nw">e-mailový</span> profil a&nbsp;tlačítko „Test“ projde, a&nbsp;v&nbsp;„Moje upozornění“ příjemce, že má pro daný web zprávy zapnuté. Stav a&nbsp;chybu každé zprávy ukáže „Fronta zpráv“ dole na stránce Odesílání. Když test hlásí, že se spojení nenavázalo, hosting nejspíš blokuje odchozí porty 25, 465&nbsp;a&nbsp;587: použijte SMTP server hostingu nebo profil PHP mail(). Zprávy ve spamu znamenají, že doméně odesílatele chybí záznamy SPF, DKIM nebo DMARC.</p>
+<p>Zprávy odcházejí jen z&nbsp;cronu, proto nejdřív zkontrolujte, že běží (viz výše). Pak na stránce „Odesílání“ ověřte, že existuje výchozí <span class="nw">e-mailový</span> profil a&nbsp;tlačítko „Test“ projde, a&nbsp;v&nbsp;„Moje upozornění“ příjemce, že má pro daný web zprávy zapnuté. Stav a&nbsp;chybu každé zprávy ukáže „Fronta zpráv“ dole na stránce Odesílání. Systémové zprávy jdou vždy přes výchozí profil: když selhává ten, nepřijde ani zpráva o&nbsp;tom a&nbsp;chybu najdete jen ve „Frontě zpráv“. Když test hlásí, že se spojení nenavázalo, hosting nejspíš blokuje odchozí porty 25, 465&nbsp;a&nbsp;587: použijte SMTP server hostingu nebo profil PHP mail(). Zprávy ve spamu znamenají, že doméně odesílatele chybí záznamy SPF, DKIM nebo DMARC.</p>
 <h3>Stránka Odesílání hlásí „Odesílání je pozastavené.“</h3>
 <p>AllStat běží na jiném serveru nebo v&nbsp;jiné složce, než kde byly profily nastavené: po přestěhování nebo na kopii databáze. Na skutečné instalaci klikněte na „Potvrdit odesílání odsud“. Na kopii (testovací web, lokální vývoj) nic nepotvrzujte, jinak by zprávy dostali skuteční lidé.</p>
 
@@ -879,7 +879,7 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
   <li>Soubory <code>install.php</code> a <code>install-token.php</code> na serveru nejsou (smažou se samy, jinak je odstraňte ručně).</li>
   <li>Přístupy k službám má jen ten, kdo je potřebuje. Nepoužívané uživatele v menu „Uživatelé“ vypněte.</li>
   <li>Připojení AI je zapnuté jen tehdy, když ho používáte. Seznam připojených aplikací a poslední aktivitu v menu „AI konektory“ občas zkontrolujte.</li>
-  <li>Administrátoři mají v&nbsp;„Moje upozornění“ zapnuté systémové zprávy, takže se včas dozví o&nbsp;nové verzi, výpadku cronu, novém administrátorovi, připojení AI i&nbsp;opakovaných neúspěšných&nbsp;přihlášeních.</li>
+  <li>Administrátoři mají v&nbsp;„Moje upozornění“ zapnuté systémové zprávy, takže se včas dozví o&nbsp;nové verzi, selhávajícím stahování, novém administrátorovi, připojení AI i&nbsp;opakovaných neúspěšných&nbsp;přihlášeních.</li>
   <li>Adresy webhooků se nikam nesdílejí: kdo je zná, může psát do vašeho kanálu. Při podezření na únik webhook v&nbsp;Teams, Slacku nebo Discordu smažte a&nbsp;v&nbsp;AllStatu uložte nový.</li>
   <li>Novou verzi AllStatu nainstalujete, jakmile ji dostanete (kapitola 8).</li>
 </ul>
@@ -903,7 +903,7 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
     <tr><td>Licence</td><td>GNU GPL verze 3 (soubor <code>LICENSE</code>), zdrojový kód a aktualizace na github.com/ffscz/AllStat</td></tr>
     <tr><td>Jazyk aplikace</td><td>čeština, slovenština a angličtina</td></tr>
     <tr><td>Požadavky na server</td><td>PHP 8.1 a novější (doporučeno 8.3), MySQL 5.7.8 a novější nebo MariaDB 10.3 a novější, Apache nebo LiteSpeed (nginx s vlastními pravidly, viz kapitola 10)</td></tr>
-    <tr><td>Databáze</td><td>51 tabulek, InnoDB, kódování utf8mb4, kolace&nbsp;utf8mb4_czech_ci</td></tr>
+    <tr><td>Databáze</td><td>51&nbsp;tabulek, InnoDB, kódování utf8mb4, kolace&nbsp;utf8mb4_czech_ci</td></tr>
     <tr><td>Prohlížeče</td><td>moderní prohlížeče (Chrome, Edge, Firefox, Safari), vyzkoušeno v Chrome</td></tr>
     <tr><td>Ukládání dat</td><td>vše ve vaší databázi. AllStat neposílá vaše data autorovi ani třetím stranám, volá jen služby, které sami napojíte</td></tr>
     <tr><td>Šifrování</td><td>přihlášení ke službám se ukládají šifrovaně (AES-256-GCM) klíčem ze souboru <code>config-keys.php</code>, hesla uživatelů jako bezpečný hash</td></tr>
@@ -918,7 +918,7 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
     <tr><td><code>index.php</code>, <code>admin/</code>, <code>api/</code>, <code>views/</code></td><td>aplikace: přehledy, administrace, rozhraní pro grafy</td></tr>
     <tr><td><code>lib/</code></td><td>programová logika aplikace, zvenku nepřístupná</td></tr>
     <tr><td><code>assets/</code></td><td>styly, skripty, knihovny a obrázky</td></tr>
-    <tr><td><code>cron/</code></td><td>skript pro denní stahování dat a odesílání zpráv</td></tr>
+    <tr><td><code>cron/</code></td><td>skript pro denní stahování dat a&nbsp;odesílání zpráv</td></tr>
     <tr><td><code>allstat-mcp/</code></td><td>vstupní bod připojení AI (MCP), pravidla v <code>.htaccess</code> sem předávají adresy <code>/mcp</code>, <code>/token</code> a <code>/.well-known/…</code></td></tr>
     <tr><td><code>oauth/</code></td><td>přihlašovací a souhlasová stránka pro připojení AI</td></tr>
     <tr><td><code>privacy.php</code>, <code>terms.php</code>, <code>data-deletion.php</code></td><td>veřejné právní stránky</td></tr>
