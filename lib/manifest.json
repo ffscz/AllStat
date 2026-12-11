@@ -1,5 +1,5 @@
 {
-    "version": "1.5.10",
+    "version": "1.6.0",
     "files": {
         "LICENSE": {
             "s": 35823,
@@ -10,12 +10,16 @@
             "h": "41df3cd180a9587cbe6d0f7378d564d78c03b445433d9078bf4c3ebaf801d7d1"
         },
         "admin/_bootstrap.php": {
-            "s": 1626,
-            "h": "29b2b1ac4d9d7bc9e8300ff9939736192bce77217740a733ba8e64d7e4ae45e5"
+            "s": 1676,
+            "h": "e7c6a526408aa3f7b116e69bc1adaf8e102b89cbd44b7df5cdf84849b2bfd2c4"
         },
         "admin/_layout.php": {
-            "s": 4683,
-            "h": "2c740f466e030610a191c04fc97930da8cebc24388e243b6cb28a3c0340bb6df"
+            "s": 4796,
+            "h": "7a6a656ef3962f473f4b9f43c8295e32467677ebc15b16b47ddfd3e47524519b"
+        },
+        "admin/annotations.php": {
+            "s": 15211,
+            "h": "e69c09c26f86980de949084ad4557965da8eb4b03a8fa62397b15b3f19bfc420"
         },
         "admin/clarity-import.php": {
             "s": 13208,
@@ -29,9 +33,13 @@
             "s": 1200,
             "h": "52e9cc2370280b5011b66afa07ced47099349c7809ab55253a93004fad968207"
         },
+        "admin/delivery.php": {
+            "s": 43360,
+            "h": "a3ca2951183810d0802e069081a6e4651bee23ea2a80862f17ebc08b0ab18130"
+        },
         "admin/domains.php": {
-            "s": 9457,
-            "h": "6d34e2e7eaf98b29830c584a919deed147cb5c8bdf771faf8e61cadc79ab900e"
+            "s": 9645,
+            "h": "56928884cc3bed7ba0eacb4499396d4f2a5740d4c98d1a868b61f016c841dc8b"
         },
         "admin/feeds.php": {
             "s": 9063,
@@ -40,6 +48,10 @@
         "admin/funnels.php": {
             "s": 25258,
             "h": "d8a2f15a9002d62e41fce8e90b6a2530572052deb487ab206a4e894e9cde4845"
+        },
+        "admin/goals.php": {
+            "s": 30415,
+            "h": "86dcd31182214350f559eb644c8d26c109dba8304a92d5ac3537ef2d3ed46d61"
         },
         "admin/google-accounts.php": {
             "s": 13637,
@@ -89,6 +101,10 @@
             "s": 12985,
             "h": "dd54797efd388895bbff572382e3192a54968aaecb1067807b3907be2febeabf"
         },
+        "admin/notifications.php": {
+            "s": 9121,
+            "h": "b17fc26c80cf52f295b11c3f1919f3f2a5b775a37439ab543b0b5681ae0b0c9f"
+        },
         "admin/oauth-callback.php": {
             "s": 9863,
             "h": "a2d47213b28a39ec1c78afdfd35a41faa455f780b6fab278befb607dae3452ea"
@@ -106,12 +122,12 @@
             "h": "0f142c1a1de32a2fc94ac261547dc5b170dc5916cfd20f375e7a28754a0685ab"
         },
         "admin/security.php": {
-            "s": 9900,
-            "h": "d95cf73581c9accb58be73c153db649894fa61a6be3d5a386246eaafa0d1fa68"
+            "s": 10186,
+            "h": "2cd4ee0caa3bc18d0de009779ec52747e19b9d9fe60e225fde3adaaa8b31d1dc"
         },
         "admin/settings.php": {
-            "s": 17216,
-            "h": "a1c44d0ff479d105349cf2b7f7437e78fc7af7e22bb888ebc1625b13a260c2d2"
+            "s": 18146,
+            "h": "0ee5d1ffe325087c6df2dbd97a34568dd84a90e35af5356c9af16cc78a348d70"
         },
         "admin/setup-2fa.php": {
             "s": 23534,
@@ -162,12 +178,12 @@
             "h": "79949d8468b77692012aa7542c2274ca80428ab0d451649027a72266fb9705ff"
         },
         "assets/css/components.css": {
-            "s": 60283,
-            "h": "5ee9f78c67383f1c4c22ad412b42c3e2a9e074dfd822b7e0db1906b0aeb177a8"
+            "s": 64329,
+            "h": "25b850e89ae454d3392f60eac1edc56e1dbc3bdb68e67b9fadb655eb834dbf47"
         },
         "assets/css/layout.css": {
-            "s": 9161,
-            "h": "2dc9d4c2ce47c1f26745a818627fff39909b82d2d58ca1928ac0e99190037325"
+            "s": 9184,
+            "h": "15c92b940130bd422c3b26f7bc011534dd5387e813a9db8691dbe32b6529983d"
         },
         "assets/css/tokens.css": {
             "s": 6094,
@@ -218,8 +234,12 @@
             "h": "5e7746f35fb730fd80cd3d8e7aa61d6e417b54e9e85c6c6eafcb8d899646fe8d"
         },
         "assets/js/app.js": {
-            "s": 41200,
-            "h": "4e3b221ba45193c6e5b449d94093211b9b63d1d2a8679b7cb31b4e1fe6e144c4"
+            "s": 51570,
+            "h": "e45d59543c2dcd29acc97193447de9eda23cdbec6a69c2ca9264bd864f290bee"
+        },
+        "assets/js/delivery.js": {
+            "s": 4341,
+            "h": "a2c5c1f1f0510744ecf7d0be2a76a12134329e5a06f15a9aa61fcc3d0abb9b90"
         },
         "assets/js/funnel.js": {
             "s": 3670,
@@ -270,8 +290,8 @@
             "h": "18ae399f81182bc9de916e9c77b195df20cc58d6f2d55a62b085a299f1bf1780"
         },
         "cron/sync.php": {
-            "s": 7356,
-            "h": "83f6d55fc419d7da8817b37af70e0d34aae991ec7cd803cea34965943dd35065"
+            "s": 13986,
+            "h": "c79841283b26417ecb6ccc52f8b00c20d35c90abe7f04da9c2c95357dc120f46"
         },
         "data-deletion.php": {
             "s": 4829,
@@ -282,88 +302,96 @@
             "h": "022db8e5654038717679670df38d18b4587f6e9870d054ce3f67e962fda2885f"
         },
         "index.php": {
-            "s": 24489,
-            "h": "8def074b8f3ae3448c0fc94faafd2b5f2ab31097a8156b6230d44e0cef76afff"
+            "s": 26430,
+            "h": "665623fe83e9475c3406f23df9fc3d0ad1c34e9912baf819332fc2940eea5352"
         },
         "install.php": {
             "s": 1987,
             "h": "dfea701c561eeadff113d629cd900772e16cc1cdb42152b31f87948f11376845"
         },
         "lang/en/admin.php": {
-            "s": 68787,
-            "h": "53d566330e63676837fbe6f005ec5075968797eb9b4068a3e30ce6cc75a6f99a"
+            "s": 80858,
+            "h": "9135b1eb39a6d98b26400da0dc850321b60aa87879bb0cda24d398bc19d22bca"
         },
         "lang/en/ai.php": {
             "s": 72536,
             "h": "69ffcbc339b7308c5023f3abb2af87a9e5d98d1a49919d17496f0c40d51c40d1"
         },
         "lang/en/core.php": {
-            "s": 69887,
-            "h": "05052a4791974aa9cf2d58d7d79271f687936b42b5db1312c1718a13e6fc99f3"
+            "s": 72194,
+            "h": "78e96913bcbb07c793dd4770b6ff02a111f37a70f3e7940270a679537c393e36"
         },
         "lang/en/dashboard.php": {
-            "s": 89869,
-            "h": "ea3f2d3d4562ce1fb7890a225482473648d6ae866c65c20ee7ee33839095d34e"
+            "s": 90881,
+            "h": "a87416bbf8b55682ff64b7c09bec0798fcbc2ada605513366c79e8f984a5858e"
+        },
+        "lang/en/delivery.php": {
+            "s": 48015,
+            "h": "bca827f034ee257b5437052aae4b5c5cfe04aca272330897308d4792e1fa2521"
         },
         "lang/en/email.php": {
             "s": 23530,
             "h": "ec52d3cbc565f48501afadc49f4d7415aeef08cd04dbe56a27e8a5eeeac89f15"
         },
         "lang/en/extra.php": {
-            "s": 663,
-            "h": "2ddb76dc211c6a84ae9fe307fd3fda54c15a30fc8370a5fbad11cd919092c386"
+            "s": 3885,
+            "h": "d7ece8291536ee75c52306d8d87a547b3633952ad316efbbf0869c1527f71613"
         },
         "lang/en/install.php": {
             "s": 53798,
             "h": "3b1df73d1b0a774305ef1e3674a86b5d02d2d203a407de86f1e77c7b556675d0"
         },
         "lang/en/js.php": {
-            "s": 9097,
-            "h": "d8d41835497c8945aa969fdd5639fb24da7a6f519afb1b404a324766a5b91617"
+            "s": 9614,
+            "h": "eddd1ff5020e953caa4f1606bc108866ca8acf6473317477fd4446a216434e5e"
         },
         "lang/en/sources.php": {
             "s": 113369,
             "h": "6fa4c7757155fee02eaf2916c08fc61baf3d7ff9af25e20a07e74bc9d6ca2bd1"
         },
         "lang/sk/admin.php": {
-            "s": 69927,
-            "h": "838ea38f548d0909c3679d25e7965b7a67583eda6f71ba6735b1ed62cd315ef5"
+            "s": 82078,
+            "h": "98a294f928569453a6344677c430f38f6b052238334784448c1ead6216c8011b"
         },
         "lang/sk/ai.php": {
             "s": 73704,
             "h": "09b9dfdac112a4eb9fa65916808155d28abec93331b645dc7460d9808a8c7991"
         },
         "lang/sk/core.php": {
-            "s": 71666,
-            "h": "a4b747128fdb049f605c133895d87d84a575bb202e3dd65f4c69ce6237dcc0f4"
+            "s": 73934,
+            "h": "93f2d22bc991e95d115b27717a77f2ad9806cf9ca57da2459c7eb42c4e117800"
         },
         "lang/sk/dashboard.php": {
-            "s": 91906,
-            "h": "81c2e92f0112919e9822f8aba0ba455a30c0492a3810cdb1f81a61b43737814e"
+            "s": 92945,
+            "h": "531803e03fc5261322b46bf8165b40138914adfdc35c8e66abad92dd11a29ac6"
+        },
+        "lang/sk/delivery.php": {
+            "s": 48173,
+            "h": "ba884d1d036dcb8bfe61cf314bed789494138e33bc82826bff83dae9bc0906a6"
         },
         "lang/sk/email.php": {
             "s": 23691,
             "h": "3d99036e7254630d82f9a36afe2fdc0575f05daeb8f2b0bb61bb2ed5f9697478"
         },
         "lang/sk/extra.php": {
-            "s": 720,
-            "h": "9ef6984b9a92f0579dc216d6465fb7fc757080fe5ee05dae4c161037f2162c51"
+            "s": 4036,
+            "h": "b2ba1a8f550f2e5a491fb44709e1528cce94c1556ec0bd2d79eb90af3a34b8bd"
         },
         "lang/sk/install.php": {
             "s": 55093,
             "h": "e1a54f05f3ba9d0308041d01bba77cc648942e2aa81e394823bb382d10614f89"
         },
         "lang/sk/js.php": {
-            "s": 9473,
-            "h": "3167bb5b8102f11825550a38397872e683d4514030acafc1eecdd9d2389b096a"
+            "s": 10024,
+            "h": "241796d79c80607e98f6068dbfcb8bd2711e11c920153854f6c63c0266e2a37e"
         },
         "lang/sk/sources.php": {
             "s": 113398,
             "h": "d21cc71bec929d0b9896ae07da86a26912af91efc226aad68f6c127195511d0e"
         },
         "lib/admin-repository.php": {
-            "s": 21564,
-            "h": "a2eeb350070331ae4d300d55090586e41ccfe9ee91b11e922ec4b98388053fb0"
+            "s": 22311,
+            "h": "d7de0c203a3423f5e5d88791238e5371a41d8f45291c0eb479e7e204af642b1d"
         },
         "lib/ads-overview.php": {
             "s": 8404,
@@ -372,6 +400,10 @@
         "lib/ai-sources.php": {
             "s": 2157,
             "h": "13d62cf1aa8a431f1f909a9a16885b33a1a293729cda43b184dc8e64447fe29b"
+        },
+        "lib/annotations.php": {
+            "s": 15007,
+            "h": "a69158be85492bdc37a9e390e9622de3465c78b4684315b21f38603aa9276274"
         },
         "lib/auth.php": {
             "s": 24274,
@@ -397,6 +429,14 @@
             "s": 1800,
             "h": "e0c8c2cc519d6dbc33a8250e7dae5e9f921d7cc8ca58b1ff93b1e1a9899a83b1"
         },
+        "lib/delivery-transport.php": {
+            "s": 38734,
+            "h": "c7a77a2ba3b2979ab7cf329bb0ffcdad464a52c497515ac00668d1599a62e3af"
+        },
+        "lib/delivery.php": {
+            "s": 72954,
+            "h": "21bc60b89d0370281c6b4e09377ecbd93ae20d0d85bf8395f0fcda10017d25a3"
+        },
         "lib/demo-data.php": {
             "s": 10232,
             "h": "b77a566efac41ef7590afb157f85204578f9e41ef50ff4d99246420fefe4f161"
@@ -406,8 +446,8 @@
             "h": "d962bddbc0055636f8e09f376f1b3e7ae59c1919936c5b231cd1635455eb9ff0"
         },
         "lib/email.php": {
-            "s": 49900,
-            "h": "6c584a1e0fead32eb8a45f278bc7c8520ef7a2157f94316b268f016f399ed698"
+            "s": 49959,
+            "h": "1c6ca7563106c29118e1873fa57708e040f20b63838e0a3a415ef2e76e4aafa8"
         },
         "lib/feed.php": {
             "s": 10765,
@@ -416,6 +456,10 @@
         "lib/funnels.php": {
             "s": 32420,
             "h": "df987ba72533c55c0a60c68ba402f17278a70af9f3886c5209ccd580ce37144a"
+        },
+        "lib/goals.php": {
+            "s": 55640,
+            "h": "48af69765caaf278370f8f2d3ad6a843d59a96e28c2d063df55061b113e9ead1"
         },
         "lib/google-accounts.php": {
             "s": 38829,
@@ -430,8 +474,8 @@
             "h": "7c79217ba6134c8e4a0c0d7b933b485484de171777732c80e77f512c891ebeb7"
         },
         "lib/helpers.php": {
-            "s": 16042,
-            "h": "f84de4c75dc7257b7486c0659844b7e88d8fc5affb0512d6fa8432b6ea1bd138"
+            "s": 18666,
+            "h": "2f24e5d38e983731172ae3ff553f70d21eb5259164242b8f13d706f4cb3872d6"
         },
         "lib/i18n.php": {
             "s": 8616,
@@ -446,8 +490,8 @@
             "h": "6aeb5927e3d6a2f89ccc082cd74a8228718e1201ac75fe88d170894eadd0c096"
         },
         "lib/layout.php": {
-            "s": 21536,
-            "h": "965e0d6f77320620146bdaa8787235c1597d6ab5c77ced581f9b7ecbcaa8ba95"
+            "s": 22328,
+            "h": "cd6ef3d4876aebb2ce2428ca682feb9c4e68984fd4c366338944e534914e1a7b"
         },
         "lib/leadhub.php": {
             "s": 31128,
@@ -462,12 +506,12 @@
             "h": "2d95f1dbd1e99660368f54d5903a51a78721ff9505aa04ad26f0f5aaf82625ff"
         },
         "lib/mcp-server.php": {
-            "s": 38332,
-            "h": "2cf5aa5a036dd8ecd60d5d7977b9dafdfbce16b7787bf34f246c82ed0fbb44a3"
+            "s": 38359,
+            "h": "fbcb826423c194bcea19bb46bf3507a73f527f0934dc64b9d9781bcbfd629ad1"
         },
         "lib/mcp-tools.php": {
-            "s": 177398,
-            "h": "e2fc756ea6e76d30e5763094f718802f0d641e75fd130ac3482568ddb1d80609"
+            "s": 188107,
+            "h": "a80099ef55fdff9cc382278c254fd34e02a085e39251fc278794452a137f7b52"
         },
         "lib/meta-connect.php": {
             "s": 12187,
@@ -478,8 +522,12 @@
             "h": "57f3f8360988bd4c7b98967cb9bb26188f0912a322842d61af132ead25e05b28"
         },
         "lib/migrations.php": {
-            "s": 65740,
-            "h": "fd55cb6ab38b7dba3b4d21a166fa6020eb6df86054196e95e07be9b8d5fc4c56"
+            "s": 77479,
+            "h": "d69bf0b7b853e36a67910fadae6e7dc153b2d4f8b6af1a3577be580abb6a1e2f"
+        },
+        "lib/notify-generators.php": {
+            "s": 79871,
+            "h": "9e8f67041882feb5103df30cbf175515a0c7d04eefc70ebc90b563cf61fff949"
         },
         "lib/oauth.php": {
             "s": 37051,
@@ -498,16 +546,16 @@
             "h": "df0b736b20e83c0d9097b152318cf7a4c115d8afe4f68662e769e8c10ca2b211"
         },
         "lib/repository.php": {
-            "s": 251787,
-            "h": "7ec3553330ba94b0c47352555fa9126d0852b956534b6a1357fa90b7f4c8ee98"
+            "s": 252605,
+            "h": "c93b9c7c71dc82842456c8d9aefe0b4bac22cf0f545ea3531830241da0c84ad6"
         },
         "lib/seeder.php": {
             "s": 6447,
             "h": "0790111a952434e5f879c7fe29b54b891f3ec8af814ac35a55a0a32e62727596"
         },
         "lib/share.php": {
-            "s": 177385,
-            "h": "c91e91009ec534280fd5e8780bf41da9f3d256c9dba93df07ae0c489acfcf24a"
+            "s": 186106,
+            "h": "7f9c54daf5a42420114fb42e6dd0a57fbfd95597cbdc901f73ca4beb1b36014e"
         },
         "lib/sites.php": {
             "s": 10088,
@@ -538,8 +586,8 @@
             "h": "e25d68b1e151719ca61a1a5adbe20828d5f9640968cd89b9f2e9eeb34b1656e0"
         },
         "lib/users.php": {
-            "s": 8924,
-            "h": "43d2557a579b7779fc9b5bb16ddc1135a9fbb8deea5b9ff7b57c261d6a9779ad"
+            "s": 9620,
+            "h": "a182715b13f1ef8442f36cc5c257a40daf73606bad9b7d7c23f5eb3c795bfc36"
         },
         "lib/vendor/lbuchs-webauthn/LICENSE": {
             "s": 1125,
@@ -605,9 +653,49 @@
             "s": 796,
             "h": "9564ae6ae79a0c201971b7c6f691c76e50a925076d1f4a5a7b0fcf5645bb442c"
         },
+        "lib/vendor/phpmailer/LICENSE": {
+            "s": 26529,
+            "h": "a1a33180d02960ab1c5de36cf20b1a2f0fe9888d83826ad263da5db52f1b183b"
+        },
+        "lib/vendor/phpmailer/VERSION": {
+            "s": 6,
+            "h": "738a7f927a20e3184a388ef7fcdbbd6745f22738b7205fccf454e0737dae0294"
+        },
+        "lib/vendor/phpmailer/ZDROJ.md": {
+            "s": 998,
+            "h": "40f2c38c29e18d800b88d0b8b81b32fd2b8ff0167f6f95106bd0e07f7b2b15eb"
+        },
+        "lib/vendor/phpmailer/src/DSNConfigurator.php": {
+            "s": 8044,
+            "h": "e2d9e86f988df127498fdac77ff88c2b5b33667d99863637a598395cc00506fb"
+        },
+        "lib/vendor/phpmailer/src/Exception.php": {
+            "s": 1256,
+            "h": "22ab858ae438d98f58f41f38ad2191d1b0d59570aebea0463a7948cfae1021b7"
+        },
+        "lib/vendor/phpmailer/src/OAuth.php": {
+            "s": 4273,
+            "h": "704e1dc24a310b0548bf820ca5137ac92325134551dde2f2d737b5ab2658d5b0"
+        },
+        "lib/vendor/phpmailer/src/OAuthTokenProvider.php": {
+            "s": 1538,
+            "h": "f2318ea1b2841b2481b636e205c281a733f9de944a71ae403e0b59fa71219572"
+        },
+        "lib/vendor/phpmailer/src/PHPMailer.php": {
+            "s": 212197,
+            "h": "0c2bc61099d9d2716dc39727f0b13172c124911b2cb93b1e3e0e5293ab190aa3"
+        },
+        "lib/vendor/phpmailer/src/POP3.php": {
+            "s": 12849,
+            "h": "247259afa18c02c7bbc9d7b344ceaf9e71cbec32d6324783271cec1ad5f542ce"
+        },
+        "lib/vendor/phpmailer/src/SMTP.php": {
+            "s": 58852,
+            "h": "69d1a11019ba0d4d43d3715dedb6818dbefbfb8b52a88933b784e045a6a2d121"
+        },
         "lib/version.php": {
-            "s": 543,
-            "h": "30c93c920dc403708ed29e38789c11062fa4c0c4460b9be8758a2f58edec8c5f"
+            "s": 542,
+            "h": "6415d19f381f095b0214daf9673e41d96ab60f0e14af6443731c267daae60ff7"
         },
         "oauth/authorize.php": {
             "s": 26104,
@@ -618,8 +706,8 @@
             "h": "e2ea2fca1045b68f437758ab310d9825629146d77b8189a4819b7f57c846d09d"
         },
         "schema.sql": {
-            "s": 19613,
-            "h": "3c17c75f1e306a468a4d1b901a0a1cad99f67138471a508ce18f60c7a2af6b19"
+            "s": 26161,
+            "h": "772ff78d3bda08fef785908458d4919b34bc8f5dabaa8fb58c7aad5edd3ca12e"
         },
         "share.php": {
             "s": 2142,
@@ -633,33 +721,37 @@
             "s": 15104,
             "h": "41ca8a884dcbce83323bbee2f440b10bd1546590e026634e6059b1340ba75c75"
         },
+        "views/_goals.php": {
+            "s": 8189,
+            "h": "a2c99b1f6e9174f5302da6d2e37f6f5452c0ad19449e03c2121d94000ff8ff39"
+        },
         "views/_ui.php": {
-            "s": 9951,
-            "h": "f95ad0a1b8247f8f939f09c7992793f9eefa6c3808cd5b39947a771591938623"
+            "s": 10140,
+            "h": "b0525cb365d18fceef1e54081809278da61662b59c4403098c03b276d06b5262"
         },
         "views/ads.php": {
-            "s": 9216,
-            "h": "0e91214913dad638a64d955f31c664ea444fa434c150942ab7538fa7f59620e9"
+            "s": 9263,
+            "h": "5abd20e9b09cd585d2545bf0c846ceb1fe744caa8309fb34ff1ca9a211b8cf90"
         },
         "views/funnel.php": {
             "s": 12019,
             "h": "bd8a269f6b9163cbaa4c8322041ce2814d4a7757f33322010e7c9826b3307562"
         },
         "views/growth.php": {
-            "s": 28005,
-            "h": "333fbcace9a602fd401f46d61014c708573acf6c8d1f0a045097be6e7eb9d3fe"
+            "s": 28052,
+            "h": "8d260f8df7fc7a63eb8256ccb152c18541d6fe2497acd9e0078f6bdc96022074"
         },
         "views/no-access.php": {
             "s": 1990,
             "h": "c3d06849250da65667b1051b77918df224a56f981be2e9320f866cc02e2b23a3"
         },
         "views/overview.php": {
-            "s": 23066,
-            "h": "3aa5d5f718b4772ef2621b212bab5c04fa285d773eb0303c6882ff0adee9a6f5"
+            "s": 23109,
+            "h": "5204209c701584398a2a9869fae209c25472248c61114fb56bd8ac7204c5c752"
         },
         "views/provider.php": {
-            "s": 5626,
-            "h": "8fc4f67177d64fd4d8a3749fe95696e6811a267d29ca7574d7e59bbacbc569c0"
+            "s": 5711,
+            "h": "e35a6e832cd955070538ce631c8508fc59e49f1c6fb8411208b107104255e11f"
         },
         "views/provider/_email.php": {
             "s": 23583,
