@@ -14,8 +14,8 @@
             "h": "e7c6a526408aa3f7b116e69bc1adaf8e102b89cbd44b7df5cdf84849b2bfd2c4"
         },
         "admin/_layout.php": {
-            "s": 4796,
-            "h": "7a6a656ef3962f473f4b9f43c8295e32467677ebc15b16b47ddfd3e47524519b"
+            "s": 5915,
+            "h": "7beb0f781069b4b41b6be02068beee1505bc04b6ae91320e164ccf7db2cf8d97"
         },
         "admin/annotations.php": {
             "s": 15211,
@@ -326,8 +326,8 @@
             "h": "a87416bbf8b55682ff64b7c09bec0798fcbc2ada605513366c79e8f984a5858e"
         },
         "lang/en/delivery.php": {
-            "s": 48015,
-            "h": "bca827f034ee257b5437052aae4b5c5cfe04aca272330897308d4792e1fa2521"
+            "s": 49012,
+            "h": "329e996d89d8a790e3e1624fc32203f923f0b1b22f80073c295b32c1e9dcfece"
         },
         "lang/en/email.php": {
             "s": 23530,
@@ -366,8 +366,8 @@
             "h": "531803e03fc5261322b46bf8165b40138914adfdc35c8e66abad92dd11a29ac6"
         },
         "lang/sk/delivery.php": {
-            "s": 48173,
-            "h": "ba884d1d036dcb8bfe61cf314bed789494138e33bc82826bff83dae9bc0906a6"
+            "s": 49200,
+            "h": "3ee79831e043da3be8cbb05dd9bdb193d4a22eb335ffb41a8fa4de4303357eed"
         },
         "lang/sk/email.php": {
             "s": 23691,
@@ -434,8 +434,8 @@
             "h": "c7a77a2ba3b2979ab7cf329bb0ffcdad464a52c497515ac00668d1599a62e3af"
         },
         "lib/delivery.php": {
-            "s": 72954,
-            "h": "21bc60b89d0370281c6b4e09377ecbd93ae20d0d85bf8395f0fcda10017d25a3"
+            "s": 74267,
+            "h": "0af7666491936eeca06902ae2a8fea4e49609663a7b5dea8dd7d99f5a7f9d0aa"
         },
         "lib/demo-data.php": {
             "s": 10232,
@@ -522,8 +522,8 @@
             "h": "57f3f8360988bd4c7b98967cb9bb26188f0912a322842d61af132ead25e05b28"
         },
         "lib/migrations.php": {
-            "s": 77479,
-            "h": "d69bf0b7b853e36a67910fadae6e7dc153b2d4f8b6af1a3577be580abb6a1e2f"
+            "s": 77595,
+            "h": "b640cfaf522f25474cb5a160116415848d5d2d8e6f936e3ae7275de63a75f35a"
         },
         "lib/notify-generators.php": {
             "s": 79871,

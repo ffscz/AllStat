@@ -450,7 +450,8 @@ function allstat_migrate(PDO $pdo): void
         created_by INT UNSIGNED NULL,
         created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-        KEY allstat_annotations_domain_date_idx (domain_id, date_from)
+        KEY allstat_annotations_domain_date_idx (domain_id, date_from),
+        CONSTRAINT allstat_annotations_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
 
     // Cíle a tempo plnění (1.6.0, lib/goals.php): metrika z pevného katalogu, období měsíc nebo rok (period_start =

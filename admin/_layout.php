@@ -62,6 +62,19 @@ function allstat_admin_header(string $title, string $active, array $user, array 
                     </div>
                 </div>
             <?php endif; ?>
+            <?php if ($pdo && $active !== 'delivery' && ($user['role'] ?? '') === 'admin' && is_file(__DIR__ . '/../lib/delivery.php')): ?>
+                <?php require_once __DIR__ . '/../lib/delivery.php'; ?>
+                <?php if (allstat_delivery_install_paused($pdo)): ?>
+                <div class="callout tone-down" role="alert">
+                    <?= allstat_icon('shield-check', 'icon-sm') ?>
+                    <div>
+                        <strong><?= h(allstat_nbsp(t('Odesílání zpráv je pozastavené.'))) ?></strong>
+                        <?= h(allstat_nbsp(t('AllStat běží na jiném počítači nebo v jiné složce, než kde byly profily odesílání nastavené. Upozornění, souhrny ani systémové zprávy neodcházejí a po {hours} hodinách propadnou.', ['hours' => ALLSTAT_OUTBOX_EXPIRE_HOURS]))) ?>
+                        <a href="<?= h(allstat_url($config, 'admin/delivery.php#confirm-install')) ?>"><?= h(allstat_nbsp(t('Co s tím na stránce Odesílání'))) ?></a>
+                    </div>
+                </div>
+                <?php endif; ?>
+            <?php endif; ?>
             <?php foreach (allstat_take_flashes() as $flash): ?>
                 <div class="callout <?= ['error' => 'tone-down', 'warn' => 'tone-warn'][$flash['type'] ?? ''] ?? 'tone-up' ?>" role="status"><?= h(t((string) ($flash['message'] ?? ''))) ?></div>
             <?php endforeach; ?>

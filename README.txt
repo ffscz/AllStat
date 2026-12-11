@@ -63,8 +63,9 @@ Změny ve verzi 1.6.0
    přes Workflows, Slack, Discord, obecný JSON), výchozí profil instalace a vlastní
    e-mailový profil nebo webhooky pro vybrané weby. Hesla a adresy webhooků se ukládají
    šifrovaně. Fronta zpráv s opakováním, limity služeb a přehledem stavu. Kopie databáze
-   (staging, lokální vývoj) nic neodešle, dokud správce odesílání z nového místa
-   nepotvrdí.
+   na jiném serveru nebo v jiné složce (staging, lokální vývoj) nic neodešle, ani přes
+   nově založený profil, dokud správce odesílání z nového místa nepotvrdí. Pozastavené
+   odesílání ukazuje každá stránka administrace.
  * Nové: Upozornění a týdenní souhrn. Každý uživatel si v Moje upozornění zapne zprávy
    o webech, ke kterým má přístup: upozornění na problémy s napojením, neobvyklé změny
    a cíle, které se zhoršily, a týdenní souhrn ve zvolený den (pondělí až pátek).

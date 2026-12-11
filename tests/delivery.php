@@ -541,7 +541,17 @@ try {
     $pdo->prepare('UPDATE allstat_delivery_profiles SET fingerprints = ?')->execute([json_encode([$foreign])]);
     $e2 = allstat_delivery_save_profile($pdo, $config, $annaId, ['kind' => 'discord', 'name' => 'Discord 2', 'webhook_url' => 'https://discord.com/api/webhooks/2/TOKEN']);
     check(allstat_delivery_profile_fingerprints(allstat_delivery_profile($pdo, (int) $e2['id'])) === [$fp], 'na kopii DB nový profil cizí otisky nepřevezme');
+    $staging = $mk('staging', $annaId, '2', (int) $e2['id']);
+    $sent = [];
+    $httpCalls = [];
+    $stats = allstat_outbox_process($pdo, $config);
+    check($sent === [] && $httpCalls === [] && $st($staging)['status'] === 'pending' && $stats['paused'] >= 1 && str_contains((string) ($stats['notice'] ?? ''), 'Potvrď odesílání'),
+        'kopie DB nepošle nic ani přes profil založený až na ní (odběry skutečných lidí), cron to vypíše');
+    check(allstat_delivery_install_paused($pdo) && count(allstat_delivery_pause_state($pdo, allstat_delivery_profiles($pdo))['profiles']) === count(allstat_delivery_profiles($pdo)),
+        'výstraha pro správce na každé stránce administrace, pozastavené jsou všechny profily');
+    $pdo->exec("DELETE FROM allstat_outbox WHERE id = $staging");
     $pdo->prepare('UPDATE allstat_delivery_profiles SET fingerprints = ?')->execute([json_encode([$foreign, $fp])]);
+    check(!allstat_delivery_install_paused($pdo), 'po potvrzení výstraha zmizí');
     allstat_delivery_delete_profile($pdo, $annaId, (int) $e['id']);
     allstat_delivery_delete_profile($pdo, $annaId, (int) $e2['id']);
 

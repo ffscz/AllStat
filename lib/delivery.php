@@ -218,7 +218,23 @@ function allstat_delivery_pause_state(PDO $pdo, array $profiles): array
         return false;
     }));
 
-    return ['web' => $paused !== [], 'profiles' => $paused, 'seen' => $seen];
+    // Pozastavení platí pro celou instalaci (viz allstat_outbox_process): čeká-li jeden profil, čekají všechny.
+    return ['web' => $paused !== [], 'profiles' => $paused !== [] ? array_values($profiles) : [], 'seen' => $seen];
+}
+
+/**
+ * Výstraha pro správce na každé stránce administrace: odesílání čeká na potvrzení (kopie DB, přestěhování nebo cron
+ * s jiným otiskem než web). Bez ní by si toho správce všiml, až když zprávy po 72 hodinách propadnou.
+ */
+function allstat_delivery_install_paused(PDO $pdo): bool
+{
+    try {
+        $profiles = allstat_fetch_all($pdo, 'SELECT id, fingerprints FROM allstat_delivery_profiles');
+    } catch (Throwable) {
+        return false;
+    }
+
+    return $profiles !== [] && allstat_delivery_pause_state($pdo, $profiles)['web'];
 }
 
 /**
@@ -1049,8 +1065,13 @@ function allstat_outbox_process(PDO $pdo, array $config, int $maxMessages = 40, 
             $profiles[(int) $profile['id']] = $profile;
             if (!allstat_delivery_profile_confirmed($profile, $fingerprint)) {
                 $paused[(int) $profile['id']] = true;
-                $skip[(int) $profile['id']] = true;
             }
+        }
+        // Potvrzení platí pro celou instalaci: dokud na tomto otisku čeká aspoň jeden profil (kopie DB, přestěhování),
+        // neodchází nic, ani přes profil založený až tady (na kopii by jím dostali zprávy skuteční odběratelé).
+        if ($paused) {
+            $paused = array_fill_keys(array_keys($profiles), true);
+            $skip = $paused;
         }
         $claim = $pdo->prepare("UPDATE allstat_outbox SET status = 'sending', attempts = attempts + 1, claimed_at = ?, last_attempt_at = ? WHERE id = ? AND status = 'pending'");
         $cancel = $pdo->prepare("UPDATE allstat_outbox SET status = 'cancelled', last_error = ? WHERE id = ?");
@@ -1123,6 +1144,7 @@ function allstat_outbox_process(PDO $pdo, array $config, int $maxMessages = 40, 
         $stats['deferred'] = $waiting($blocked);
         if ($stats['paused'] > 0) {
             allstat_delivery_note_unconfirmed($pdo, $fingerprint);
+            $stats['notice'] = t('Odesílání je pozastavené: AllStat tu běží na jiném počítači nebo v jiné složce, než kde byly profily nastavené. Potvrď odesílání na stránce Odesílání, nebo jde-li o kopii databáze, nic nedělej.');
         }
         allstat_set_setting($pdo, 'delivery.last_run', allstat_delivery_now());
         allstat_set_setting($pdo, 'delivery.last_run_summary', (string) json_encode($stats));
