@@ -70,10 +70,11 @@ Změny ve verzi 1.6.0
    a cíle, které se zhoršily, a týdenní souhrn ve zvolený den (pondělí až pátek).
    E-maily jsou v jazyce příjemce a mají hlavičku List-Unsubscribe, správce ji může
    vypnout.
- * Nové: Systémové zprávy pro správce přes výchozí profil: nová verze AllStatu, výpadek
-   cronu, nedoběhlé nebo opakovaně selhávající stahování, zprávy, které se nepodařilo
-   odeslat, a bezpečnostní události (nový správce, připojení AI, znovu použitý token AI,
-   výměna šifrovacího klíče, zrušené 2FA, opakovaná neúspěšná přihlášení).
+ * Nové: Systémové zprávy pro správce přes výchozí profil: nová verze AllStatu, cron,
+   který po výpadku znovu naběhl, nedoběhlé nebo opakovaně selhávající stahování, zprávy,
+   které se nepodařilo odeslat, a bezpečnostní události (nový správce, zapnutí a nové
+   připojení AI, znovu použitý token AI, výměna šifrovacího klíče, zrušené 2FA, opakovaná
+   neúspěšná přihlášení).
  * Cron: zprávy odcházejí po stažení dat. Volitelně druhá úloha jen pro frontu zpráv
    (outbox=1, z příkazové řádky --outbox) třeba každých 15 minut, aby opakované pokusy
    přišly včas. Návod je v kapitole 5 příručky.

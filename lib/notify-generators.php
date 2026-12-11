@@ -10,8 +10,8 @@
  * se zapomene, takže když se vrátí, přijde hned.
  *
  * Týdenní souhrn (typ weekly): za minulý týden (pondělí až neděle) hlavní čísla proti předchozímu týdnu a loňsku,
- * hlavní metriky napojených zdrojů, neobvyklé změny, plnění cílů a události. Zařadí se jednou za týden (klíč
- * weekly:ROK-Wtt), v pondělí od 6:00 (GA4 dopočítává neděli) do konce středy, pak už souhrn ztrácí smysl.
+ * hlavní metriky napojených zdrojů, neobvyklé změny, plnění cílů a události. Každému příjemci jednou za týden (klíč
+ * weekly:ROK-Wtt) v jeho den (pondělí až pátek) od 6:00; když cron ten den neběží, v nejbližším běhu do neděle.
  *
  * Data se počítají jen pro weby, které mají pro daný typ odběratele nebo webhook. Čísla se spočítají jednou,
  * texty skládá render (lib/delivery.php) zvlášť pro každého příjemce v jeho jazyce.
@@ -1031,11 +1031,11 @@ function allstat_notify_generate_all(PDO $pdo, array $config, ?DateTimeImmutable
 
 /** Cron, který neběžel déle, měl výpadek (stejná hranice jako stav „Neběžel přes 26 h“ v Nastavení). */
 const ALLSTAT_NOTIFY_CRON_GAP_HOURS = 26;
-/** Tolik běhů cronu po sobě, ve kterých selhala všechna stahovaná napojení, je problém celé instalace. */
-const ALLSTAT_NOTIFY_SYNC_FAIL_RUNS = 2;
-/** Neúspěšná přihlášení (heslo, passkey, heslo při souhlasu s připojením AI) od minulého běhu, od kterých přijde zpráva. */
+/** Tolik celých kol všech napojení po sobě bez jediného úspěchu je problém celé instalace (síť hostingu, databáze). */
+const ALLSTAT_NOTIFY_SYNC_FAIL_ROUNDS = 2;
+/** Neúspěšná přihlášení (heslo, passkey, heslo při souhlasu s připojením AI) za den, od kterých přijde zpráva. */
 const ALLSTAT_NOTIFY_FAILED_LOGINS = 20;
-/** Chybné kódy 2FA po správném hesle u jednoho účtu od minulého běhu, od kterých přijde zpráva. */
+/** Chybné kódy 2FA po správném hesle u jednoho účtu za den, od kterých přijde zpráva. */
 const ALLSTAT_NOTIFY_FAILED_2FA = 3;
 /** Nejvýš tolik řádků audit logu za jeden běh, zbytek v dalším. */
 const ALLSTAT_NOTIFY_AUDIT_BATCH = 2000;
@@ -1057,9 +1057,10 @@ function allstat_notify_clean_value(string $text, int $max = 80): string
  *   prev_run, prev_summary = předchozí běh (sync.last_cron_run a sync.last_cron_summary, přečtené před tímto během),
  *   ok, err = úspěšná a neúspěšná napojení tohoto běhu, enabled = zapnutá napojení, batch a remaining = dávkový režim
  *   a napojení, na která dnes ještě nedošlo, failures = list<{domain, source, message}>, update = allstat_update_check|null.
- * $state = notify.system_state. Kurzory (audit log, fronta, správci, počítadlo selhání) se posouvají vždy, takže se
- * historie nikdy neposílá dodatečně. Značky „už ohlášeno“ (verze, den dávek, selhávající sync) vrací v pending a volající
- * je zapíše až po zařazení zprávy, aby přišly, jakmile bude komu a čím je poslat.
+ * $state = notify.system_state. Kurzory (audit log, fronta, správci) a počítadla (selhání po sobě, přihlášení a 2FA
+ * za den) se posouvají vždy, takže se historie nikdy neposílá dodatečně. Značky „už ohlášeno“ (verze, den dávek,
+ * selhávající sync, přihlášení a 2FA dne) vrací v pending a volající je zapíše až po zařazení zprávy, aby přišly,
+ * jakmile bude komu a čím je poslat.
  *
  * @return array{issues: list<array>, state: array, pending: array}
  */
@@ -1099,55 +1100,90 @@ function allstat_notify_system_issues(PDO $pdo, array $run, array $state, DateTi
             $pending['batch_day'] = $yesterday;
         }
     } elseif (!empty($run['batch']) && (int) ($run['remaining'] ?? 0) > 0 && (int) $now->format('G') >= 12 && ($state['batch_day'] ?? '') !== $today) {
-        $issues[] = ['group' => 'cron', 'kind' => 'batch', 'key' => 'batch:' . $today, 'day' => $today,
+        $issues[] = ['group' => 'cron', 'kind' => 'batch_noon', 'key' => 'batch:' . $today, 'day' => $today,
             'remaining' => (int) $run['remaining'], 'total' => max((int) $run['remaining'], (int) ($run['enabled'] ?? 0))];
         $pending['batch_day'] = $today;
     }
 
-    // Stahování selhává u všech napojení několik běhů po sobě (síť hostingu, databáze, výpadek služby). Selhání
-    // jednotlivých napojení hlásí upozornění odběratelům webu.
+    // Stahování selhává u všech napojení (síť hostingu, databáze, výpadek služby): počítají se napojení, která po sobě
+    // selhala bez jediného úspěchu, i napříč běhy, takže to platí i v dávkovém režimu, kde běh vezme jen část napojení.
+    // Hlásí se po dvou celých kolech všech napojení (jednorázový výpadek sítě během běhu ne), jednou do prvního úspěchu.
+    // Instalace s jedním napojením to nehlásí, selhání jednotlivých napojení hlásí upozornění odběratelům webu.
     $ok = (int) ($run['ok'] ?? 0);
     $err = (int) ($run['err'] ?? 0);
-    $runs = (int) ($state['sync_fail_runs'] ?? 0);
+    $enabled = (int) ($run['enabled'] ?? 0);
+    $streak = (int) ($state['sync_fail_streak'] ?? 0);
     if ($ok > 0) {
-        $runs = 0;
+        $streak = 0;
         unset($state['sync_fail_sent']);
-    } elseif ($err > 0 && $err >= min(2, max(1, (int) ($run['enabled'] ?? 0)))) {
-        $runs++;
+    } else {
+        $streak += $err;
     }
-    $state['sync_fail_runs'] = $runs;
-    if ($runs >= ALLSTAT_NOTIFY_SYNC_FAIL_RUNS && empty($state['sync_fail_sent'])) {
+    $state['sync_fail_streak'] = $streak;
+    unset($state['sync_fail_runs']);
+    if ($enabled >= 2 && $streak >= ALLSTAT_NOTIFY_SYNC_FAIL_ROUNDS * $enabled && empty($state['sync_fail_sent'])) {
         $failures = [];
         foreach (array_slice((array) ($run['failures'] ?? []), 0, 3) as $f) {
             $failures[] = ['domain' => allstat_notify_clean_value((string) ($f['domain'] ?? '')), 'source' => allstat_notify_clean_value((string) ($f['source'] ?? '')),
                 'message' => allstat_notify_clean_value(allstat_delivery_safe_error((string) ($f['message'] ?? '')), 200)];
         }
-        $issues[] = ['group' => 'cron', 'kind' => 'sync_failing', 'key' => 'sync_failing:' . $today, 'runs' => $runs, 'failures' => $failures];
+        $issues[] = ['group' => 'cron', 'kind' => 'sync_failing', 'key' => 'sync_failing:' . $nowSql, 'attempts' => $streak, 'failures' => $failures];
         $pending['sync_fail_sent'] = true;
     }
 
     // Zprávy, které se nepodařilo odeslat ani po opakování, po profilech. Systémové a zkušební se nepočítají: systémové
     // jdou stejným výchozím profilem a hlásily by samy sebe, výsledek zkušební vidí správce hned.
+    // Okno [kurzor, teď) podle last_attempt_at (čas převzetí k odeslání). Zpráva, která se právě odesílá (souběžný běh
+    // --outbox) nebo se zasekla, drží kurzor na svém převzetí, takže se ohlásí, až skončí; už ohlášené zprávy z okna,
+    // které se tím překrývá, si stav pamatuje (outbox_seen), aby nepřišly dvakrát.
     $cursor = (string) ($state['outbox_at'] ?? '');
+    $upper = $nowSql;
+    $sending = $pdo->query("SELECT MIN(claimed_at) FROM allstat_outbox WHERE status = 'sending'")->fetchColumn();
+    if (is_string($sending) && $sending !== '' && $sending < $upper) {
+        $upper = max($sending, $cursor);
+    }
+    $seenNext = [];
     if ($cursor !== '') {
-        $rows = allstat_fetch_all($pdo, "SELECT o.profile_id, MAX(p.name) AS name, COUNT(*) AS n, MAX(o.id) AS last_id FROM allstat_outbox o
+        $seen = array_map('intval', (array) ($state['outbox_seen'] ?? []));
+        $rows = allstat_fetch_all($pdo, "SELECT o.id, o.profile_id, p.name, o.last_attempt_at, o.last_error FROM allstat_outbox o
             LEFT JOIN allstat_delivery_profiles p ON p.id = o.profile_id
-            WHERE o.status = 'failed' AND o.message_type NOT IN (?, ?) AND o.last_attempt_at > ? AND o.last_attempt_at <= ?
-            GROUP BY o.profile_id ORDER BY n DESC, o.profile_id", [ALLSTAT_NOTIFY_SYSTEM, ALLSTAT_NOTIFY_TEST, $cursor, $nowSql]);
+            WHERE o.status = 'failed' AND o.message_type NOT IN (?, ?) AND o.last_attempt_at >= ? AND o.last_attempt_at < ?
+            ORDER BY o.id LIMIT 1000", [ALLSTAT_NOTIFY_SYSTEM, ALLSTAT_NOTIFY_TEST, $cursor, $nowSql]);
+        $byProfile = [];
         foreach ($rows as $row) {
-            $error = (string) $pdo->query('SELECT last_error FROM allstat_outbox WHERE id = ' . (int) $row['last_id'])->fetchColumn();
-            $issues[] = ['group' => 'delivery', 'kind' => 'delivery_failed', 'key' => 'delivery:' . (int) $row['profile_id'] . ':' . (int) $row['last_id'],
-                'profile' => $row['name'] !== null ? allstat_notify_clean_value((string) $row['name']) : null, 'count' => (int) $row['n'],
-                'error' => allstat_notify_clean_value($error, 200)];
+            if (in_array((int) $row['id'], $seen, true)) {
+                if ((string) $row['last_attempt_at'] >= $upper) {
+                    $seenNext[] = (int) $row['id'];
+                }
+                continue;
+            }
+            if ((string) $row['last_attempt_at'] >= $upper) {
+                $seenNext[] = (int) $row['id'];
+            }
+            $key = (int) $row['profile_id'];
+            $byProfile[$key] ??= ['name' => $row['name'], 'count' => 0, 'last_id' => 0, 'error' => ''];
+            $byProfile[$key]['count']++;
+            if ((int) $row['id'] > $byProfile[$key]['last_id']) {
+                $byProfile[$key]['last_id'] = (int) $row['id'];
+                $byProfile[$key]['error'] = (string) $row['last_error'];
+            }
+        }
+        uasort($byProfile, static fn (array $a, array $b): int => $b['count'] <=> $a['count']);
+        foreach ($byProfile as $profileId => $p) {
+            $issues[] = ['group' => 'delivery', 'kind' => 'delivery_failed', 'key' => 'delivery:' . $profileId . ':' . $p['last_id'],
+                'profile' => $p['name'] !== null ? allstat_notify_clean_value((string) $p['name']) : null, 'count' => $p['count'],
+                'error' => allstat_notify_clean_value(allstat_delivery_safe_error($p['error']), 200)];
         }
     }
-    $state['outbox_at'] = $nowSql;
+    $state['outbox_at'] = $upper;
+    $state['outbox_seen'] = $seenNext;
 
     // Bezpečnost z audit logu od posledního běhu. První běh jen nastaví kurzor, historii neposílá.
     $maxId = (int) $pdo->query('SELECT COALESCE(MAX(id), 0) FROM allstat_user_audit_log')->fetchColumn();
     if (isset($state['audit_id'])) {
         $in = implode(',', array_fill(0, count(ALLSTAT_NOTIFY_AUDIT_ACTIONS), '?'));
-        $rows = allstat_fetch_all($pdo, "SELECT id, actor_user_id, target_user_id, action, detail, created_at FROM allstat_user_audit_log
+        // UNIX_TIMESTAMP: created_at je TIMESTAMP v pásmu MySQL session, které nemusí být pásmem aplikace.
+        $rows = allstat_fetch_all($pdo, "SELECT id, actor_user_id, target_user_id, action, detail, UNIX_TIMESTAMP(created_at) AS ts FROM allstat_user_audit_log
             WHERE id > ? AND id <= ? AND action IN ($in) ORDER BY id LIMIT " . ALLSTAT_NOTIFY_AUDIT_BATCH, [(int) $state['audit_id'], $maxId, ...ALLSTAT_NOTIFY_AUDIT_ACTIONS]);
         $userIds = [];
         foreach ($rows as $row) {
@@ -1162,31 +1198,53 @@ function allstat_notify_system_issues(PDO $pdo, array $run, array $state, DateTi
             }
         }
         $who = static fn ($id): string => $names[(int) $id] ?? ('#' . (int) $id);
-        $failed = 0;
-        $failedSince = null;
-        $twoFa = [];
+        // Název klienta AI je od klienta (dynamická registrace): bez adres a tokenů, jen jako data.
+        $client = static fn (string $name): string => allstat_notify_clean_value(allstat_delivery_safe_error($name));
+        // Neúspěšná přihlášení a chybné kódy 2FA se počítají za den (podle času události), ne za běh cronu, aby práh
+        // nezávisel na tom, jak často cron běží. Každý den se ohlásí nejvýš jednou (značka sent až po zařazení zprávy).
+        $logins = is_array($state['logins'] ?? null) ? $state['logins'] : ['day' => '', 'count' => 0, 'since' => 0, 'sent' => false];
+        $twoFa = is_array($state['twofa'] ?? null) ? $state['twofa'] : ['day' => '', 'counts' => [], 'sent' => []];
         foreach ($rows as $row) {
             $detail = (string) $row['detail'];
-            $base = ['group' => 'security', 'key' => 'audit:' . (int) $row['id'], 'at' => (string) $row['created_at']];
+            $ts = (int) $row['ts'];
+            $day = date('Y-m-d', $ts);
+            $base = ['group' => 'security', 'key' => 'audit:' . (int) $row['id']];
             switch ($row['action']) {
                 case 'login_failed':
                 case 'login_passkey_failed':
                 case 'mcp_consent_password_failed':
-                    $failed++;
-                    $failedSince ??= (string) $row['created_at'];
+                    if ($logins['day'] !== $day) {
+                        $logins = ['day' => $day, 'count' => 0, 'since' => $ts, 'sent' => false];
+                    }
+                    $logins['count']++;
                     break;
                 case 'login_2fa_failed':
-                    $twoFa[(int) $row['target_user_id']] = ($twoFa[(int) $row['target_user_id']] ?? 0) + 1;
+                    // Jen přihlášení a souhlas s připojením AI (po správném hesle). Potvrzení akce přihlášeného
+                    // uživatele (záložní kódy, passkey, vlastní reset 2FA) zapisuje do detail název akce.
+                    if ($detail !== '' && $detail !== 'backup' && $detail !== 'mcp_consent') {
+                        break;
+                    }
+                    if ($twoFa['day'] !== $day) {
+                        $twoFa = ['day' => $day, 'counts' => [], 'sent' => []];
+                    }
+                    $target = (string) (int) $row['target_user_id'];
+                    $twoFa['counts'][$target] = ($twoFa['counts'][$target] ?? 0) + 1;
                     break;
                 case 'mcp_consent_granted':
                     preg_match('/^client=(.*) host=(\S*)$/su', $detail, $m);
-                    $issues[] = $base + ['kind' => 'ai_connected', 'client' => allstat_notify_clean_value((string) ($m[1] ?? $detail)),
+                    $issues[] = $base + ['kind' => 'ai_connected', 'client' => $client((string) ($m[1] ?? $detail)),
                         'host' => allstat_notify_clean_value((string) ($m[2] ?? '')), 'user' => $who($row['actor_user_id'])];
                     break;
                 case 'mcp_code_reuse':
                 case 'mcp_refresh_reuse':
+                    // Audit má client_id (náhodné nebo adresa metadat); čitelný název je u odvolaného grantu.
+                    preg_match('/grant=(\S+)/', $detail, $g);
                     preg_match('/client=(.*)$/su', $detail, $m);
-                    $issues[] = $base + ['kind' => 'ai_token_reuse', 'client' => allstat_notify_clean_value((string) ($m[1] ?? '')), 'user' => $who($row['actor_user_id'])];
+                    $name = '';
+                    if (isset($g[1]) && allstat_table_exists($pdo, 'allstat_mcp_grants')) {
+                        $name = (string) (allstat_fetch_one($pdo, 'SELECT client_name FROM allstat_mcp_grants WHERE grant_id = ?', [$g[1]])['client_name'] ?? '');
+                    }
+                    $issues[] = $base + ['kind' => 'ai_token_reuse', 'client' => $client(trim($name) !== '' ? $name : (string) ($m[1] ?? '')), 'user' => $who($row['actor_user_id'])];
                     break;
                 case 'mcp_enabled':
                     $issues[] = $base + ['kind' => 'ai_enabled', 'user' => $who($row['actor_user_id'])];
@@ -1199,14 +1257,28 @@ function allstat_notify_system_issues(PDO $pdo, array $run, array $state, DateTi
                     break;
             }
         }
-        foreach ($twoFa as $userId => $count) {
-            if ($count >= ALLSTAT_NOTIFY_FAILED_2FA) {
-                $issues[] = ['group' => 'security', 'kind' => 'twofa_failed', 'key' => 'twofa:' . $userId . ':' . $maxId, 'user' => $who($userId), 'count' => $count];
+        $twoFaSent = $twoFa;
+        foreach ($twoFa['counts'] as $userId => $count) {
+            if ($count >= ALLSTAT_NOTIFY_FAILED_2FA && !in_array((string) $userId, $twoFa['sent'], true)) {
+                if (!isset($names[(int) $userId])) {
+                    $u = allstat_fetch_one($pdo, 'SELECT name, email FROM allstat_users WHERE id = ?', [(int) $userId]);
+                    if ($u) {
+                        $names[(int) $userId] = allstat_notify_clean_value(trim((string) $u['name']) !== '' ? (string) $u['name'] : (string) $u['email']);
+                    }
+                }
+                $issues[] = ['group' => 'security', 'kind' => 'twofa_failed', 'key' => 'twofa:' . $userId . ':' . $twoFa['day'], 'user' => $names[(int) $userId] ?? ('#' . (int) $userId), 'count' => $count];
+                $twoFaSent['sent'][] = (string) $userId;
             }
         }
-        if ($failed >= ALLSTAT_NOTIFY_FAILED_LOGINS) {
-            $issues[] = ['group' => 'security', 'kind' => 'failed_logins', 'key' => 'failed_logins:' . $maxId, 'count' => $failed, 'since' => (string) $failedSince];
+        if ($twoFaSent !== $twoFa) {
+            $pending['twofa'] = $twoFaSent;
         }
+        if ($logins['count'] >= ALLSTAT_NOTIFY_FAILED_LOGINS && empty($logins['sent'])) {
+            $issues[] = ['group' => 'security', 'kind' => 'failed_logins', 'key' => 'failed_logins:' . $logins['day'], 'count' => $logins['count'], 'since' => (int) $logins['since']];
+            $pending['logins'] = ['sent' => true] + $logins;
+        }
+        $state['logins'] = $logins;
+        $state['twofa'] = $twoFa;
         $state['audit_id'] = count($rows) === ALLSTAT_NOTIFY_AUDIT_BATCH ? (int) $rows[count($rows) - 1]['id'] : $maxId;
     } else {
         $state['audit_id'] = $maxId;
@@ -1218,7 +1290,7 @@ function allstat_notify_system_issues(PDO $pdo, array $run, array $state, DateTi
         $known = array_map('intval', (array) $state['admins']);
         foreach ($admins as $admin) {
             if (!in_array((int) $admin['id'], $known, true)) {
-                $issues[] = ['group' => 'security', 'kind' => 'new_admin', 'key' => 'admin:' . (int) $admin['id'] . ':' . $today,
+                $issues[] = ['group' => 'security', 'kind' => 'new_admin', 'key' => 'admin:' . (int) $admin['id'] . ':' . $nowSql,
                     'user' => allstat_notify_clean_value(trim((string) $admin['name']) !== '' ? (string) $admin['name'] : (string) $admin['email']),
                     'email' => allstat_notify_clean_value((string) $admin['email'], 190)];
             }
@@ -1229,10 +1301,10 @@ function allstat_notify_system_issues(PDO $pdo, array $run, array $state, DateTi
     return ['issues' => $issues, 'state' => $state, 'pending' => $pending];
 }
 
-/** Datum a čas z databáze do zprávy („9. 12. 6:00“). */
-function allstat_notify_moment(string $datetime): string
+/** Datum a čas do zprávy („9. 12. 6:00“): text z databáze zapsaný aplikací, nebo unixový čas. */
+function allstat_notify_moment(string|int $datetime): string
 {
-    $at = new DateTimeImmutable($datetime);
+    $at = is_int($datetime) ? (new DateTimeImmutable('@' . $datetime))->setTimezone(new DateTimeZone(date_default_timezone_get())) : new DateTimeImmutable($datetime);
 
     return allstat_short_date_label($at) . ' ' . $at->format('G:i');
 }
@@ -1247,9 +1319,11 @@ function allstat_notify_system_line(array $issue): string
             ['date' => allstat_notify_moment($issue['since'])]),
         'batch' => t('Stahování dat {date} nedoběhlo: {remaining} z {total} napojení zůstalo nestažených. Spouštěj cron častěji nebo zvyš limit dávky v Nastavení, v bloku Automatický denní sync (cron).',
             ['date' => allstat_notify_day($issue['day']), 'remaining' => $issue['remaining'], 'total' => $issue['total']]),
-        'sync_failing' => tn((int) $issue['runs'], 'Stahování dat selhalo u všech napojení {count} běh cronu po sobě. Bývá to zablokovaným odchozím spojením hostingu nebo výpadkem databáze, podrobnosti jsou ve Zdrojích dat.',
-            'Stahování dat selhalo u všech napojení {count} běhy cronu po sobě. Bývá to zablokovaným odchozím spojením hostingu nebo výpadkem databáze, podrobnosti jsou ve Zdrojích dat.',
-            'Stahování dat selhalo u všech napojení {count} běhů cronu po sobě. Bývá to zablokovaným odchozím spojením hostingu nebo výpadkem databáze, podrobnosti jsou ve Zdrojích dat.'),
+        'batch_noon' => t('Stahování dat {date} do poledne nedoběhlo: {remaining} z {total} napojení ještě čeká. Spouštěj cron častěji nebo zvyš limit dávky v Nastavení, v bloku Automatický denní sync (cron).',
+            ['date' => allstat_notify_day($issue['day']), 'remaining' => $issue['remaining'], 'total' => $issue['total']]),
+        'sync_failing' => tn((int) $issue['attempts'], 'Stahování dat selhává u všech napojení: {count} pokus o stažení po sobě bez jediného úspěchu. Bývá to zablokovaným odchozím spojením hostingu nebo výpadkem databáze, podrobnosti jsou ve Zdrojích dat.',
+            'Stahování dat selhává u všech napojení: {count} pokusy o stažení po sobě bez jediného úspěchu. Bývá to zablokovaným odchozím spojením hostingu nebo výpadkem databáze, podrobnosti jsou ve Zdrojích dat.',
+            'Stahování dat selhává u všech napojení: {count} pokusů o stažení po sobě bez jediného úspěchu. Bývá to zablokovaným odchozím spojením hostingu nebo výpadkem databáze, podrobnosti jsou ve Zdrojích dat.'),
         'delivery_failed' => ($issue['error'] !== ''
             ? tn((int) $issue['count'], 'Profil odesílání {profile}: {count} zprávu se nepodařilo odeslat ani po opakování. Poslední chyba: {error}',
                 'Profil odesílání {profile}: {count} zprávy se nepodařilo odeslat ani po opakování. Poslední chyba: {error}',

@@ -346,7 +346,10 @@ try {
     foreach ([$bertId, $bertId, $bertId, $evaId, $evaId] as $target) {
         $audit($target, $target, 'login_2fa_failed');
     }
-    $audit($annaId, null, 'mcp_consent_granted', "client=Claude\u{200B} host=claude.ai");
+    $audit($evaId, $evaId, 'login_2fa_failed', 'backup_codes');
+    $audit($evaId, $evaId, 'login_2fa_failed', 'reset_own_2fa');
+    $audit($annaId, null, 'mcp_consent_granted', "client=Claude\u{200B} https://evil.example/x host=claude.ai");
+    $pdo->exec("INSERT INTO allstat_mcp_grants (grant_id, user_id, client_id, client_name, created_at) VALUES ('g1', $annaId, 'abc123', 'Claude Desktop', NOW())");
     $audit($annaId, null, 'mcp_refresh_reuse', 'grant=g1 client=abc123');
     $audit($annaId, null, 'encryption_key_rotated', 'rows=4');
     $audit($annaId, $evaId, 'user_2fa_reset');
@@ -358,6 +361,11 @@ try {
     $failRow->execute(['test', (int) $profile['id'], $annaId, '2026-12-16 07:00:00', '2026-12-16 07:10:00', 'test selhal', '2026-12-16 07:10:00']);
     $failRow->execute(['system', (int) $profile['id'], $annaId, '2026-12-16 07:00:00', '2026-12-16 07:20:00', 'systémová selhala', '2026-12-16 07:20:00']);
     $failRow->execute(['alerts', (int) $profile['id'], $annaId, '2026-12-16 05:00:00', '2026-12-16 05:00:00', 'před kurzorem', '2026-12-16 04:00:00']);
+    $failRow->execute(['weekly', (int) $profile['id'], $annaId, '2026-12-17 12:10:00', '2026-12-17 12:10:00', 'SMTP Error: Could not authenticate.', '2026-12-17 12:00:00']);
+    $lateFailId = (int) $pdo->lastInsertId();
+    $pdo->prepare("INSERT INTO allstat_outbox (message_type, channel, profile_id, user_id, locale, subject, message_json, status, attempts, next_attempt_at, claimed_at, last_attempt_at, created_at)
+        VALUES ('alerts', 'email', ?, ?, 'cs', 'S', '{}', 'sending', 3, '2026-12-17 12:00:00', '2026-12-17 12:00:00', '2026-12-17 12:00:00', '2026-12-17 11:00:00')")->execute([(int) $profile['id'], $annaId]);
+    $sendingId = (int) $pdo->lastInsertId();
     $t1 = new DateTimeImmutable('2026-12-17 12:30:00');
     $run1 = ['prev_run' => '2026-12-16 06:00:00', 'ok' => 0, 'err' => 2, 'enabled' => 2, 'update' => ['available' => true, 'installed' => '1.6.0', 'latest' => ['version' => '1.6.1']],
         'failures' => [['domain' => 'Alfa', 'source' => 'Meta Ads', 'message' => 'HTTP 500 https://graph.example.org/x?access_token=TAJNE']]] + $base;
@@ -368,8 +376,9 @@ try {
         'nová verze, výpadek cronu, neodeslaná zpráva, bezpečnostní události a nový správce; zkušební, systémové a starší neodeslané zprávy ani běžná úprava uživatele ne, selhávající sync až po druhém běhu');
     $byKind = array_column($found['issues'], null, 'kind');
     check($byKind['twofa_failed']['user'] === 'Bert Slovák' && $byKind['twofa_failed']['count'] === 3 && $byKind['failed_logins']['count'] === 25
-        && $byKind['ai_connected']['client'] === 'Claude' && $byKind['delivery_failed']['count'] === 1 && $byKind['cron_gap']['hours'] === 30,
-        'chybné kódy 2FA od 3 u účtu (Eva měla 2), 25 neúspěšných přihlášení včetně passkey, název klienta AI bez neviditelných znaků');
+        && $byKind['ai_connected']['client'] === 'Claude [adresa]' && $byKind['ai_token_reuse']['client'] === 'Claude Desktop'
+        && $byKind['delivery_failed']['count'] === 2 && $byKind['cron_gap']['hours'] === 30,
+        'chybné kódy 2FA od 3 u účtu (Eva měla 2 při přihlášení, potvrzení akcí se nepočítají), 25 neúspěšných přihlášení včetně passkey, klient AI bez neviditelných znaků a adres, u znovu použitého tokenu název z grantu, 2 neodeslané zprávy');
     $r1 = allstat_notify_generate_system($pdo, $config, $run1, $t1);
     $annaS = $row($annaId, 'system');
     $msg = json_decode((string) $annaS['message_json'], true);
@@ -378,24 +387,42 @@ try {
         && array_column($msg['sections'], 'heading') === ['Nová verze AllStatu', 'Cron a stahování dat', 'Odesílání zpráv', 'Zabezpečení']
         && $msg['link']['url'] === 'https://stat.example.org/admin/update.php', 'jedna zpráva jen správkyni s odběrem (nová správkyně Eva ho nemá), skupiny v pořadí, odkaz na Aktualizaci');
     check(str_contains($flat, "Je k\u{00A0}dispozici AllStat 1.6.1, nainstalovaná je verze 1.6.0.") && str_contains($flat, "neběželo 30\u{00A0}hodin, naposledy 16.\u{00A0}12.\u{00A0}6:00.")
-        && str_contains($flat, "Profil odesílání Hosting: 1\u{00A0}zprávu se nepodařilo odeslat ani po opakování. Poslední chyba: SMTP Error: Could not authenticate.")
+        && str_contains($flat, "Profil odesílání Hosting: 2\u{00A0}zprávy se nepodařilo odeslat ani po opakování. Poslední chyba: SMTP Error: Could not authenticate.")
         && str_contains($flat, "25\u{00A0}neúspěšných přihlášení od ")
         && str_contains($flat, 'Nový správce: Eva Reader (eva@example.invalid).') && str_contains($flat, 'Účet Bert Slovák: 3× správné heslo'), 'texty systémové zprávy česky s pevnými mezerami');
     check(!str_contains($flat, 'TAJNE') && !str_contains($flat, 'Eva Reader: 2'), 'bez tajemství a bez účtu pod hranicí');
     $sys = json_decode((string) allstat_setting($pdo, 'notify.system_state'), true);
-    check($sys['update'] === '1.6.1' && $sys['sync_fail_runs'] === 1 && in_array($evaId, $sys['admins'], true), 'stav: verze ohlášená, první běh se selháním, Eva mezi správci');
+    check($sys['update'] === '1.6.1' && $sys['sync_fail_streak'] === 2 && in_array($evaId, $sys['admins'], true) && $sys['outbox_at'] === '2026-12-17 12:00:00' && $sys['outbox_seen'] === [$lateFailId]
+        && $sys['logins']['sent'] === true && $sys['logins']['count'] === 25 && $sys['twofa']['sent'] === [(string) $bertId],
+        'stav: verze ohlášená, 2 napojení po sobě selhala, Eva mezi správci, kurzor fronty drží odesílaná zpráva, ohlášená zpráva za ním je zapamatovaná, přihlášení a 2FA dne ohlášené');
 
     $t2 = $t1->modify('+1 hour');
     $run2 = ['prev_run' => '2026-12-17 12:30:00'] + $run1;
+    $pdo->prepare("UPDATE allstat_outbox SET status = 'failed', last_error = 'Odeslání se přerušilo.' WHERE id = ?")->execute([$sendingId]);
+    for ($i = 0; $i < 5; $i++) {
+        $audit(null, null, 'login_failed', 'y' . $i . '@example.invalid');
+    }
+    $audit($bertId, $bertId, 'login_2fa_failed');
     $r2 = allstat_notify_generate_system($pdo, $config, $run2, $t2);
     $msg = json_decode((string) $row($annaId, 'system')['message_json'], true);
-    check($r2['issues'] === 1 && $r2['queued'] === 1 && $msg['sections'][0]['heading'] === 'Cron a stahování dat' && count($msg['sections'][0]['lines']) === 2
-        && str_contains($msg['sections'][0]['lines'][0], "selhalo u\u{00A0}všech napojení 2\u{00A0}běhy cronu po sobě") && str_contains($msg['sections'][0]['lines'][1], 'Alfa, Meta Ads: HTTP 500 [adresa]'),
-        'druhý běh se selháním všech napojení: zpráva s příkladem chyby bez adresy a tokenu; verze ani události se neopakují');
+    check($r2['issues'] === 2 && $r2['queued'] === 1 && array_column($msg['sections'], 'heading') === ['Cron a stahování dat', 'Odesílání zpráv'] && count($msg['sections'][0]['lines']) === 2
+        && str_contains($msg['sections'][0]['lines'][0], "selhává u\u{00A0}všech napojení: 4\u{00A0}pokusy o\u{00A0}stažení po sobě bez jediného úspěchu") && str_contains($msg['sections'][0]['lines'][1], 'Alfa, Meta Ads: HTTP 500 [adresa]')
+        && $msg['sections'][1]['lines'] === [allstat_notify_text('Profil odesílání Hosting: 1 zprávu se nepodařilo odeslat ani po opakování. Poslední chyba: Odeslání se přerušilo.')],
+        'druhé kolo selhání všech napojení: zpráva s příkladem chyby bez adresy a tokenu; zpráva, která se odesílala, se ohlásí po selhání, už ohlášená ne; verze, události, přihlášení ani 2FA téhož dne se neopakují');
     check(allstat_notify_generate_system($pdo, $config, ['prev_run' => '2026-12-17 13:30:00'] + $run1, $t2->modify('+1 hour'))['issues'] === 0, 'třetí běh se selháním už nic (jednou do prvního úspěchu)');
     allstat_notify_generate_system($pdo, $config, ['prev_run' => '2026-12-17 14:30:00', 'ok' => 1, 'err' => 1] + $run1, $t2->modify('+2 hours'));
     $sys = json_decode((string) allstat_setting($pdo, 'notify.system_state'), true);
-    check($sys['sync_fail_runs'] === 0 && !isset($sys['sync_fail_sent']), 'úspěšné napojení počítadlo vynuluje');
+    check($sys['sync_fail_streak'] === 0 && !isset($sys['sync_fail_sent']), 'úspěšné napojení počítadlo vynuluje');
+    $batchFail = ['batch' => true, 'ok' => 0, 'err' => 2, 'enabled' => 30, 'remaining' => 20, 'failures' => []] + $base;
+    $streakState = ['sync_fail_streak' => 0] + $sys;
+    foreach (range(1, 14) as $i) {
+        $streakState = allstat_notify_system_issues($pdo, $batchFail, $streakState, $t2->modify('+3 hours'))['state'];
+    }
+    check($streakState['sync_fail_streak'] === 28 && !in_array('sync_failing', array_column(allstat_notify_system_issues($pdo, $batchFail, $streakState, $t2->modify('+3 hours'))['issues'], 'kind'), true)
+        && in_array('sync_failing', array_column(allstat_notify_system_issues($pdo, $batchFail, ['sync_fail_streak' => 58] + $sys, $t2->modify('+3 hours'))['issues'], 'kind'), true)
+        && allstat_notify_system_issues($pdo, ['ok' => 0, 'err' => 1, 'enabled' => 1] + $base, ['sync_fail_streak' => 9] + $sys, $t2->modify('+3 hours'))['state']['sync_fail_streak'] === 10
+        && !in_array('sync_failing', array_column(allstat_notify_system_issues($pdo, ['ok' => 0, 'err' => 1, 'enabled' => 1] + $base, ['sync_fail_streak' => 9] + $sys, $t2->modify('+3 hours'))['issues'], 'kind'), true),
+        'dávky: selhání se sčítají po napojeních, zpráva až po dvou celých kolech všech 30 napojení; instalace s jedním napojením ji nedostane');
 
     $t3 = new DateTimeImmutable('2026-12-18 00:10:00');
     $batch = ['prev_run' => '2026-12-17 05:50:00', 'prev_summary' => 'ok=2 err=0 skip=0 zbývá=3 hotovo_dnes=5', 'batch' => true, 'remaining' => 6, 'enabled' => 8, 'ok' => 2, 'err' => 0, 'update' => null] + $base;
@@ -403,14 +430,14 @@ try {
     check(array_column($found['issues'], 'kind') === ['batch'] && $found['issues'][0]['day'] === '2026-12-17' && $found['issues'][0]['remaining'] === 3 && $found['issues'][0]['total'] === 8,
         'první běh dne: včerejší dávky nedoběhly (3 z 8)');
     $found = allstat_notify_system_issues($pdo, ['prev_run' => '2026-12-18 11:50:00'] + $batch, $sys, $t3->setTime(13, 0));
-    check(array_column($found['issues'], 'kind') === ['batch'] && $found['issues'][0]['day'] === '2026-12-18' && $found['issues'][0]['remaining'] === 6,
+    check(array_column($found['issues'], 'kind') === ['batch_noon'] && $found['issues'][0]['day'] === '2026-12-18' && $found['issues'][0]['remaining'] === 6,
         'od poledne: dnešek pořád nedoběhl');
     check(allstat_notify_system_issues($pdo, ['prev_run' => '2026-12-18 11:50:00'] + $batch, $sys, $t3->setTime(9, 0))['issues'] === []
         && allstat_notify_system_issues($pdo, ['batch_day' => '2026-12-18'] + ['prev_run' => '2026-12-18 11:50:00'] + $batch, ['batch_day' => '2026-12-18'] + $sys, $t3->setTime(13, 0))['issues'] === [],
         'dopoledne ani podruhé týž den nic');
     $lines = allstat_notify_render_system(['app_url' => ''], $found['issues']);
     check($lines['subject'] === 'AllStat: problém se stahováním dat' && $lines['link'] === null
-        && str_contains($lines['sections'][0]['lines'][0], "Stahování dat 18.\u{00A0}12. nedoběhlo: 6\u{00A0}z\u{00A0}8\u{00A0}napojení zůstalo nestažených."), 'text o nedoběhlých dávkách, bez adresy AllStatu bez odkazu');
+        && str_contains($lines['sections'][0]['lines'][0], "Stahování dat 18.\u{00A0}12. do poledne nedoběhlo: 6\u{00A0}z\u{00A0}8\u{00A0}napojení ještě čeká."), 'text o nedoběhlých dávkách, bez adresy AllStatu bez odkazu');
 
     $pdo->prepare('DELETE FROM allstat_notify_subscriptions WHERE user_id = ? AND message_type = ?')->execute([$annaId, 'system']);
     $v162 = ['available' => true, 'installed' => '1.6.0', 'latest' => ['version' => '1.6.2']];
