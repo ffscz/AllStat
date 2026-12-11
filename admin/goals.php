@@ -6,7 +6,7 @@ require_once __DIR__ . '/../lib/goals.php';
 
 $pdo = allstat_admin_require_database($pdo, $config);
 $user = allstat_require_user($pdo, $config);
-// Cíle nastavuje jen administrátor; běžný uživatel vidí plnění na Přehledu (jen čtení).
+// Cíle nastavuje jen administrátor; běžný uživatel vidí plnění na Přehledu, v Reklamě napříč platformami a v detailu zdroje (jen čtení).
 allstat_require_admin($user);
 
 $metrics = allstat_goal_metrics();
@@ -261,7 +261,7 @@ if (!$atLimit) {
     $headActions = '<a class="btn btn-primary" href="goals.php?domain_id=' . (int) $domainId . $filterQuery . '&amp;new=1">' . allstat_icon('plus', 'icon-sm') . '<span>' . h(t('Nový cíl')) . '</span></a>';
 }
 allstat_admin_header(t('Cíle'), 'goals', $user, $config, null, [
-    'sub' => t('Měsíční a roční cíle webu s tempem plnění a prognózou konce období. Plnění vidí na Přehledu všichni, kdo mají k webu přístup.'),
+    'sub' => t('Měsíční a roční cíle webu s tempem plnění a prognózou konce období. Plnění vidí všichni, kdo mají k webu přístup: na Přehledu, cíle reklam i v Reklamě napříč platformami a cíle zdroje v jeho detailu.'),
     'actions' => $headActions,
 ]);
 

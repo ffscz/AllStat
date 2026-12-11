@@ -258,6 +258,11 @@ try {
     check(!in_array($orphan, $ids, true) && !in_array($nov['id'], $ids, true) && !in_array($jan['id'], $ids, true), 'jen prosinec a rok 2026, bez cíle smazaného napojení');
     check(in_array($year['id'], $ids, true) && $dash['items'][count($dash['items']) - 1]['goal']['period_type'] === 'year', 'roční cíl je až za měsíčními');
     check(allstat_goals_dashboard($pdo, 2, $today)['items'] === [], 'web B bez cílů: karta prázdná');
+    $conns = static fn (array $d): array => array_values(array_unique(array_map(static fn (array $e): int => $e['goal']['connection_id'], $d['items'])));
+    check(allstat_goal_ads_connection_ids($pdo, 1) === [21] && allstat_goal_ads_connection_ids($pdo, 2) === [41], 'reklamní napojení webu (Google Ads), Facebook ne, cizí web ne');
+    check($conns(allstat_goals_dashboard($pdo, 1, $today, [21])) === [21], 'Reklamy a detail Google Ads: jen cíle reklamního účtu, bez cílů webu a Facebooku');
+    check($conns(allstat_goals_dashboard($pdo, 1, $today, [31])) === [31], 'detail Facebooku: jen cíle té stránky');
+    check(allstat_goals_dashboard($pdo, 1, $today, [41])['items'] === [] && allstat_goals_dashboard($pdo, 1, $today, [])['items'] === [], 'napojení cizího webu ani prázdný seznam nic neukážou');
 
     echo "Izolace webů\n";
     $b = $save(2, 'visits', 0, 'month:2026-12', '31000');

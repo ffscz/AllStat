@@ -368,12 +368,16 @@ if ($isGenericView) {
     $pageCrumbs = [$overviewCrumb, ['label' => $pageTitle, 'href' => null]];
 }
 
-// Karta „Plnění cílů“ (views/_goals.php) na Přehledu a v Přehledu GA4 + GSC: cíle aktuálního měsíce a roku.
-// Chyba výpočtu kartu jen skryje (null), stránku neshodí.
+// Karta „Plnění cílů“ (views/_goals.php): cíle aktuálního měsíce a roku. Přehled a Přehled GA4 + GSC = všechny cíle
+// webu, detail zdroje = cíle toho napojení, Reklamy = cíle reklamních účtů. Odkaz „Nastavit cíle“ bez cílů jen na
+// přehledech (u zdroje bez metrik cílů by mátl). Chyba výpočtu kartu jen skryje (null), stránku neshodí.
 $goalsDashboard = null;
-if (!$isGenericView && !$isAdsView && !$isFunnelView) {
+$goalsSetupLink = !$isGenericView && !$isAdsView;
+$goalsShowSource = !$isGenericView;
+if (!$isFunnelView) {
     try {
-        $goalsDashboard = allstat_goals_dashboard($pdo, (int) $data['domain']['id']);
+        $goalsConnections = $isGenericView ? [(int) $viewSourceId] : ($isAdsView ? allstat_goal_ads_connection_ids($pdo, (int) $data['domain']['id']) : null);
+        $goalsDashboard = $goalsConnections === [] ? null : allstat_goals_dashboard($pdo, (int) $data['domain']['id'], null, $goalsConnections);
     } catch (Throwable $e) {
         error_log('AllStat plnění cílů: ' . $e->getMessage());
     }

@@ -26,6 +26,7 @@ $periodLabel = allstat_ui_period_label($data['range']['start'], $data['range']['
         <?php endif; ?>
     </div>
 </section>
+<?php include __DIR__ . '/_goals.php'; ?>
 <?php else: ?>
 <?php
 // Stavové metriky sledujících ukazuje karta „Sledující“ (views/provider/_followers.php), do záložek nepatří.
@@ -46,6 +47,8 @@ $tabNote = '<span>' . h(t('za {period}', ['period' => $periodLabel])) . '</span>
         <?= allstat_ui_metric_chart('providerChart', $periodLabel) ?>
     <?php endif; ?>
 </section>
+
+<?php include __DIR__ . '/_goals.php'; ?>
 
 <?php
 // Rozpady konkrétní služby (Clarity, Meta Ads kampaně, příspěvky FB/IG …) jsou ve views/provider/<provider_key>.php;

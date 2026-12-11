@@ -673,7 +673,7 @@ return [
     'Web (Google Analytics a Search Console)' => 'Website (Google Analytics and Search Console)',
     'vypnuto' => 'disabled',
     'Nový cíl' => 'New goal',
-    'Měsíční a roční cíle webu s tempem plnění a prognózou konce období. Plnění vidí na Přehledu všichni, kdo mají k webu přístup.' => 'Monthly and yearly website goals with the pace of progress and an end-of-period forecast. Everyone with access to the website sees the progress on the Overview.',
+    'Měsíční a roční cíle webu s tempem plnění a prognózou konce období. Plnění vidí všichni, kdo mají k webu přístup: na Přehledu, cíle reklam i v Reklamě napříč platformami a cíle zdroje v jeho detailu.' => 'Monthly and yearly website goals with the pace of progress and an end-of-period forecast. Everyone with access to the website sees the progress: on the Overview, ad goals also in Advertising across platforms and source goals in the source detail.',
     'Upravit cíl' => 'Edit goal',
     'Cíl je cílová hodnota jedné metriky za měsíc nebo rok. Metriky zdrojů se počítají vždy z jednoho napojení, částky v jeho měně.' => 'A goal is a target value of one metric for a month or a year. Source metrics always come from a single connection, amounts in its currency.',
     'Metrika' => 'Metric',

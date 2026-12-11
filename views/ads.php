@@ -49,6 +49,8 @@ foreach ($adsOverview['accounts'] as $a) {
         <?php endif; ?>
     </div>
 
+    <?php include __DIR__ . '/_goals.php'; ?>
+
     <section class="card card-clip">
         <?= allstat_ui_card_head(t('Reklamní účty'), $periodLabel, h(t('Výkon každého účtu za období v jeho měně. Podíl na útratě se počítá jen mezi účty ve stejné měně, kurzy AllStat nepřepočítává. Konverze a ROAS hlásí každá platforma podle vlastní atribuce, proto se nesčítají.'))) ?>
         <div class="table-wrap">

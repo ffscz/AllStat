@@ -673,7 +673,7 @@ return [
     'Web (Google Analytics a Search Console)' => 'Web (Google Analytics a Search Console)',
     'vypnuto' => 'vypnuté',
     'Nový cíl' => 'Nový cieľ',
-    'Měsíční a roční cíle webu s tempem plnění a prognózou konce období. Plnění vidí na Přehledu všichni, kdo mají k webu přístup.' => 'Mesačné a ročné ciele webu s tempom plnenia a prognózou konca obdobia. Plnenie vidia na Prehľade všetci, ktorí majú k webu prístup.',
+    'Měsíční a roční cíle webu s tempem plnění a prognózou konce období. Plnění vidí všichni, kdo mají k webu přístup: na Přehledu, cíle reklam i v Reklamě napříč platformami a cíle zdroje v jeho detailu.' => 'Mesačné a ročné ciele webu s tempom plnenia a prognózou konca obdobia. Plnenie vidia všetci, ktorí majú k webu prístup: na Prehľade, ciele reklám aj v Reklame naprieč platformami a ciele zdroja v jeho detaile.',
     'Upravit cíl' => 'Upraviť cieľ',
     'Cíl je cílová hodnota jedné metriky za měsíc nebo rok. Metriky zdrojů se počítají vždy z jednoho napojení, částky v jeho měně.' => 'Cieľ je cieľová hodnota jednej metriky za mesiac alebo rok. Metriky zdrojov sa počítajú vždy z jedného prepojenia, sumy v jeho mene.',
     'Metrika' => 'Metrika',

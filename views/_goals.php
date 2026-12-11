@@ -1,9 +1,11 @@
 <?php
 /**
- * Karta „Plnění cílů“ na Přehledu (Růst kanálů, views/growth.php) a v Přehledu GA4 + GSC (views/overview.php):
- * cíle aktuálního měsíce a roku z allstat_goals_dashboard() (lib/goals.php). Bez cílů karta nezabírá místo,
- * správce vidí jen nenápadný odkaz „Nastavit cíle“; běžný uživatel cíle jen čte.
- * Vstup: $goalsDashboard (null = výpočet selhal, karta se nevypíše), $user, $data['domain'].
+ * Karta „Plnění cílů“ na Přehledu (Růst kanálů, views/growth.php), v Přehledu GA4 + GSC (views/overview.php), v detailu
+ * zdroje (views/provider.php, cíle napojení) a v Reklamách (views/ads.php, cíle reklamních účtů): cíle aktuálního
+ * měsíce a roku z allstat_goals_dashboard() (lib/goals.php). Bez cílů karta nezabírá místo, správce vidí na přehledech
+ * jen nenápadný odkaz „Nastavit cíle“ ($goalsSetupLink); běžný uživatel cíle jen čte.
+ * Vstup: $goalsDashboard (null = výpočet selhal, karta se nevypíše), $goalsSetupLink, $goalsShowSource (v detailu zdroje
+ * se zdroj u cíle neopakuje), $user, $data['domain'].
  * Pruh: vyplnění = skutečnost vůči cíli (u stavových metrik cesta od stavu na začátku období k cíli),
  * svislá značka = očekávaný stav k poslednímu dni s daty.
  */
@@ -16,7 +18,7 @@ $gIsAdmin = ($user['role'] ?? '') === 'admin';
 $gAdminUrl = 'admin/goals.php?domain_id=' . (int) $data['domain']['id'];
 
 if (!$goalsDashboard['items']) {
-    if ($gIsAdmin) {
+    if ($gIsAdmin && ($goalsSetupLink ?? true)) {
         echo '<p class="goals-setup"><a href="' . h($gAdminUrl . '&new=1') . '">' . allstat_icon('target', 'icon-sm') . '<span>' . h(t('Nastavit cíle')) . '</span></a></p>';
     }
 
@@ -24,6 +26,8 @@ if (!$goalsDashboard['items']) {
 }
 
 $gNbsp = static fn (string $text): string => str_replace(' ', "\u{00A0}", $text);
+// Zkratky právní formy v názvu účtu (p. o., s. r. o., a. s.) se nerozdělí na dva řádky.
+$gAbbr = static fn (string $text): string => (string) preg_replace('/\b(\p{Ll}\.) (?=\p{Ll}\.)/u', "\$1\u{00A0}", $text);
 $gDay = static fn (?string $day): string => $day ? $gNbsp(allstat_short_date_label(new DateTimeImmutable($day))) : '';
 $gClamp = static fn (float $share): float => max(0.0, min(100.0, round($share * 100, 1)));
 $gFormat = static fn (?float $value, array $g): string => $gNbsp(allstat_goal_format($value, $g['unit'], $g['currency']));
@@ -63,7 +67,7 @@ $gAside = $gIsAdmin ? '<a class="btn btn-secondary btn-sm" href="' . h($gAdminUr
                     $fill = 100.0;
                 }
                 $statusLabel = t(allstat_goal_status_label($g['status'], $g['direction']));
-                $sub = array_filter([$g['source'], allstat_goal_period_label($g['goal']['period_type'], $g['goal']['period_start'])]);
+                $sub = array_filter([($goalsShowSource ?? true) ? $gAbbr((string) $g['source']) : '', allstat_goal_period_label($g['goal']['period_type'], $g['goal']['period_start'])]);
                 $through = $gDay($g['dataThrough']);
                 $change = $isState && $g['actual'] !== null && $g['base'] !== null ? $g['actual'] - $g['base'] : null;
                 ?>

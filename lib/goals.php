@@ -32,6 +32,8 @@ const ALLSTAT_GOALS_NOTE_LENGTH = 255;
 const ALLSTAT_GOALS_TARGET_MAX = 1000000000000.0;
 /** Reklama a e-mail zapisují řádek jen ve dnech s provozem: chybějící den do poslední synchronizace je skutečná nula. */
 const ALLSTAT_GOALS_ZERO_FILL = ['meta_ads', 'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads', 'leadhub', 'ecomail'];
+/** Reklamní služby: jejich cíle ukazuje pohled Reklamy a report pro AI z Reklam. */
+const ALLSTAT_GOALS_ADS_PROVIDERS = ['meta_ads', 'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads'];
 /** Stavová hodnota na začátku období: poslední snímek nejvýš tolik dní před začátkem. */
 const ALLSTAT_GOALS_STATE_LOOKBACK = 31;
 /** Období se bere jako uzavřené nejpozději tolik dní po svém konci, i když poslední dny nemají data (zpoždění GSC je 2 až 3 dny). */
@@ -1020,18 +1022,21 @@ function allstat_goal_progress_label(?float $progress): string
 }
 
 /**
- * Cíle aktuálního měsíce a roku pro kartu Plnění cílů (Přehled, Přehled GA4 + GSC): vyhodnocené, bez cílů
- * se smazaným napojením. Měsíční cíle první.
+ * Cíle aktuálního měsíce a roku pro kartu Plnění cílů: vyhodnocené, bez cílů se smazaným napojením, měsíční první.
+ * $connectionIds = jen cíle těchto napojení (detail zdroje: jedno napojení, Reklamy: reklamní účty webu), null = všechny
+ * cíle webu (Přehled, Přehled GA4 + GSC).
  *
+ * @param list<int>|null $connectionIds
  * @return array{items: list<array>, month: string, year: string}
  */
-function allstat_goals_dashboard(PDO $pdo, int $domainId, ?DateTimeImmutable $today = null): array
+function allstat_goals_dashboard(PDO $pdo, int $domainId, ?DateTimeImmutable $today = null, ?array $connectionIds = null): array
 {
     $today ??= new DateTimeImmutable('today');
     $month = $today->modify('first day of this month')->format('Y-m-d');
     $year = $today->format('Y') . '-01-01';
     $goals = array_filter(allstat_goals_for_domain($pdo, $domainId, $year, $month), static fn (array $g): bool =>
-        ($g['period_type'] === 'month' && $g['period_start'] === $month) || ($g['period_type'] === 'year' && $g['period_start'] === $year));
+        (($g['period_type'] === 'month' && $g['period_start'] === $month) || ($g['period_type'] === 'year' && $g['period_start'] === $year))
+        && ($connectionIds === null || in_array($g['connection_id'], $connectionIds, true)));
     if (!$goals) {
         return ['items' => [], 'month' => $month, 'year' => $year];
     }
@@ -1080,6 +1085,17 @@ function allstat_goals_overlapping(PDO $pdo, int $domainId, string $start, strin
     }
 
     return $out;
+}
+
+/**
+ * Reklamní napojení webu (pohled Reklamy a report pro AI z Reklam).
+ *
+ * @return list<int>
+ */
+function allstat_goal_ads_connection_ids(PDO $pdo, int $domainId): array
+{
+    return array_values(array_map('intval', array_keys(array_filter(allstat_goal_connections($pdo, $domainId),
+        static fn (array $c): bool => in_array($c['provider_key'], ALLSTAT_GOALS_ADS_PROVIDERS, true)))));
 }
 
 /** Metoda tempa česky (report pro AI, MCP). */

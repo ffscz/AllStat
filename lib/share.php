@@ -640,9 +640,7 @@ function allstat_share_section_goals(PDO $pdo, int $domainId, int $viewSourceId,
 {
     $connectionIds = null;
     if ($providerKey === 'ads') {
-        $adsKeys = ['meta_ads', 'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads'];
-        $connectionIds = array_values(array_map('intval', array_keys(array_filter(allstat_goal_connections($pdo, $domainId),
-            static fn (array $c): bool => in_array($c['provider_key'], $adsKeys, true)))));
+        $connectionIds = allstat_goal_ads_connection_ids($pdo, $domainId);
         if (!$connectionIds) {
             return;
         }
