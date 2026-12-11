@@ -37,6 +37,7 @@ h1{font-size:38px;line-height:1.15;margin:26px 0 10px;letter-spacing:-.01em}
 .lead{font-size:18px;color:var(--muted);max-width:44em;margin:0}
 .meta{margin-top:16px;color:var(--muted);font-size:14px;display:flex;flex-wrap:wrap;gap:4px 20px}
 p,li,td,figcaption{text-wrap:pretty}
+.nw{white-space:nowrap}
 h1,h2,h3,h4{text-wrap:balance}
 h2{font-size:26px;line-height:1.25;margin:60px 0 14px;padding-top:26px;border-top:1px solid var(--line);scroll-margin-top:16px}
 h2 .n{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 6px;border-radius:17px;background:var(--blue);color:#fff;font-size:16px;font-weight:700;margin-right:10px;vertical-align:3px}
@@ -116,7 +117,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <div class="brand"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span> AllStat<nav class="lang no-print" aria-label="Jazyk"><span aria-current="page" lang="cs">Čeština</span><a href="en/" hreflang="en" lang="en">English</a></nav></div>
   <h1>Instalační příručka</h1>
   <p class="lead">AllStat sbírá na jednom místě statistiky vašeho webu a sociálních sítí a ukládá je do vaší vlastní databáze. Tahle příručka vás provede instalací na běžný webhosting, krok za krokem. Počítejte s 30 minutami.</p>
-  <p class="meta"><span>Návod k&nbsp;verzi 1.5.9</span><a href="https://github.com/ffscz/AllStat/releases/latest">Stáhnout AllStat</a><a href="https://github.com/ffscz/AllStat">Zdrojový kód na GitHubu</a><span class="no-print"><button type="button" class="print-btn" data-print>Vytisknout nebo uložit jako PDF</button></span></p>
+  <p class="meta"><span>Návod k&nbsp;verzi 1.6.0</span><a href="https://github.com/ffscz/AllStat/releases/latest">Stáhnout AllStat</a><a href="https://github.com/ffscz/AllStat">Zdrojový kód na GitHubu</a><span class="no-print"><button type="button" class="print-btn" data-print>Vytisknout nebo uložit jako PDF</button></span></p>
 </header>
 
 <nav class="toc" aria-label="Obsah">
@@ -196,6 +197,8 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   </tbody>
 </table>
 
+<p>Nad staženými daty AllStat nabízí přehledy webů a&nbsp;zdrojů, srovnání reklamních platforem, trychtýře, cíle s&nbsp;tempem plnění, události v&nbsp;grafech, upozornění a&nbsp;týdenní souhrn <span class="nw">e-mailem</span> nebo do Teams, Slacku či Discordu a&nbsp;připojení AI (Claude, ChatGPT). Všechno popisují kapitoly 6&nbsp;a&nbsp;7.</p>
+
 <h3>Co potřebujete</h3>
 <table>
   <thead><tr><th>Požadavek</th><th>Podrobnosti</th></tr></thead>
@@ -249,7 +252,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 
 <ol class="steps">
   <li><h4>Rozbalte balíček v počítači</h4>
-    <p>Balíček <code>allstat-1.5.9.zip</code> rozbalte (ve Windows: pravé tlačítko, „Extrahovat vše“). Vznikne složka <code>allstat</code>.</p></li>
+    <p>Balíček <code>allstat-1.6.0.zip</code> rozbalte (ve Windows: pravé tlačítko, „Extrahovat vše“). Vznikne složka <code>allstat</code>.</p></li>
   <li><h4>Připojte se k hostingu</h4>
     <p>V programu FileZilla (nebo jiném FTP klientu) zadejte server, uživatele, heslo a port, které jste dostali od poskytovatele hostingu. Když hosting nabízí šifrované spojení (FTPS nebo SFTP), zvolte ho.</p></li>
   <li><h4>Otevřete složku webu</h4>
@@ -310,15 +313,15 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 <h3>Krok 2: Organizace a web</h3>
 <p>Vyplňte, kdo AllStat provozuje a jaký web chcete sledovat.</p>
 <ul>
-  <li><strong>Název organizace nebo firmy</strong> a <strong>Kontaktní e-mail</strong> se zobrazí na veřejných stránkách o ochraně osobních údajů. Google, Meta a LinkedIn je při napojení vyžadují. Údaje později změníte v Nastavení.</li>
+  <li><strong>Název organizace nebo firmy</strong> a <strong>Kontaktní <span class="nw">e-mail</span></strong> se zobrazí na veřejných stránkách o ochraně osobních údajů. Google, Meta a LinkedIn je při napojení vyžadují. Údaje později změníte v Nastavení.</li>
   <li><strong>Adresa sledovaného webu</strong> je první web, jehož statistiky chcete sledovat. Další weby přidáte později.</li>
-  <li>V části <strong>Další údaje (nepovinné)</strong> můžete doplnit sídlo, IČO a krátký popis organizace pro AI analýzy. Uloží se jako <a href="#kontext-ai">kontext pro AI</a> prvního webu, u dalších webů ho doplníte v menu „AI konektory“. Popis se hodí, když budete data z AllStatu posílat AI asistentovi k rozboru: napište třeba, jestli jste e-shop, nebo organizace, a co je cílem vašeho webu. Prázdné pole znamená obecný kontext.</li>
+  <li>V části <strong>Další údaje (nepovinné)</strong> můžete doplnit sídlo, IČO a krátký popis organizace pro AI analýzy. Uloží se jako <a href="#kontext-ai">kontext pro AI</a> prvního webu, u dalších webů ho doplníte v menu „AI konektory“. Popis se hodí, když budete data z AllStatu posílat AI asistentovi k rozboru: napište třeba, jestli jste <span class="nw">e-shop</span>, nebo organizace, a co je cílem vašeho webu. Prázdné pole znamená obecný kontext.</li>
   <li>V části <strong>Pokročilé (časové pásmo, cesta aplikace)</strong> najdete časové pásmo (výchozí je Europe/Prague) a cestu aplikace na serveru. Cestu průvodce zjistí sám, měňte ji jen ve výjimečném případě.</li>
 </ul>
 <figure><a class="zoom" href="img/03-organizace.webp" title="Otevřít v plné velikosti"><img src="img/03-organizace.webp" alt="Krok 2, organizace a web" width="748" height="710" loading="lazy" decoding="async"></a><figcaption>Krok 2 s rozbalenou částí „Další údaje“.</figcaption></figure>
 
 <h3>Krok 3: Administrátor</h3>
-<p>Založte první účet s plnými právy. Zadejte jméno, e-mail (bude sloužit k přihlášení) a heslo o délce nejméně 12 znaků. Tlačítko „Vygenerovat silné heslo“ vytvoří náhodné dvacetiznakové heslo. Uložte si ho hned do správce hesel, po instalaci ho už nikde neuvidíte.</p>
+<p>Založte první účet s plnými právy. Zadejte jméno, <span class="nw">e-mail</span> (bude sloužit k přihlášení) a heslo o délce nejméně 12 znaků. Tlačítko „Vygenerovat silné heslo“ vytvoří náhodné dvacetiznakové heslo. Uložte si ho hned do správce hesel, po instalaci ho už nikde neuvidíte.</p>
 <figure class="narrow"><a class="zoom" href="img/04b-administrator.webp" title="Otevřít v plné velikosti"><img src="img/04b-administrator.webp" alt="Krok 3, první administrátor" width="748" height="332" loading="lazy" decoding="async"></a><figcaption>Údaje prvního administrátora.</figcaption></figure>
 
 <h3>Krok 4: Připojení AI</h3>
@@ -350,7 +353,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 
 
 <h2 id="po-instalaci" class="pb"><span class="n">5</span>Po instalaci: čtyři kroky</h2>
-<p>Přihlaste se e-mailem a heslem z kroku 3. Po přihlášení uvidíte prázdný přehled, protože zatím nejsou napojené žádné služby. Než se do nich pustíte, dokončete čtyři věci, na kterých závisí, že AllStat bude spolehlivě fungovat.</p>
+<p>Přihlaste se <span class="nw">e-mailem</span> a heslem z kroku 3. Po přihlášení uvidíte prázdný přehled, protože zatím nejsou napojené žádné služby. Než se do nich pustíte, dokončete čtyři věci, na kterých závisí, že AllStat bude spolehlivě fungovat.</p>
 <figure><a class="zoom" href="img/07-prehled-po-instalaci.webp" title="Otevřít v plné velikosti"><img src="img/07-prehled-po-instalaci.webp" alt="Prázdný přehled po první instalaci" width="1100" height="900" loading="lazy" decoding="async"></a><figcaption>Přehled hned po instalaci. Odkaz „Zdroje dat“ vede k napojování služeb.</figcaption></figure>
 
 <h3 id="zaloha-konfigurace">1. Zálohujte soubory config.php a config-keys.php</h3>
@@ -359,7 +362,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <li><code>config.php</code> obsahuje přístup k databázi.</li>
   <li><code>config-keys.php</code> obsahuje klíč, kterým AllStat šifruje uložená přihlášení ke službám. Kdyby klíč zmizel, nepůjdou přihlášení rozšifrovat a všechna napojení byste museli vytvořit znovu.</li>
 </ul>
-<p>Soubory nikomu neposílejte e-mailem a nikdy je nevkládejte do veřejných úložišť kódu.</p>
+<p>Soubory nikomu neposílejte <span class="nw">e-mailem</span> a nikdy je nevkládejte do veřejných úložišť kódu.</p>
 
 <h3 id="cron">2. Nastavte automatické stahování dat (cron)</h3>
 <p>Bez tohoto kroku AllStat stahuje data jen ručně. Cron jednou denně stáhne nová data za posledních sedm dní pro všechna napojení. Historii za 16 měsíců stáhnete ručně tlačítkem u každého zdroje.</p>
@@ -383,6 +386,10 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 <p>Jedno spuštění cronu projde všechna napojení za sebou, jedno trvá zhruba 5 až 15 sekund. Při desítkách webů to může trvat déle, než hosting skriptu dovolí. V Nastavení, v bloku „Automatický denní sync“, proto zapněte dávkový režim: nastavte nejvyšší počet napojení (například 20) nebo nejvyšší počet sekund na jedno spuštění a cron spouštějte častěji, například každých 10 minut mezi půlnocí a šestou ráno (<code>*/10 0-5 * * *</code>). Každé spuštění vezme další napojení, která ten den ještě neproběhla, a hotová přeskočí.</p></div>
 <div class="tip callout"><span class="label">Jak poznáte, že cron běží</span>
 <p>Druhý den otevřete Nastavení. Vedle nadpisu „Automatický denní sync“ musí svítit stav „Běží“ a musí se zobrazit čas posledního běhu. Když AllStat cron 26 hodin neuvidí, změní stav na „Neběžel přes 26 h“. Adresu s tajným klíčem můžete vyzkoušet i v prohlížeči, odpoví stručným textem začínajícím <code>{"ok":true</code>.</p></div>
+<div class="tip callout"><span class="label">Volitelně: odesílání zpráv každých 15&nbsp;minut</span>
+<p>Upozornění a&nbsp;souhrny (kapitola 6) odcházejí ve stejném běhu cronu hned po stažení dat. Když se odeslání nepovede, další pokus přijde po 10&nbsp;minutách a&nbsp;po hodině, ale jen když cron zrovna běží. Při jednom běhu denně tak opakovaný pokus čeká do dalšího dne. Druhá úloha s&nbsp;parametrem <code>outbox=1</code> nestahuje data ani nevolá služby, jen odešle čekající zprávy. V&nbsp;cPanelu do pole „Minute“ napište <code>*/15</code>, do ostatních polí hvězdičku a&nbsp;do pole „Command“ vložte stejný příkaz jako u&nbsp;hlavní úlohy, jen s&nbsp;<code>&amp;outbox=1</code> na konci adresy:</p>
+<pre><code>curl -s "https://www.vase-firma.cz/allstat/cron/sync.php?secret=VÁŠ_TAJNÝ_KLÍČ&amp;outbox=1" &gt; /dev/null 2&gt;&amp;1</code></pre>
+<p>Z&nbsp;příkazového řádku: <code>php …/cron/sync.php VÁŠ_TAJNÝ_KLÍČ --outbox</code>. Když se obě úlohy potkají, AllStat žádnou zprávu neodešle dvakrát.</p></div>
 
 <h3 id="dvoufazove-overeni">3. Zapněte dvoufázové ověření (2FA)</h3>
 <p>Dvoufázové ověření znamená, že kromě hesla zadáváte šestimístný kód z telefonu. Klikněte vpravo nahoře na kolečko se svými iniciálami, zvolte „Dvoufaktorové ověření“, naskenujte QR kód aplikací (Microsoft Authenticator, Google Authenticator, 1Password nebo Bitwarden) a potvrďte kód. V Nastavení pak můžete zapnout povinné 2FA pro všechny uživatele. Doporučujeme to, jakmile bude mít AllStat víc než jednoho uživatele.</p>
@@ -508,32 +515,32 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <li>V Clarity vygenerujete přístupový klíč (Settings, Data Export) a vložíte ho do AllStatu spolu s ID projektu. Clarity povoluje jen 10 dotazů denně na projekt.</li>
 </ul>
 
-<h3 id="email">E-mailový marketing: Leadhub&nbsp;a&nbsp;Ecomail</h3>
-<p>Od verze 1.5.8 má AllStat kategorii zdrojů E-mailový marketing. Stáhne odeslané kampaně (e-mail, A/B&nbsp;test, SMS) s&nbsp;čísly za celou dobu od odeslání: doručeno, otevření, prokliky, odhlášení, nedoručené, stížnosti na spam, objednávky a&nbsp;tržby. K&nbsp;tomu automatizace, u&nbsp;Leadhubu i&nbsp;pop-upy, a&nbsp;jednou denně stav seznamů kontaktů. Do nástrojů nic nezapisuje a&nbsp;neukládá e-maily ani jména kontaktů, jen&nbsp;počty.</p>
+<h3 id="email"><span class="nw">E-mailový</span> marketing: Leadhub&nbsp;a&nbsp;Ecomail</h3>
+<p>Od verze 1.5.8 má AllStat kategorii zdrojů <span class="nw">E-mailový</span> marketing. Stáhne odeslané kampaně (<span class="nw">e-mail</span>, A/B&nbsp;test, SMS) s&nbsp;čísly za celou dobu od odeslání: doručeno, otevření, prokliky, odhlášení, nedoručené, stížnosti na spam, objednávky a&nbsp;tržby. K&nbsp;tomu automatizace, u&nbsp;Leadhubu i&nbsp;pop-upy, a&nbsp;jednou denně stav seznamů kontaktů. Do nástrojů nic nezapisuje a&nbsp;neukládá <span class="nw">e-maily</span> ani jména kontaktů, jen&nbsp;počty.</p>
 
 <h4 id="leadhub">Leadhub</h4>
 <ul>
   <li>V&nbsp;Leadhubu otevřete Nastavení, Leadhub API. Token vidí jen vlastník podniku. Když tam žádný není, požádejte o&nbsp;něj tlačítkem „Zažádat o&nbsp;nový&nbsp;token“.</li>
-  <li>U&nbsp;tokenu otevřete detail, Upravit, a&nbsp;v&nbsp;poli Oprávnění nechte nebo přidejte <code>campaigns:read</code>, <code>jobs:read</code>, <code>orders:read</code>, <code>interest_lists:read</code>, <code>subscriptions:read</code> a&nbsp;<code>segments:read</code>. Stačí jeden token, i&nbsp;když ho už používá jiné napojení (například posílání objednávek z&nbsp;e-shopu). Oprávnění se jen přidají, nic jiného se&nbsp;nezmění.</li>
+  <li>U&nbsp;tokenu otevřete detail, Upravit, a&nbsp;v&nbsp;poli Oprávnění nechte nebo přidejte <code>campaigns:read</code>, <code>jobs:read</code>, <code>orders:read</code>, <code>interest_lists:read</code>, <code>subscriptions:read</code> a&nbsp;<code>segments:read</code>. Stačí jeden token, i&nbsp;když ho už používá jiné napojení (například posílání objednávek z&nbsp;<span class="nw">e-shopu</span>). Oprávnění se jen přidají, nic jiného se&nbsp;nezmění.</li>
   <li>V&nbsp;AllStatu vložte token do pole API token. Atribuční model nechte na výchozím „24&nbsp;h po otevření, 7&nbsp;dní po prokliku“ (stejný ukazuje Leadhub), nebo vyberte delší okno. Po změně modelu AllStat čísla všech kampaní stáhne&nbsp;znovu.</li>
   <li>Klikněte na „Otestovat napojení“ a&nbsp;pak na „Stáhnout historii“. Leadhub počítá statistiky každé kampaně několik sekund, proto stahování běží po dávkách a&nbsp;samo pokračuje. Co nestihne, dotáhne denní&nbsp;cron.</li>
   <li>Objednávky a&nbsp;tržby v&nbsp;dlaždicích počítají každou objednávku jednou. Leadhub ale objednávku připíše každé kampani a&nbsp;automatizaci, se kterou zákazník před nákupem pracoval, proto bývá součet řádků v&nbsp;tabulkách vyšší. AllStat ukládá jen otisk čísla objednávky, žádné údaje&nbsp;zákazníka.</li>
-  <li>Tržby jsou v&nbsp;hlavní měně e-shopu. Objednávky v&nbsp;jiné měně se nepřepočítávají, dlaždice je ukáže zvlášť (například „1&nbsp;500&nbsp;CZK +&nbsp;20&nbsp;EUR“).</li>
+  <li>Tržby jsou v&nbsp;hlavní měně <span class="nw">e-shopu</span>. Objednávky v&nbsp;jiné měně se nepřepočítávají, dlaždice je ukáže zvlášť (například „1&nbsp;500&nbsp;CZK +&nbsp;20&nbsp;EUR“).</li>
 </ul>
 
 <h4 id="ecomail">Ecomail</h4>
 <ul>
-  <li>V&nbsp;Ecomailu otevřete Správa účtu, Pro vývojáře, a&nbsp;zkopírujte API klíč. <strong>Nový klíč negenerujte</strong>: starý by přestal platit a&nbsp;s&nbsp;ním i&nbsp;jiná napojení, která ho používají (například e-shop nebo&nbsp;formuláře).</li>
+  <li>V&nbsp;Ecomailu otevřete Správa účtu, Pro vývojáře, a&nbsp;zkopírujte API klíč. <strong>Nový klíč negenerujte</strong>: starý by přestal platit a&nbsp;s&nbsp;ním i&nbsp;jiná napojení, která ho používají (například <span class="nw">e-shop</span> nebo&nbsp;formuláře).</li>
   <li>V&nbsp;AllStatu vložte klíč do pole API klíč, pole Účet (název) slouží jen pro přehled. Pak klikněte na „Otestovat napojení“ a&nbsp;„Stáhnout&nbsp;historii“.</li>
   <li>Objednávky a&nbsp;tržby jsou konverze, které Ecomail připsal kampaním. Počítají se ke dni odeslání kampaně, ne ke dni nákupu, takže poslední týdny mohou ještě narůst. Když Ecomail připíše jednu objednávku více kampaním, započte se u&nbsp;každé z&nbsp;nich. Měnu konverzí Ecomail neuvádí, AllStat je počítá v&nbsp;hlavní měně&nbsp;webu.</li>
-  <li>Konverze Ecomail zná, jen když je napojený e-shop (integrace nebo trackovací kód). Jinak je účinek kampaní vidět jen v&nbsp;Google Analytics&nbsp;4&nbsp;podle UTM parametrů v&nbsp;odkazech (oddíl „Web z&nbsp;e-mailů“&nbsp;v&nbsp;reportu).</li>
+  <li>Konverze Ecomail zná, jen když je napojený <span class="nw">e-shop</span> (integrace nebo trackovací kód). Jinak je účinek kampaní vidět jen v&nbsp;Google Analytics&nbsp;4&nbsp;podle UTM parametrů v&nbsp;odkazech (oddíl „Web z&nbsp;<span class="nw">e-mailů</span>“&nbsp;v&nbsp;reportu).</li>
   <li>Velikost segmentů API Ecomailu&nbsp;nedává.</li>
 </ul>
 
-<h4 id="email-cisla">Jak číst e-mailová&nbsp;čísla</h4>
+<h4 id="email-cisla">Jak číst <span class="nw">e-mailová</span>&nbsp;čísla</h4>
 <ul>
-  <li>Míra otevření je orientační: Apple Mail a&nbsp;některé schránky načítají obrázky samy a&nbsp;otevření nadsazují. Spolehlivější je míra prokliku. Míry se počítají z&nbsp;doručených&nbsp;e-mailů.</li>
-  <li>SMS kampaně jsou ve výpisu kampaní, do odeslaných e-mailů a&nbsp;měr se&nbsp;nepočítají.</li>
+  <li>Míra otevření je orientační: Apple Mail a&nbsp;některé schránky načítají obrázky samy a&nbsp;otevření nadsazují. Spolehlivější je míra prokliku. Míry se počítají z&nbsp;doručených&nbsp;<span class="nw">e-mailů</span>.</li>
+  <li>SMS kampaně jsou ve výpisu kampaní, do odeslaných <span class="nw">e-mailů</span> a&nbsp;měr se&nbsp;nepočítají.</li>
   <li>Vývoj odběratelů a&nbsp;segmentů AllStat zaznamenává až od napojení, historii počtů nástroje&nbsp;nedávají.</li>
   <li>Čísla kampaní mladších 45&nbsp;dní a&nbsp;automatizací se obnovují při každém stažení, starší kampaně jednou za 7&nbsp;dní. Kampaně starší než nastavená doba uchování dat (výchozí 3&nbsp;roky) se&nbsp;nestahují.</li>
   <li>Hláška „odloženo po chybě“ znamená, že nástroj u&nbsp;některých kampaní vrátil chybu. AllStat je zkusí znovu za hodinu, při opakované chybě později, nejdéle za týden. Ostatní kampaně se stahují dál. Hláška „Stahování tohoto napojení už běží“ znamená, že právě běží cron nebo stahování z&nbsp;jiného&nbsp;okna.</li>
@@ -555,7 +562,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 <h3 id="trychtyre">Trychtýře: cesta od návštěvy k poptávce</h3>
 <p>Trychtýř ukazuje, kolik návštěvníků projde jednotlivými kroky na webu (například návštěva, spuštění kalkulačky, dokončení, klik na tlačítko, odeslání poptávky) a kde nejvíc odpadají. Kroky jsou události (eventy) z Google Analytics 4. Rozpad podle kanálu, zdroje nebo kampaně ukáže, odkud přicházejí lidé, kteří dojdou až na konec.</p>
 <ul>
-  <li>V menu „Trychtýře“ (jen administrátor) zvolte web a šablonu: Poptávkový formulář, Quick Check, E-shop, nebo začněte s prázdným trychtýřem.</li>
+  <li>V menu „Trychtýře“ (jen administrátor) zvolte web a šablonu: Poptávkový formulář, Quick Check, <span class="nw">E-shop</span>, nebo začněte s prázdným trychtýřem.</li>
   <li>U každého kroku vyberte event ze seznamu. AllStat nabízí eventy, které u webu za posledních 90 dní opravdu přišly, i s jejich počtem. Pořadí kroků měníte přetažením nebo šipkami.</li>
   <li>Po uložení uvidíte počty kroků hned, z historie GA4. Rozpad podle zdroje se začne plnit od další synchronizace. Pro starší období spusťte u zdroje GA4 „Stáhnout historii“.</li>
   <li>Trychtýř otevřete v přehledu tlačítkem „Přepnout zdroj“, ve skupině Trychtýře. Vidí ho i uživatelé s rolí Uživatel (u webů, ke kterým mají přístup) a připojený AI asistent.</li>
@@ -566,7 +573,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <li>Názvy pište malými písmeny, s podtržítky a bez diakritiky, například <code>quick_check_start</code>, <code>quick_check_complete</code>, <code>score_view</code>, <code>cta_click</code>, <code>generate_lead</code>. Pro stejnou akci vždy stejný název.</li>
   <li>Event pošlete z webu přes Google Tag Manager: web zapíše <code>dataLayer.push({event: 'quick_check_complete', score: 72});</code>, v GTM vytvořte spouštěč „Vlastní událost“ se stejným názvem a značku „Událost GA4“ se stejným názvem eventu. Hodnotu skóre pošlete jako parametr a v GA4 ji zaregistrujte ve Správci, ve Vlastních definicích.</li>
   <li>Poptávku označte v GA4 jako klíčovou událost (Správce, Události).</li>
-  <li>Odkazy v kampaních, e-mailech a na sociálních sítích označte parametry UTM (<code>utm_source</code>, <code>utm_medium</code>, <code>utm_campaign</code>), jinak skončí v rozpadu jako „Bez kampaně“.</li>
+  <li>Odkazy v kampaních, <span class="nw">e-mailech</span> a na sociálních sítích označte parametry UTM (<code>utm_source</code>, <code>utm_medium</code>, <code>utm_campaign</code>), jinak skončí v rozpadu jako „Bez kampaně“.</li>
   <li>Další obchodní krok (kvalifikovaná poptávka, schůzka, smlouva) se děje mimo web. Aby byl v trychtýři vidět, nechte CRM poslat do GA4 event, například <code>lead_qualified</code>, přes Measurement Protocol. AllStat ho pak nabídne jako každý jiný event.</li>
 </ul></div>
 <div class="info callout"><span class="label">Jak čísla číst</span>
@@ -582,6 +589,42 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 </ul>
 <div class="tip callout"><span class="label">Co zapisovat</span>
 <p>Všechno, co mění návštěvnost nebo prodeje a&nbsp;v&nbsp;datech samo vidět není: začátek a&nbsp;konec kampaně a&nbsp;její rozpočet, rozeslání newsletteru, novou verzi webu, změnu cen, výpadek, zmínku v&nbsp;médiích nebo státní svátek. Stačí jedna věta. Název i&nbsp;poznámku uvidí všichni s&nbsp;přístupem k&nbsp;webu a&nbsp;dostane je AI, proto do nich nepište hesla ani osobní údaje.</p></div>
+
+<h3 id="cile">Cíle: plníme plán?</h3>
+<p>Cíl je cílová hodnota jedné metriky za měsíc nebo rok, třeba 30&nbsp;000&nbsp;návštěv v&nbsp;prosinci nebo nejvýš 20&nbsp;000&nbsp;Kč za reklamu na Metě. AllStat k&nbsp;němu každý den spočítá skutečnost, očekávaný stav a&nbsp;prognózu konce období.</p>
+<ul>
+  <li>Cíle nastavuje administrátor v&nbsp;menu „Cíle“ tlačítkem „Nový cíl“: metrika, období (měsíc nebo rok), cílová hodnota, směr a&nbsp;případně poznámka. Metriky webu jsou z&nbsp;Google Analytics a&nbsp;Search Console (návštěvy, noví uživatelé, klíčové události, tržby, konverzní poměr, kliknutí a&nbsp;zobrazení v&nbsp;hledání). Další AllStat nabídne podle napojených zdrojů: útratu, kliknutí, konverze, PNO, ROAS a&nbsp;cenu za konverzi u&nbsp;reklam, dosah, interakce a&nbsp;sledující u&nbsp;sociálních sítí, zhlédnutí videí, odeslané <span class="nw">e-maily</span>, tržby z&nbsp;<span class="nw">e-mailů</span> a&nbsp;odběratele u&nbsp;<span class="nw">e-mailového</span> marketingu, kliknutí z&nbsp;Bingu a&nbsp;zobrazení firemního profilu Google. Metrika zdroje se počítá vždy z&nbsp;jednoho napojení a&nbsp;částky jsou v&nbsp;jeho měně.</li>
+  <li>Směr „Podle metriky“ bere útratu, PNO a&nbsp;cenu za konverzi jako strop (méně je lépe), ostatní metriky jako cíl k&nbsp;dosažení. Tlačítko „Zkopírovat na …“ přenese měsíční cíle na další měsíc, hodnoty pak jen upravíte. Web může mít nejvýš 300&nbsp;cílů.</li>
+  <li>Plnění vidí každý, kdo má k&nbsp;webu přístup: kartu „Plnění cílů“ na Přehledu webu, cíle reklam i&nbsp;v&nbsp;Reklamě napříč platformami a&nbsp;cíle zdroje v&nbsp;jeho detailu. Cíle dostane také týdenní souhrn, upozornění (jen když se plnění zhorší), report z&nbsp;tlačítka „Analyzovat s&nbsp;AI“ a&nbsp;připojená AI (nástroj <code>get_goals</code>).</li>
+</ul>
+<div class="info callout"><span class="label">Jak se plnění počítá</span>
+<p>Skutečnost je součet za dny období do posledního dne s&nbsp;daty, nejpozději do včerejška. Dny, za které data ještě nejsou (Search Console má zpoždění 2&nbsp;až 3&nbsp;dny), se nepočítají jako nula. Očekávaný stav rozloží cíl podle průběhu stejného období loni, když jsou loňská data za celé období, jinak rovnoměrně na všechny dny. Prognóza stejným tempem dopočítá konec období. Stavové metriky (sledující, odběratelé seznamu) se nesčítají, platí hodnota k&nbsp;poslednímu dni s&nbsp;daty. Poměry (konverzní poměr, PNO, ROAS, cena za konverzi) se počítají z&nbsp;poměru součtů a&nbsp;prognózu nemají.</p>
+<p>Stav cíle je „Splněno“, „Plní se“, „Zaostává“ nebo „Nesplněno“, u&nbsp;stropu „Dodrženo“, „V&nbsp;limitu“, „Hrozí překročení“ nebo&nbsp;„Překročeno“.</p></div>
+
+<h3 id="odesilani">Odesílání zpráv: <span class="nw">e-mail</span>, Teams, Slack, Discord</h3>
+<p>Upozornění, týdenní souhrny a&nbsp;systémové zprávy posílá AllStat <span class="nw">e-mailem</span> nebo webhookem do kanálu. Kudy, nastaví administrátor v&nbsp;menu „Odesílání“ jako profily:</p>
+<ul>
+  <li><strong><span class="nw">E-mail</span> přes SMTP</strong> (server hostingu, vlastní schránka nebo transakční služba jako Ecomail, Brevo či Mailgun) nebo <strong>PHP mail()</strong> hostingu. V&nbsp;profilu vyplníte adresu a&nbsp;jméno odesílatele a&nbsp;nejvyšší počet <span class="nw">e-mailů</span> za hodinu (výchozí 100). Co se do limitu nevejde, odejde v&nbsp;dalším běhu cronu.</li>
+  <li><strong>Webhook</strong> do kanálu v&nbsp;Microsoft Teams (přes Workflows), Slacku nebo Discordu, případně obecný webhook, který dostane zprávu ve formátu JSON. Kde adresu webhooku získat, vysvětluje přímo stránka Odesílání.</li>
+</ul>
+<p>První <span class="nw">e-mailový</span> profil se stane výchozím. Výchozí profil posílá systémové zprávy a&nbsp;<span class="nw">e-maily</span> všech webů, které nemají vlastní. V&nbsp;části „Přiřazení k&nbsp;webům“ zaškrtnete weby a&nbsp;nastavíte jim jiný <span class="nw">e-mailový</span> profil (například weby A, B a&nbsp;C přes jedno SMTP, ostatní přes výchozí) nebo přidáte webhook pro zvolené typy zpráv. Webhooků může mít web libovolně.</p>
+<ul>
+  <li>Tlačítko „Test“ pošle zkušební zprávu a&nbsp;u&nbsp;<span class="nw">e-mailu</span> ukáže, jestli doména odesílatele má záznamy SPF a&nbsp;DMARC. Bez nich zprávy padají do spamu.</li>
+  <li>V&nbsp;části „Nastavení zpráv“ uložte „Adresu AllStatu“, na kterou vedou odkazy ve zprávách (cron ji sám nezjistí). Tamtéž je výchozí den týdenního souhrnu a&nbsp;volba „Přidávat do <span class="nw">e-mailů</span> odkaz na odhlášení (hlavička List-Unsubscribe)“, zapnutá od začátku: poštovní program pak u&nbsp;zprávy nabídne odhlášení, které vede na stránku Moje upozornění.</li>
+  <li>Zprávy odcházejí po stažení dat v&nbsp;cronu, ne okamžitě. Neúspěšné odeslání se zkusí ještě dvakrát, po 10&nbsp;minutách a&nbsp;po hodině. Zpráva, která do 72&nbsp;hodin neodejde, propadne. Stav každé zprávy je ve „Frontě zpráv“ dole na stránce, neodeslanou zprávu tam pošlete znovu tlačítkem „Znovu“. Limity služeb AllStat dodržuje sám (Teams nejvýš 20&nbsp;zpráv za 5&nbsp;minut a&nbsp;90&nbsp;za hodinu, Slack 30&nbsp;a&nbsp;Discord 25&nbsp;za minutu).</li>
+  <li>Hesla k&nbsp;SMTP a&nbsp;adresy webhooků se ukládají šifrovaně, stejně jako přihlášení ke službám. Webhooky AllStat volá jen přes HTTPS a&nbsp;jen na veřejné adresy.</li>
+</ul>
+<div class="tip callout"><span class="label">Kopie databáze nic nerozešle</span>
+<p>AllStat si pamatuje, na kterém serveru a&nbsp;v&nbsp;jaké složce byly profily nastavené. Když běží jinde (po přestěhování, na testovací kopii nebo při lokálním vývoji), odesílání pozastaví a&nbsp;stránka Odesílání nabídne „Potvrdit odesílání odsud“. Na kopii nic nepotvrzujte, jinak by zprávy dostali skuteční lidé. Po přestěhování odesílání potvrďte, volbou „Zahodit zprávy, které mezitím čekaly“ zabráníte odeslání starých zpráv.</p></div>
+
+<h3 id="upozorneni">Upozornění a&nbsp;týdenní souhrn</h3>
+<p>Každý uživatel si v&nbsp;nabídce svého účtu otevře „Moje upozornění“ a&nbsp;u&nbsp;webů, ke kterým má přístup, zapne „Upozornění“ a&nbsp;„Týdenní souhrn“. Na začátku je všechno vypnuté. <span class="nw">E-maily</span> chodí na adresu účtu v&nbsp;jazyce, který má uživatel nastavený.</p>
+<ul>
+  <li><strong>Upozornění</strong> přijde, když se u&nbsp;webu objeví problém: přihlášení ke službě vyprší do 7&nbsp;dní, stahování dat selhává déle než 36&nbsp;hodin, zdroj 48&nbsp;hodin nedostal nová data, v&nbsp;datech je neobvyklá změna (s&nbsp;událostmi, které ji mohou vysvětlit) nebo cíl zaostává či překročil strop. Stejný problém se připomene nejdřív po 7&nbsp;dnech, vyřešený se zapomene. Zaostávání cíle se hlásí až od 7.&nbsp;dne období. Text chyby od služby vidí jen&nbsp;administrátoři.</li>
+  <li><strong>Týdenní souhrn</strong> shrne minulý týden (pondělí až neděle): hlavní čísla proti předchozímu týdnu a&nbsp;loňsku, metriky napojených zdrojů, neobvyklé změny, plnění cílů a&nbsp;události. Den od pondělí do pátku si každý vybere v&nbsp;poli „Posílat v&nbsp;den“, jinak platí výchozí den ze stránky Odesílání. Souhrn odchází ve zvolený den od 6:00. Když cron ten den neběží, přijde v&nbsp;nejbližším dalším běhu do neděle.</li>
+  <li><strong>Systémové zprávy</strong> jsou jen pro administrátory a&nbsp;chodí vždy přes výchozí profil. Zapnete je na stejné stránce volbou „Posílat mi systémové zprávy“. Přijdou, když vyjde nová verze AllStatu, cron neběžel déle než 26&nbsp;hodin, stahování za den nedoběhlo (dávkový režim), stahování selhalo u&nbsp;všech napojení dva běhy cronu po sobě nebo se zprávu nepodařilo odeslat ani po opakování. Hlásí také bezpečnostní události: nového administrátora, nové připojení AI, znovu použitý kód nebo token AI (AllStat takové připojení zruší), výměnu šifrovacího klíče, zrušené dvoufázové ověření, tři a&nbsp;více chybných kódů 2FA po správném hesle a&nbsp;20&nbsp;a&nbsp;více neúspěšných přihlášení od posledního běhu cronu.</li>
+</ul>
+<p>Webhook přiřazený k&nbsp;webu dostává zvolené typy zpráv toho webu bez ohledu na odběry uživatelů, v&nbsp;jazyce instalace a&nbsp;souhrn ve výchozí den. Souhrn za víc webů může přijít ve víc <span class="nw">e-mailech</span>, když weby posílají přes různé <span class="nw">e-mailové</span>&nbsp;profily.</p>
 
 <h2 id="ai" class="pb"><span class="n">7</span>Připojení AI (Claude a ChatGPT)</h2>
 <p>AllStat umí zpřístupnit svá data asistentům Claude a ChatGPT. Zeptáte se třeba „Udělej měsíční report webu za srpen“ nebo „Které příspěvky fungují nejlépe?“ a asistent si potřebná čísla sám přečte z AllStatu. Spojení funguje přes standard MCP (Model Context Protocol), společnou řeč mezi AI asistenty a aplikacemi.</p>
@@ -651,13 +694,15 @@ RewriteRule ^\.well-known/oauth-protected-resource/allstat(?:/mcp)?/?$ /allstat/
   <thead><tr><th>Nástroj</th><th>K čemu slouží</th></tr></thead>
   <tbody>
     <tr><td><code>list_websites</code></td><td>seznam webů a napojených zdrojů se stavem poslední synchronizace</td></tr>
+    <tr><td><code>get_websites_summary</code></td><td>souhrn všech webů za období jedním voláním: návštěvy, klíčové události, tržby a&nbsp;kliknutí ze Search Console se srovnáním s&nbsp;předchozím obdobím a&nbsp;součty</td></tr>
     <tr><td><code>get_report</code></td><td>hotový analytický report webu nebo jednoho zdroje za období</td></tr>
     <tr><td><code>get_channel_growth</code></td><td>měsíční vývoj hlavní metriky každého kanálu za 3, 6 nebo 12 měsíců</td></tr>
     <tr><td><code>get_overview</code></td><td>přehled webu z Google Analytics 4 a Search Console</td></tr>
-    <tr><td><code>get_source_metrics</code></td><td>metriky jednoho zdroje: sociální sítě, reklamy, YouTube, Clarity, Bing Webmaster, Google Business Profile, Seznam Webmaster, e-mailový marketing (Leadhub, Ecomail)</td></tr>
+    <tr><td><code>get_source_metrics</code></td><td>metriky jednoho zdroje: sociální sítě, reklamy, YouTube, Clarity, Bing Webmaster, Google Business Profile, Seznam Webmaster, <span class="nw">e-mailový</span> marketing (Leadhub, Ecomail)</td></tr>
     <tr><td><code>get_top_content</code></td><td>nejlepší příspěvky a videa za období</td></tr>
     <tr><td><code>get_search_queries</code></td><td>dotazy a stránky z Google vyhledávání</td></tr>
     <tr><td><code>get_funnel</code></td><td>trychtýře webu: kroky, úbytek mezi nimi a rozpad podle kanálu, zdroje nebo kampaně</td></tr>
+    <tr><td><code>get_goals</code></td><td>cíle webu a&nbsp;jejich plnění: skutečnost, očekávaný stav, prognóza konce období a&nbsp;stav</td></tr>
     <tr><td><code>get_sync_status</code></td><td>stav synchronizace zdrojů a upozornění na zastaralá data</td></tr>
     <tr><td><code>compare_ad_platforms</code></td><td>reklamní účty vedle sebe: útrata, CTR, CPC, CPA, ROAS a návštěvy, konverze a tržby z GA4 podle platformy</td></tr>
     <tr><td><code>detect_changes</code></td><td>neobvyklé změny: poslední týden, dva týdny nebo měsíc každé řady proti typické hodnotě z předchozích období</td></tr>
@@ -728,6 +773,7 @@ RewriteRule ^\.well-known/oauth-protected-resource/allstat(?:/mcp)?/?$ /allstat/
   <li><p>Vytvořte <code>config.php</code>: zkopírujte původní a upravte údaje o databázi (<code>db</code>) a případně cestu <code>base_path</code> (například <code>/allstat</code>, nebo <code>/</code> pro kořen domény).</p></li>
   <li><p>Průvodce nespouštějte, databáze už obsahuje uživatele, takže je uzamčený.</p></li>
   <li><p>Když se změnila adresa, opravte ji v aplikacích u Googlu, Mety a LinkedInu (callback URL), v Nastavení pole „Veřejná base URL“ a znovu nastavte cron.</p></li>
+  <li><p>Na stránce „Odesílání“ potvrďte tlačítkem „Potvrdit odesílání odsud“, že zprávy mají chodit z&nbsp;nového hostingu, a&nbsp;když se změnila adresa, opravte „Adresu AllStatu“ v&nbsp;části „Nastavení zpráv“ (kapitola 6).</p></li>
 </ol>
 
 
@@ -776,6 +822,10 @@ return ['keys' =&gt; [
 
 <h3>Cron neběží</h3>
 <p>Otevřete Nastavení. Stav „Zatím neproběhl“ nebo „Neběžel přes 26 h“ znamená, že úloha nedorazila. Vyzkoušejte adresu s tajným klíčem v prohlížeči: odpověď začínající <code>{"ok":true</code> znamená, že AllStat je v pořádku a chyba je v nastavení úlohy na hostingu. Odpověď „Neplatný cron secret“ znamená, že klíč v úloze nesedí (mohl se změnit tlačítkem „Vygenerovat nový cron secret“). Když hosting příkaz <code>curl</code> nezná, zkuste <code>wget</code>, PHP z příkazového řádku nebo externí službu (kapitola 5).</p>
+<h3>Upozornění nebo souhrny nechodí</h3>
+<p>Zprávy odcházejí jen z&nbsp;cronu, proto nejdřív zkontrolujte, že běží (viz výše). Pak na stránce „Odesílání“ ověřte, že existuje výchozí <span class="nw">e-mailový</span> profil a&nbsp;tlačítko „Test“ projde, a&nbsp;v&nbsp;„Moje upozornění“ příjemce, že má pro daný web zprávy zapnuté. Stav a&nbsp;chybu každé zprávy ukáže „Fronta zpráv“ dole na stránce Odesílání. Když test hlásí, že se spojení nenavázalo, hosting nejspíš blokuje odchozí porty 25, 465&nbsp;a&nbsp;587: použijte SMTP server hostingu nebo profil PHP mail(). Zprávy ve spamu znamenají, že doméně odesílatele chybí záznamy SPF, DKIM nebo DMARC.</p>
+<h3>Stránka Odesílání hlásí „Odesílání je pozastavené.“</h3>
+<p>AllStat běží na jiném serveru nebo v&nbsp;jiné složce, než kde byly profily nastavené: po přestěhování nebo na kopii databáze. Na skutečné instalaci klikněte na „Potvrdit odesílání odsud“. Na kopii (testovací web, lokální vývoj) nic nepotvrzujte, jinak by zprávy dostali skuteční lidé.</p>
 
 <h3>Google: „redirect_uri_mismatch“</h3>
 <p>Adresa v aplikaci u Googlu se liší od té, kterou AllStat posílá. Musí souhlasit na znak: <code>https</code>, s „www“ nebo bez, celá cesta <code>/admin/oauth-callback.php</code>. Zkopírujte ji z rámečku „OAuth callback URL“ ve formuláři napojení.</p>
@@ -829,6 +879,8 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
   <li>Soubory <code>install.php</code> a <code>install-token.php</code> na serveru nejsou (smažou se samy, jinak je odstraňte ručně).</li>
   <li>Přístupy k službám má jen ten, kdo je potřebuje. Nepoužívané uživatele v menu „Uživatelé“ vypněte.</li>
   <li>Připojení AI je zapnuté jen tehdy, když ho používáte. Seznam připojených aplikací a poslední aktivitu v menu „AI konektory“ občas zkontrolujte.</li>
+  <li>Administrátoři mají v&nbsp;„Moje upozornění“ zapnuté systémové zprávy, takže se včas dozví o&nbsp;nové verzi, výpadku cronu, novém administrátorovi, připojení AI i&nbsp;opakovaných neúspěšných&nbsp;přihlášeních.</li>
+  <li>Adresy webhooků se nikam nesdílejí: kdo je zná, může psát do vašeho kanálu. Při podezření na únik webhook v&nbsp;Teams, Slacku nebo Discordu smažte a&nbsp;v&nbsp;AllStatu uložte nový.</li>
   <li>Novou verzi AllStatu nainstalujete, jakmile ji dostanete (kapitola 8).</li>
 </ul>
 
@@ -847,14 +899,15 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
 <table>
   <thead><tr><th>Údaj</th><th>Hodnota</th></tr></thead>
   <tbody>
-    <tr><td>Verze balíčku</td><td>1.5.9</td></tr>
+    <tr><td>Verze balíčku</td><td>1.6.0</td></tr>
     <tr><td>Licence</td><td>GNU GPL verze 3 (soubor <code>LICENSE</code>), zdrojový kód a aktualizace na github.com/ffscz/AllStat</td></tr>
     <tr><td>Jazyk aplikace</td><td>čeština, slovenština a angličtina</td></tr>
     <tr><td>Požadavky na server</td><td>PHP 8.1 a novější (doporučeno 8.3), MySQL 5.7.8 a novější nebo MariaDB 10.3 a novější, Apache nebo LiteSpeed (nginx s vlastními pravidly, viz kapitola 10)</td></tr>
-    <tr><td>Databáze</td><td>43 tabulek, InnoDB, kódování utf8mb4, kolace utf8mb4_czech_ci</td></tr>
+    <tr><td>Databáze</td><td>51 tabulek, InnoDB, kódování utf8mb4, kolace&nbsp;utf8mb4_czech_ci</td></tr>
     <tr><td>Prohlížeče</td><td>moderní prohlížeče (Chrome, Edge, Firefox, Safari), vyzkoušeno v Chrome</td></tr>
     <tr><td>Ukládání dat</td><td>vše ve vaší databázi. AllStat neposílá vaše data autorovi ani třetím stranám, volá jen služby, které sami napojíte</td></tr>
     <tr><td>Šifrování</td><td>přihlášení ke službám se ukládají šifrovaně (AES-256-GCM) klíčem ze souboru <code>config-keys.php</code>, hesla uživatelů jako bezpečný hash</td></tr>
+    <tr><td>Odesílání&nbsp;zpráv</td><td><span class="nw">e-mail</span> přes SMTP (knihovna PHPMailer ve složce <code>lib/vendor</code>) nebo PHP mail() hostingu, webhooky jen přes HTTPS na veřejné adresy. Hesla a&nbsp;adresy webhooků se ukládají&nbsp;šifrovaně.</td></tr>
   </tbody>
 </table>
 
@@ -865,7 +918,7 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
     <tr><td><code>index.php</code>, <code>admin/</code>, <code>api/</code>, <code>views/</code></td><td>aplikace: přehledy, administrace, rozhraní pro grafy</td></tr>
     <tr><td><code>lib/</code></td><td>programová logika aplikace, zvenku nepřístupná</td></tr>
     <tr><td><code>assets/</code></td><td>styly, skripty, knihovny a obrázky</td></tr>
-    <tr><td><code>cron/</code></td><td>skript pro denní stahování dat</td></tr>
+    <tr><td><code>cron/</code></td><td>skript pro denní stahování dat a odesílání zpráv</td></tr>
     <tr><td><code>allstat-mcp/</code></td><td>vstupní bod připojení AI (MCP), pravidla v <code>.htaccess</code> sem předávají adresy <code>/mcp</code>, <code>/token</code> a <code>/.well-known/…</code></td></tr>
     <tr><td><code>oauth/</code></td><td>přihlašovací a souhlasová stránka pro připojení AI</td></tr>
     <tr><td><code>privacy.php</code>, <code>terms.php</code>, <code>data-deletion.php</code></td><td>veřejné právní stránky</td></tr>
@@ -883,7 +936,7 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
 </main>
 
 <footer>
-  Instalační příručka AllStatu, verze 1.5.9. Obrázky ukazují ukázková data.
+  Instalační příručka AllStatu, verze 1.6.0. Obrázky ukazují ukázková data.
 </footer>
 
 </div>

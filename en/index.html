@@ -37,6 +37,7 @@ h1{font-size:38px;line-height:1.15;margin:26px 0 10px;letter-spacing:-.01em}
 .lead{font-size:18px;color:var(--muted);max-width:44em;margin:0}
 .meta{margin-top:16px;color:var(--muted);font-size:14px;display:flex;flex-wrap:wrap;gap:4px 20px}
 p,li,td,figcaption{text-wrap:pretty}
+.nw{white-space:nowrap}
 h1,h2,h3,h4{text-wrap:balance}
 h2{font-size:26px;line-height:1.25;margin:60px 0 14px;padding-top:26px;border-top:1px solid var(--line);scroll-margin-top:16px}
 h2 .n{display:inline-grid;place-items:center;min-width:34px;height:34px;padding:0 6px;border-radius:17px;background:var(--blue);color:#fff;font-size:16px;font-weight:700;margin-right:10px;vertical-align:3px}
@@ -116,7 +117,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <div class="brand"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span> AllStat<nav class="lang no-print" aria-label="Language"><a href="../" hreflang="cs" lang="cs">Čeština</a><span aria-current="page" lang="en">English</span></nav></div>
   <h1>Installation guide</h1>
   <p class="lead">AllStat collects the statistics of your website and social networks in one place and stores them in your own database. This guide walks you through installing it on ordinary web hosting, step by step. Allow 30 minutes.</p>
-  <p class="meta"><span>Guide for version 1.5.9</span><a href="https://github.com/ffscz/AllStat/releases/latest">Download AllStat</a><a href="https://github.com/ffscz/AllStat">Source code on GitHub</a><span class="no-print"><button type="button" class="print-btn" data-print>Print or save as PDF</button></span></p>
+  <p class="meta"><span>Guide for version 1.6.0</span><a href="https://github.com/ffscz/AllStat/releases/latest">Download AllStat</a><a href="https://github.com/ffscz/AllStat">Source code on GitHub</a><span class="no-print"><button type="button" class="print-btn" data-print>Print or save as PDF</button></span></p>
 </header>
 
 <nav class="toc" aria-label="Contents">
@@ -196,6 +197,8 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   </tbody>
 </table>
 
+<p>On top of the downloaded data, AllStat offers website and source overviews, a comparison of ad platforms, funnels, goals with their pace, events in charts, alerts and a weekly summary by email or to Teams, Slack or Discord, and an AI connection (Claude, ChatGPT). Chapters 6 and 7 describe all of it.</p>
+
 <h3>What you need</h3>
 <table>
   <thead><tr><th>Requirement</th><th>Details</th></tr></thead>
@@ -249,7 +252,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 
 <ol class="steps">
   <li><h4>Unpack the package on your computer</h4>
-    <p>Unpack the <code>allstat-1.5.9.zip</code> package (in Windows: right-click, “Extract All…”). This creates an <code>allstat</code> folder.</p></li>
+    <p>Unpack the <code>allstat-1.6.0.zip</code> package (in Windows: right-click, “Extract All…”). This creates an <code>allstat</code> folder.</p></li>
   <li><h4>Connect to your hosting</h4>
     <p>In FileZilla (or another FTP client), enter the host, user, password and port you got from your hosting provider. If your hosting offers an encrypted connection (FTPS or SFTP), choose it.</p></li>
   <li><h4>Open the website folder</h4>
@@ -383,6 +386,10 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 <p>One cron run goes through all the connections one after another, and one connection takes roughly 5 to 15 seconds. With dozens of websites, this can take longer than your hosting allows a script to run. So in Settings, in the “Automatic daily sync (cron)” block, turn on batch mode: set the maximum number of connections (for example 20) or the maximum number of seconds per run, and run cron more often, for example every 10 minutes between midnight and 6 a.m. (<code>*/10 0-5 * * *</code>). Each run takes the next connections that have not run that day yet and skips the finished ones.</p></div>
 <div class="tip callout"><span class="label">How to tell that cron is running</span>
 <p>The next day, open Settings. Next to the “Automatic daily sync (cron)” heading, the status “Running” must be shown, along with the time of the last run. If AllStat does not see cron for 26 hours, it changes the status to “Has not run for over 26 h”. You can also try the address with the secret key in a browser, it answers with a short text starting with <code>{"ok":true</code>.</p></div>
+<div class="tip callout"><span class="label">Optional: sending messages every 15 minutes</span>
+<p>Alerts and summaries (chapter 6) go out in the same cron run, right after the data download. When sending fails, the next attempts come after 10 minutes and after an hour, but only while cron is running. With one run a day, a retry therefore waits until the next day. A second job with the <code>outbox=1</code> parameter does not download data or call any services, it only sends waiting messages. In cPanel, enter <code>*/15</code> in the “Minute” field and an asterisk in the other fields, and paste the same command as for the main job into the “Command” field, only with <code>&amp;outbox=1</code> at the end of the address:</p>
+<pre><code>curl -s "https://www.your-company.com/allstat/cron/sync.php?secret=YOUR_SECRET_KEY&amp;outbox=1" &gt; /dev/null 2&gt;&amp;1</code></pre>
+<p>From the command line: <code>php …/cron/sync.php YOUR_SECRET_KEY --outbox</code>. When both jobs meet, AllStat never sends a message twice.</p></div>
 
 <h3 id="dvoufazove-overeni">3. Turn on two-factor authentication (2FA)</h3>
 <p>Two-factor authentication means that in addition to your password, you enter a six-digit code from your phone. Click the circle with your initials in the top right corner, choose “Two-factor authentication”, scan the QR code with an app (Microsoft Authenticator, Google Authenticator, 1Password or Bitwarden) and confirm the code. In Settings, you can then turn on “Require 2FA for all users”. We recommend this as soon as AllStat has more than one user.</p>
@@ -514,19 +521,19 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 <h4 id="leadhub">Leadhub</h4>
 <ul>
   <li>In Leadhub open Settings, Leadhub API. Only the business owner can see the token. If there is none, request one with the “Request a new token”&nbsp;button.</li>
-  <li>Open the token's detail, Edit, and in the Permissions field keep or add <code>campaigns:read</code>, <code>jobs:read</code>, <code>orders:read</code>, <code>interest_lists:read</code>, <code>subscriptions:read</code> and <code>segments:read</code>. One token is enough, even if another integration already uses it (for example sending orders from your e-shop). The permissions are only added, nothing else&nbsp;changes.</li>
+  <li>Open the token's detail, Edit, and in the Permissions field keep or add <code>campaigns:read</code>, <code>jobs:read</code>, <code>orders:read</code>, <code>interest_lists:read</code>, <code>subscriptions:read</code> and <code>segments:read</code>. One token is enough, even if another integration already uses it (for example sending orders from your <span class="nw">e-shop</span>). The permissions are only added, nothing else&nbsp;changes.</li>
   <li>In AllStat paste the token into the API token field. Keep the attribution model at the default “24&nbsp;h after open, 7&nbsp;days after click” (the same one Leadhub shows), or choose a longer window. After a model change AllStat downloads the numbers of all campaigns&nbsp;again.</li>
   <li>Click “Test connection” and then “Download history”. Leadhub needs a few seconds to compute the statistics of each campaign, so the download runs in batches and continues by itself. Whatever it does not finish, the daily cron&nbsp;completes.</li>
   <li>Orders and revenue in the tiles count every order once. Leadhub, however, attributes an order to every campaign and automation the customer interacted with before buying, so the sum of the rows in the tables is often higher. AllStat stores only a hash of the order number, no customer&nbsp;data.</li>
-  <li>Revenue is in the main currency of the e-shop. Orders in another currency are not converted, the tile shows them separately (for example “1,500&nbsp;CZK +&nbsp;20&nbsp;EUR”).</li>
+  <li>Revenue is in the main currency of the <span class="nw">e-shop</span>. Orders in another currency are not converted, the tile shows them separately (for example “1,500&nbsp;CZK +&nbsp;20&nbsp;EUR”).</li>
 </ul>
 
 <h4 id="ecomail">Ecomail</h4>
 <ul>
-  <li>In Ecomail open Account management, For developers, and copy the API key. <strong>Do not generate a new key</strong>: the old one would stop working, and so would other integrations that use it (e-shop,&nbsp;forms).</li>
+  <li>In Ecomail open Account management, For developers, and copy the API key. <strong>Do not generate a new key</strong>: the old one would stop working, and so would other integrations that use it (<span class="nw">e-shop</span>,&nbsp;forms).</li>
   <li>In AllStat paste the key into the API key field, the Account (name) field is only for your overview. Then click “Test connection” and “Download&nbsp;history”.</li>
   <li>Orders and revenue are the conversions Ecomail attributed to the campaigns. They count on the day the campaign was sent, not on the day of purchase, so the last weeks may still grow. When Ecomail attributes one order to several campaigns, it counts for each of them. Ecomail does not state the currency of conversions, AllStat counts them in the website's main&nbsp;currency.</li>
-  <li>Ecomail knows conversions only when your e-shop is connected (integration or tracking code). Otherwise the effect of campaigns shows only in Google Analytics&nbsp;4 through the UTM parameters of the links (the “Website from emails” section of the&nbsp;report).</li>
+  <li>Ecomail knows conversions only when your <span class="nw">e-shop</span> is connected (integration or tracking code). Otherwise the effect of campaigns shows only in Google Analytics&nbsp;4 through the UTM parameters of the links (the “Website from emails” section of the&nbsp;report).</li>
   <li>The Ecomail API does not provide segment&nbsp;sizes.</li>
 </ul>
 
@@ -582,6 +589,42 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 </ul>
 <div class="tip callout"><span class="label">What to record</span>
 <p>Anything that changes traffic or sales and does not show up in the data by itself: the start and end of a campaign and its budget, a newsletter send, a new version of the website, a price change, an outage, a media mention or a public holiday. One sentence is enough. Everyone with access to the website sees the name and the note, and the AI gets them, so do not put passwords or personal data in them.</p></div>
+
+<h3 id="cile">Goals: are we on plan?</h3>
+<p>A goal is a target value of one metric for a month or a year, for example 30,000 visits in December or at most 20,000 spent on Meta ads. Every day AllStat calculates the actual value, the expected value and a forecast for the end of the period.</p>
+<ul>
+  <li>Administrators set goals in the “Goals” menu with the “New goal” button: metric, period (month or year), target value, direction and an optional note. Website metrics come from Google Analytics and Search Console (visits, new users, key events, revenue, conversion rate, search clicks and impressions). Further metrics depend on the connected sources: spend, clicks, conversions, ACOS, ROAS and cost per conversion for ads, reach, interactions and followers for social networks, video views, sent emails, email revenue and subscribers for email marketing, Bing clicks and Google Business Profile views. A source metric is always calculated from one connection, and amounts are in its currency.</li>
+  <li>The “By metric” direction treats spend, ACOS and cost per conversion as a cap (less is better) and other metrics as a target to reach. The “Copy to …” button copies monthly goals to the next month, then you only adjust the values. A website can have at most 300 goals.</li>
+  <li>Everyone with access to the website sees the progress: the “Goal progress” card on the website Overview, ad goals also in Advertising across platforms, and source goals in the source detail. Goals also appear in the weekly summary, in alerts (only when progress gets worse), in the report from the “Analyze with AI” button and for a connected AI (the <code>get_goals</code> tool).</li>
+</ul>
+<div class="info callout"><span class="label">How progress is calculated</span>
+<p>The actual value is the sum over the days of the period up to the last day with data, yesterday at the latest. Days without data yet (Search Console is 2 to 3 days behind) do not count as zero. The expected value spreads the goal according to the same period last year when last year’s data cover the whole period, otherwise evenly across all days. The forecast extends the current pace to the end of the period. State metrics (followers, list subscribers) are not summed: the value on the last day with data applies. Ratios (conversion rate, ACOS, ROAS, cost per conversion) are calculated from the ratio of the sums and have no forecast.</p>
+<p>A goal is “Achieved”, “On track”, “Behind” or “Missed”, a cap is “Cap kept”, “Within cap”, “At risk of exceeding” or “Exceeded”.</p></div>
+
+<h3 id="odesilani">Sending messages: email, Teams, Slack, Discord</h3>
+<p>AllStat sends alerts, weekly summaries and system messages by email or by webhook to a channel. Administrators set up the routes in the “Sending” menu as profiles:</p>
+<ul>
+  <li><strong>Email via SMTP</strong> (the hosting’s server, your own mailbox or a transactional service such as Ecomail, Brevo or Mailgun) or the hosting’s <strong>PHP mail()</strong>. In the profile you fill in the sender address and name and the maximum number of emails per hour (100 by default). Whatever does not fit the limit goes out in the next cron run.</li>
+  <li><strong>Webhook</strong> to a channel in Microsoft Teams (via Workflows), Slack or Discord, or a generic webhook that receives the message as JSON. The Sending page itself explains where to get the webhook address.</li>
+</ul>
+<p>The first email profile becomes the default. The default profile sends system messages and the emails of all websites that do not have their own. In “Assignment to websites” you tick websites and give them a different email profile (for example websites A, B and C through one SMTP server, the rest through the default) or add a webhook for chosen message types. A website can have any number of webhooks.</p>
+<ul>
+  <li>The “Test” button sends a test message and, for email, shows whether the sender’s domain has SPF and DMARC records. Without them, messages end up in spam.</li>
+  <li>In “Message settings”, save the “AllStat address” that links in messages lead to (cron cannot detect it). The same place holds the default day of the weekly summary and the option “Add an unsubscribe link to emails (List-Unsubscribe header)”, which is on from the start: mail programs then offer to unsubscribe next to the message, leading to the My notifications page.</li>
+  <li>Messages go out after the data download in cron, not immediately. A failed send is retried twice more, after 10 minutes and after an hour. A message that has not gone out within 72 hours expires. The “Message queue” at the bottom of the page shows the state of every message; send an unsent one again with the “Retry” button. AllStat keeps to the services’ limits by itself (Teams at most 20 messages per 5 minutes and 90 per hour, Slack 30 and Discord 25 per minute).</li>
+  <li>SMTP passwords and webhook addresses are stored encrypted, like sign-ins to services. AllStat calls webhooks only over HTTPS and only at public addresses.</li>
+</ul>
+<div class="tip callout"><span class="label">A database copy sends nothing</span>
+<p>AllStat remembers on which server and in which folder the profiles were set up. When it runs elsewhere (after a move, on a test copy or in local development), it pauses sending and the Sending page offers “Confirm sending from here”. Do not confirm anything on a copy, or real people would get the messages. After a move, confirm sending; the option “Discard messages that have been waiting in the meantime” keeps old messages from going out.</p></div>
+
+<h3 id="upozorneni">Alerts and the weekly summary</h3>
+<p>Every user opens “My notifications” in their account menu and turns on “Alerts” and “Weekly summary” for the websites they can access. Everything is off at the start. Emails go to the account’s address in the language the user has set.</p>
+<ul>
+  <li>An <strong>alert</strong> comes when a website has a problem: a sign-in to a service expires within 7 days, data downloads have been failing for more than 36 hours, a source has had no new data for 48 hours, the data show an unusual change (with events that may explain it), or a goal is behind or has exceeded its cap. The same problem is repeated no sooner than after 7 days, and a solved one is forgotten. A goal that is behind is reported from day 7 of the period. Only administrators see the error text from the service.</li>
+  <li>The <strong>weekly summary</strong> covers last week (Monday to Sunday): the main numbers compared with the week before and with last year, the metrics of the connected sources, unusual changes, goal progress and events. Everyone picks a day from Monday to Friday in the “Send on” field, otherwise the default day from the Sending page applies. The summary goes out on the chosen day from 6:00. If cron does not run that day, it comes with the next run until Sunday.</li>
+  <li><strong>System messages</strong> are for administrators only and always go through the default profile. Turn them on on the same page with “Send me system messages”. They come when a new version of AllStat is out, cron has not run for more than 26 hours, the day’s downloads did not finish (batch mode), downloads failed for all connections in two cron runs in a row, or a message could not be sent even after retrying. They also report security events: a new administrator, a new AI connection, an AI code or token used a second time (AllStat revokes such a connection), an encryption key change, a reset of two-factor authentication, three or more wrong 2FA codes after a correct password, and 20 or more failed sign-ins since the last cron run.</li>
+</ul>
+<p>A webhook assigned to a website gets the chosen message types of that website regardless of users’ subscriptions, in the installation’s language, and the summary on the default day. A summary for several websites may come in several emails when the websites send through different email profiles.</p>
 
 <h2 id="ai" class="pb"><span class="n">7</span>Connecting AI (Claude and ChatGPT)</h2>
 <p>AllStat can give the Claude and ChatGPT assistants access to its data. You ask, for example, “Make a monthly report of the website for August” or “Which posts perform best?” and the assistant reads the numbers it needs from AllStat by itself. The connection works through the MCP standard (Model Context Protocol), a common language between AI assistants and applications.</p>
@@ -651,6 +694,7 @@ RewriteRule ^\.well-known/oauth-protected-resource/allstat(?:/mcp)?/?$ /allstat/
   <thead><tr><th>Tool</th><th>What it is for</th></tr></thead>
   <tbody>
     <tr><td><code>list_websites</code></td><td>a list of websites and connected sources, with the status of the last synchronization</td></tr>
+    <tr><td><code>get_websites_summary</code></td><td>a summary of all websites for a period in one call: visits, key events, revenue and Search Console clicks compared with the previous period, plus totals</td></tr>
     <tr><td><code>get_report</code></td><td>a ready-made analytics report for a website or a single source over a period</td></tr>
     <tr><td><code>get_channel_growth</code></td><td>the monthly trend of each channel’s main metric over 3, 6 or 12 months</td></tr>
     <tr><td><code>get_overview</code></td><td>an overview of a website from Google Analytics 4 and Search Console</td></tr>
@@ -658,6 +702,7 @@ RewriteRule ^\.well-known/oauth-protected-resource/allstat(?:/mcp)?/?$ /allstat/
     <tr><td><code>get_top_content</code></td><td>the best posts and videos over a period</td></tr>
     <tr><td><code>get_search_queries</code></td><td>queries and pages from Google search</td></tr>
     <tr><td><code>get_funnel</code></td><td>a website’s funnels: steps, drop-off between them and a breakdown by channel, source or campaign</td></tr>
+    <tr><td><code>get_goals</code></td><td>website goals and their progress: actual value, expected value, forecast for the end of the period and state</td></tr>
     <tr><td><code>get_sync_status</code></td><td>the synchronization status of sources and warnings about stale data</td></tr>
     <tr><td><code>compare_ad_platforms</code></td><td>ad accounts side by side: spend, CTR, CPC, CPA, ROAS, and GA4 sessions, conversions and revenue by platform</td></tr>
     <tr><td><code>detect_changes</code></td><td>unusual changes: the last week, two weeks or month of each series compared with the typical value of earlier periods</td></tr>
@@ -728,6 +773,7 @@ RewriteRule ^\.well-known/oauth-protected-resource/allstat(?:/mcp)?/?$ /allstat/
   <li><p>Create <code>config.php</code>: copy the original and change the database details (<code>db</code>) and, if needed, the <code>base_path</code> (for example <code>/allstat</code>, or <code>/</code> for the domain root).</p></li>
   <li><p>Do not run the wizard. The database already contains users, so the wizard is locked.</p></li>
   <li><p>If the address changed, fix it in your apps at Google, Meta and LinkedIn (the callback URL), in Settings in the “Public base URL” field, and set up cron again.</p></li>
+  <li><p>On the “Sending” page, confirm with the “Confirm sending from here” button that messages should go out from the new hosting, and if the address changed, correct the “AllStat address” in “Message settings” (chapter 6).</p></li>
 </ol>
 
 
@@ -776,6 +822,10 @@ return ['keys' =&gt; [
 
 <h3>Cron is not running</h3>
 <p>Open Settings. The status “Has not run yet” or “Has not run for over 26 h” means the job has not arrived. Try the address with the secret key in a browser: a response starting with <code>{"ok":true</code> means AllStat is fine and the problem is in the job’s setup at your hosting. The response “Neplatný cron secret” (Czech for “Invalid cron secret”) means the key in the job does not match (it may have been changed with the “Generate a new cron secret” button). If your hosting does not know the <code>curl</code> command, try <code>wget</code>, PHP from the command line or an external service (chapter 5).</p>
+<h3>Alerts or summaries do not arrive</h3>
+<p>Messages go out only from cron, so first check that it is running (see above). Then on the “Sending” page check that a default email profile exists and that the “Test” button succeeds, and in the recipient’s “My notifications” that messages are on for the website. The “Message queue” at the bottom of the Sending page shows the state and error of every message. When the test reports that no connection could be made, the hosting most likely blocks outgoing ports 25, 465 and 587: use the hosting’s SMTP server or a PHP mail() profile. Messages in spam mean that the sender’s domain lacks SPF, DKIM or DMARC records.</p>
+<h3>The Sending page says “Sending is paused.”</h3>
+<p>AllStat runs on a different server or in a different folder than where the profiles were set up: after a move or on a database copy. On the real installation, click “Confirm sending from here”. On a copy (a test website, local development), do not confirm anything, or real people would get the messages.</p>
 
 <h3>Google: “redirect_uri_mismatch”</h3>
 <p>The address in the app at Google differs from the one AllStat sends. It must match character for character: <code>https</code>, with or without “www”, the whole path <code>/admin/oauth-callback.php</code>. Copy it from the “OAuth callback URL” box in the connection form.</p>
@@ -829,6 +879,8 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
   <li>The <code>install.php</code> and <code>install-token.php</code> files are not on the server (they delete themselves, otherwise remove them by hand).</li>
   <li>Only those who need access to the services have it. Turn off unused users in the “Users” menu.</li>
   <li>The AI connection is turned on only if you use it. Now and then, check the list of connected apps and the recent activity in the “AI connectors” menu.</li>
+  <li>Administrators have system messages turned on in “My notifications”, so they learn in time about a new version, a cron outage, a new administrator, an AI connection and repeated failed&nbsp;sign-ins.</li>
+  <li>Webhook addresses are not shared anywhere: anyone who knows one can post to your channel. If you suspect a leak, delete the webhook in Teams, Slack or Discord and save a new one in AllStat.</li>
   <li>You install a new version of AllStat as soon as you get it (chapter 8).</li>
 </ul>
 
@@ -847,14 +899,15 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
 <table>
   <thead><tr><th>Item</th><th>Value</th></tr></thead>
   <tbody>
-    <tr><td>Package version</td><td>1.5.9</td></tr>
+    <tr><td>Package version</td><td>1.6.0</td></tr>
     <tr><td>License</td><td>GNU GPL version 3 (the <code>LICENSE</code> file), source code and updates at github.com/ffscz/AllStat</td></tr>
     <tr><td>Application language</td><td>Czech, Slovak and English</td></tr>
     <tr><td>Server requirements</td><td>PHP 8.1 or newer (8.3 recommended), MySQL 5.7.8 or newer or MariaDB 10.3 or newer, Apache or LiteSpeed (nginx with custom rules, see chapter 10)</td></tr>
-    <tr><td>Database</td><td>43 tables, InnoDB, utf8mb4 encoding, utf8mb4_czech_ci collation</td></tr>
+    <tr><td>Database</td><td>51 tables, InnoDB, utf8mb4 encoding, utf8mb4_czech_ci&nbsp;collation</td></tr>
     <tr><td>Browsers</td><td>modern browsers (Chrome, Edge, Firefox, Safari), tested in Chrome</td></tr>
     <tr><td>Data storage</td><td>everything in your database. AllStat does not send your data to the author or to third parties, it only calls the services you connect yourself</td></tr>
     <tr><td>Encryption</td><td>sign-ins to services are stored encrypted (AES-256-GCM) with the key from the <code>config-keys.php</code> file, and user passwords as a secure hash</td></tr>
+    <tr><td>Sending&nbsp;messages</td><td>email via SMTP (the PHPMailer library in the <code>lib/vendor</code> folder) or the hosting’s PHP mail(), webhooks only over HTTPS to public addresses. Passwords and webhook addresses are stored&nbsp;encrypted.</td></tr>
   </tbody>
 </table>
 
@@ -865,7 +918,7 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
     <tr><td><code>index.php</code>, <code>admin/</code>, <code>api/</code>, <code>views/</code></td><td>the application: overviews, administration, the interface for charts</td></tr>
     <tr><td><code>lib/</code></td><td>the application’s program logic, not accessible from outside</td></tr>
     <tr><td><code>assets/</code></td><td>styles, scripts, libraries and images</td></tr>
-    <tr><td><code>cron/</code></td><td>the script for the daily data download</td></tr>
+    <tr><td><code>cron/</code></td><td>the script for the daily data download and for sending messages</td></tr>
     <tr><td><code>allstat-mcp/</code></td><td>the entry point of the AI connection (MCP), the rules in <code>.htaccess</code> pass the addresses <code>/mcp</code>, <code>/token</code> and <code>/.well-known/…</code> to it</td></tr>
     <tr><td><code>oauth/</code></td><td>the sign-in and consent page for the AI connection</td></tr>
     <tr><td><code>privacy.php</code>, <code>terms.php</code>, <code>data-deletion.php</code></td><td>public legal pages</td></tr>
@@ -883,7 +936,7 @@ location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
 </main>
 
 <footer>
-  AllStat installation guide, version 1.5.9. The screenshots show sample data.
+  AllStat installation guide, version 1.6.0. The screenshots show sample data.
 </footer>
 
 </div>
