@@ -126,7 +126,7 @@ allstat_admin_header(t('Moje upozornění'), 'notifications', $user, $config, nu
         <div class="card-head">
             <div>
                 <h2 class="card-title" id="system-title"><?= h(allstat_nbsp(t('Systémové zprávy'))) ?></h2>
-                <p class="card-desc"><?= h(allstat_nbsp(t('Jen pro správce: opakovaně selhávající cron, nová verze AllStatu a bezpečnostní události. Chodí vždy přes výchozí profil odesílání.'))) ?></p>
+                <p class="card-desc"><?= h(allstat_nbsp(t('Jen pro správce: nová verze AllStatu, výpadek cronu, nedoběhlé nebo opakovaně selhávající stahování dat, zprávy, které se nepodařilo odeslat, a bezpečnostní události (nový správce, připojení AI, výměna šifrovacího klíče, opakovaná neúspěšná přihlášení). Chodí vždy přes výchozí profil odesílání.'))) ?></p>
             </div>
         </div>
         <div class="card-body">
