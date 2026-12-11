@@ -29,6 +29,11 @@ Czech, Slovak and English.
   GA4 and Search Console, with no need to copy Property IDs and Client IDs.
 - **All websites** on one page: sessions, key events, revenue and clicks from Google, compared with the
   previous period.
+- **Goals:** monthly and yearly website goals with their pace, a forecast for the end of the period and a state
+  (a target to reach, or a cap for spend and cost per conversion).
+- **Events:** campaigns, website changes and outages as markers in charts, so swings in the data have an explanation.
+- **Alerts and a weekly summary** by email (SMTP or PHP mail()) or to Microsoft Teams, Slack and Discord,
+  with a separate sender for selected websites. Administrators also get system messages.
 - **Channel growth**, reports, shared links for AI analysis, data feeds.
 - **Interface language:** Czech, Slovak and English, and each user chooses their own.
 - **AI connection (MCP)** for Claude and ChatGPT: read-only, aggregated data without personal data,

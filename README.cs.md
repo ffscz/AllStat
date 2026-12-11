@@ -27,6 +27,11 @@ a ukládá je do **vaší vlastní databáze**. Běží na běžném webhostingu
   bez opisování Property ID a Client ID.
 - **Všechny weby** na jedné stránce: návštěvy, klíčové události, tržby a kliknutí z Googlu se srovnáním
   s předchozím obdobím.
+- **Cíle:** měsíční a roční cíle webu s tempem plnění, prognózou konce období a stavem (cíl k dosažení
+  nebo strop pro útratu a cenu za konverzi).
+- **Události:** kampaně, změny webu a výpadky jako značky v grafech, aby výkyvy v datech měly vysvětlení.
+- **Upozornění a týdenní souhrn** e-mailem (SMTP nebo PHP mail()) nebo do Microsoft Teams, Slacku
+  a Discordu, s vlastním odesílatelem pro vybrané weby. Správcům chodí i systémové zprávy.
 - **Růst kanálů**, reporty, sdílené odkazy pro AI analýzu, datové feedy.
 - **Jazyk rozhraní:** čeština, slovenština a angličtina, každý uživatel si vybere sám.
 - **Připojení AI (MCP)** pro Claude a ChatGPT: jen ke čtení, souhrnná data bez osobních údajů,

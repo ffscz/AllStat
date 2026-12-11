@@ -5,8 +5,9 @@ Přehledný nástroj, který na jednom místě sbírá statistiky vašeho webu a
 (Google Analytics 4, Search Console, Bing Webmaster Tools, Google Business Profile, Microsoft Clarity,
 Facebook, Instagram, LinkedIn, YouTube, Meta Ads, Google Ads, Microsoft Ads, TikTok Ads, OpenAI Ads,
 Leadhub, Ecomail) a ukládá je do vaší vlastní databáze. Data zůstávají u vás na hostingu.
-Součástí je i připojení AI: asistenti Claude a ChatGPT si z AllStatu mohou číst data (jen ke čtení,
-zapíná a ruší ho administrátor).
+Umí i cíle s tempem plnění, události v grafech, upozornění a týdenní souhrny e-mailem nebo do
+Teams, Slacku a Discordu. Součástí je i připojení AI: asistenti Claude a ChatGPT si z AllStatu
+mohou číst data (jen ke čtení, zapíná a ruší ho administrátor).
 
 Licence: GNU GPL verze 3 (soubor LICENSE). Zdrojový kód a nové verze: https://github.com/ffscz/AllStat
 
@@ -44,6 +45,42 @@ https://ffscz.github.io/AllStat/
 Je vždy pro nejnovější verzi a jde vytisknout nebo uložit jako PDF. Tento soubor můžete
 po instalaci ze serveru smazat.
 
+
+Změny ve verzi 1.6.0
+--------------------
+ * Nové: Události. Kampaně, newslettery, změny webu, výpadky nebo svátky zapíšete k webu
+   v menu Události nebo odkazem pod grafem. V grafech jsou vidět jako značky (vícedenní
+   s pruhem) se seznamem Události v období. AI je dostane v reportu Analyzovat s AI
+   a v AI konektoru u neobvyklých změn. Zapisuje administrátor, v Nastavení může zápis
+   povolit i uživatelům.
+ * Nové: Cíle s tempem plnění. Měsíční a roční cíle webu z katalogu metrik (návštěvy,
+   konverze, tržby, hledání, útrata a výkon reklam, sociální sítě, e-maily a další), cíl
+   k dosažení nebo strop, rovnoměrné nebo sezónní tempo podle loňska, prognóza konce
+   období a stav. Karta Plnění cílů je na Přehledu, v detailu zdroje a v Reklamě napříč
+   platformami. Cíle jsou i v reportu Analyzovat s AI a v novém nástroji AI konektoru
+   get_goals. Měsíční cíle jde zkopírovat na další měsíc.
+ * Nové: Odesílání zpráv. Profily e-mailu (SMTP, PHP mail()) a webhooků (Microsoft Teams
+   přes Workflows, Slack, Discord, obecný JSON), výchozí profil instalace a vlastní
+   e-mailový profil nebo webhooky pro vybrané weby. Hesla a adresy webhooků se ukládají
+   šifrovaně. Fronta zpráv s opakováním, limity služeb a přehledem stavu. Kopie databáze
+   (staging, lokální vývoj) nic neodešle, dokud správce odesílání z nového místa
+   nepotvrdí.
+ * Nové: Upozornění a týdenní souhrn. Každý uživatel si v Moje upozornění zapne zprávy
+   o webech, ke kterým má přístup: upozornění na problémy s napojením, neobvyklé změny
+   a cíle, které se zhoršily, a týdenní souhrn ve zvolený den (pondělí až pátek).
+   E-maily jsou v jazyce příjemce a mají hlavičku List-Unsubscribe, správce ji může
+   vypnout.
+ * Nové: Systémové zprávy pro správce přes výchozí profil: nová verze AllStatu, výpadek
+   cronu, nedoběhlé nebo opakovaně selhávající stahování, zprávy, které se nepodařilo
+   odeslat, a bezpečnostní události (nový správce, připojení AI, znovu použitý token AI,
+   výměna šifrovacího klíče, zrušené 2FA, opakovaná neúspěšná přihlášení).
+ * Cron: zprávy odcházejí po stažení dat. Volitelně druhá úloha jen pro frontu zpráv
+   (outbox=1, z příkazové řádky --outbox) třeba každých 15 minut, aby opakované pokusy
+   přišly včas. Návod je v kapitole 5 příručky.
+ * AI konektor (MCP): nový nástroj get_goals, detect_changes vrací i události v okně
+   změny.
+ * Databáze: 7 nových tabulek (události, cíle, profily odesílání, přiřazení k webům,
+   webhooky webů, odběry a fronta zpráv), vytvoří se samy po aktualizaci.
 
 Změny ve verzi 1.5.10
 ---------------------
