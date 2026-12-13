@@ -10,7 +10,7 @@
 
 [![AllStat 1.6.0: goal progress and channel overview on demo data](.github/tour-preview.webp)](https://ffscz.github.io/AllStat/en/#video)
 
-[**85-second video tour (demo data): channel overview, goals, events, ads, funnels, social networks, alerts and the AI connector.**](https://ffscz.github.io/AllStat/en/#video)
+[**90-second video tour (demo data): channel overview, data sources, goals, events, ads, funnels, social networks, alerts and the AI connector.**](https://ffscz.github.io/AllStat/en/#video)
 Music: [Hero Immortal](https://opengameart.org/content/hero-immortal) by Trevor Lentz, [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
 
 A self-hosted analytics dashboard (PHP + MySQL) that collects the statistics of your website and social
