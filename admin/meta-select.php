@@ -64,7 +64,7 @@ allstat_admin_header(t('Vyber účty Meta'), 'sources', $user, $config, 'meta', 
                             if (!empty($info['name'])) { $bits[] = 'me=' . $info['name']; }
                             if (!empty($info['id'])) { $bits[] = 'id=' . $info['id']; }
                             if (!empty($info['error'])) { $bits[] = t('CHYBA: {error}', ['error' => $info['error']]); }
-                            echo h(implode(' · ', $bits));
+                            echo h(implode(', ', $bits));
                         }
                     ?></td>
                 </tr>

@@ -166,7 +166,7 @@ $prevNote = $prevPeriod !== '' ? t('vs. {period}', ['period' => $prevPeriod]) : 
         <?= allstat_ui_card_head(t('Odkazující weby'), '', h(t('Konkrétní weby, ze kterých lidé přišli odkazem. Návštěvy z AI asistentů mají štítek AI.'))) ?>
         <div class="card-body">
             <?= allstat_ui_meters(array_map(static fn (array $r, float $w): array => ['label' => $r['source'], 'value' => $r['sessionsLabel'], 'share' => $r['shareLabel'], 'width' => $w,
-                'extraHtml' => !empty($r['ai']) ? ' <span class="chip tone-accent">AI · ' . h($r['ai']) . '</span>' : ''], $refs, $refW), 'data-meters="referrers"', t('Zatím bez referral dat, spusť GA4 sync.')) ?>
+                'extraHtml' => !empty($r['ai']) ? ' <span class="chip tone-accent">AI, ' . h($r['ai']) . '</span>' : ''], $refs, $refW), 'data-meters="referrers"', t('Zatím bez referral dat, spusť GA4 sync.')) ?>
         </div>
     </section>
 </div>
@@ -198,13 +198,13 @@ $prevNote = $prevPeriod !== '' ? t('vs. {period}', ['period' => $prevPeriod]) : 
         <div class="card-body">
             <?php $utmRow = static function (array $c): array {
                 $chips = '<span class="chip" title="utm_source / utm_medium">' . h($c['channelLabel']) . '</span>';
-                if ($c['contentLabel'] !== '—') {
+                if ($c['contentLabel'] !== '–') {
                     $chips .= ' <span class="chip" title="' . h(t('utm_content, A/B varianta')) . '">' . h(t('varianta: {value}', ['value' => $c['contentLabel']])) . '</span>';
                 }
                 $chips .= ' <span class="chip' . ((int) $c['conversions'] > 0 ? ' tone-up' : '') . '" title="' . h(t('Konverze z této kampaně (a podíl z jejích návštěv)')) . '">'
-                    . h(t('konverze: {value}', ['value' => $c['conversionsLabel'] . ($c['convRate'] !== '—' ? ' (' . $c['convRate'] . ')' : '')])) . '</span>';
+                    . h(t('konverze: {value}', ['value' => $c['conversionsLabel'] . ($c['convRate'] !== '–' ? ' (' . $c['convRate'] . ')' : '')])) . '</span>';
                 if ($c['pages']) {
-                    $chips .= '<br>' . h(t('Kam přišli:')) . ' ' . implode(' · ', array_map(static fn (array $p): string => h($p['path']) . ' (' . h($p['sessionsLabel']) . ')', $c['pages']));
+                    $chips .= '<br>' . h(t('Kam přišli:')) . ' ' . implode(', ', array_map(static fn (array $p): string => h($p['path']) . ' (' . h($p['sessionsLabel']) . ')', $c['pages']));
                 }
 
                 return ['label' => $c['campaignLabel'], 'title' => 'utm_campaign: ' . $c['campaignLabel'], 'value' => $c['sessionsLabel'], 'share' => $c['shareLabel'], 'width' => (float) $c['share'], 'noteHtml' => $chips];
@@ -224,7 +224,7 @@ $prevNote = $prevPeriod !== '' ? t('vs. {period}', ['period' => $prevPeriod]) : 
 
 <?php $funnel = $data['tables']['funnel'] ?? []; if (!empty($funnel['hasData'])): ?>
 <section class="card">
-    <?= allstat_ui_card_head(t('Nákupní trychtýř'), 'e-commerce', t('Kroky nákupu z GA4 e-commerce událostí za období. <strong>Pokles</strong> = kolik % lidí mezi kroky odpadlo; největší pokles je <strong>úzké hrdlo</strong>.') . ' ' . h($funnel['overallLabel']) . ($funnel['removeFromCart'] > 0 ? ' · ' . h(t('Odebrání z košíku: {value}', ['value' => $funnel['removeFromCartLabel']])) : '') . '.') ?>
+    <?= allstat_ui_card_head(t('Nákupní trychtýř'), 'e-commerce', t('Kroky nákupu z GA4 e-commerce událostí za období. <strong>Pokles</strong> = kolik % lidí mezi kroky odpadlo; největší pokles je <strong>úzké hrdlo</strong>.') . ' ' . h($funnel['overallLabel']) . ($funnel['removeFromCart'] > 0 ? ', ' . h(t('Odebrání z košíku: {value}', ['value' => $funnel['removeFromCartLabel']])) : '') . '.') ?>
     <div class="card-body">
         <div class="table-wrap">
             <table class="table table-plain">

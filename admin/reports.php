@@ -417,7 +417,7 @@ $eventRows = allstat_fetch_all($pdo, "
 </div><!-- /.report-grid -->
 
 <section class="card report-full" id="pages" data-report-tab="pages">
-    <div class="card-head"><div><h2 class="card-title"><?= h(t('Top stránky (všechny podle zobrazení)')) ?></h2><p class="card-desc"><?= (t('Které stránky si lidé nejvíc prohlížejí. „Zobrazení" počítá i opakovaná otevření stejné stránky, „Návštěvy" jednotlivé příchody. Za {range}. <span class="is-muted">GA4 <code>pagePath</code> / <code>screenPageViews</code> · top {limit}.</span>', ['range' => h($rangeLabel), 'limit' => $reportLimit])) ?></p></div></div>
+    <div class="card-head"><div><h2 class="card-title"><?= h(t('Top stránky (všechny podle zobrazení)')) ?></h2><p class="card-desc"><?= (t('Které stránky si lidé nejvíc prohlížejí. „Zobrazení" počítá i opakovaná otevření stejné stránky, „Návštěvy" jednotlivé příchody. Za {range}. <span class="is-muted">GA4 <code>pagePath</code> / <code>screenPageViews</code>, top {limit}.</span>', ['range' => h($rangeLabel), 'limit' => $reportLimit])) ?></p></div></div>
     <div class="card-body">
         <div class="table-wrap">
             <table class="table table-plain">
@@ -436,7 +436,7 @@ $eventRows = allstat_fetch_all($pdo, "
 </section>
 
 <section class="card report-full" id="queries" data-report-tab="search">
-    <div class="card-head"><div><h2 class="card-title"><?= h(t('Vyhledávací dotazy (GSC)')) ?></h2><p class="card-desc"><?= (t('Co lidé hledali v Googlu, než klikli na tvůj web. „Zobrazení" = kolikrát se web u dotazu ukázal ve výsledcích, „CTR" = jak často z toho lidé klikli, „Pozice" = průměrné pořadí ve výsledcích (menší číslo = výš). Za {range}. <span class="is-muted">Z Google Search Console · top {limit}.</span>', ['range' => h($rangeLabel), 'limit' => $reportLimit])) ?></p></div></div>
+    <div class="card-head"><div><h2 class="card-title"><?= h(t('Vyhledávací dotazy (GSC)')) ?></h2><p class="card-desc"><?= (t('Co lidé hledali v Googlu, než klikli na tvůj web. „Zobrazení" = kolikrát se web u dotazu ukázal ve výsledcích, „CTR" = jak často z toho lidé klikli, „Pozice" = průměrné pořadí ve výsledcích (menší číslo = výš). Za {range}. <span class="is-muted">Z Google Search Console, top {limit}.</span>', ['range' => h($rangeLabel), 'limit' => $reportLimit])) ?></p></div></div>
     <div class="card-body">
         <div class="table-wrap">
             <table class="table table-plain">
@@ -460,7 +460,7 @@ $eventRows = allstat_fetch_all($pdo, "
 
 <div class="grid grid-2 report-grid">
 <section class="card report-half" id="referrers" data-report-tab="sources">
-    <div class="card-head"><div><h2 class="card-title"><?= h(t('Konkrétní referrery (GA4)')) ?></h2><p class="card-desc"><?= (t('Konkrétní cizí weby, ze kterých lidé proklikli na tvůj web, tedy kdo na tebe odkazuje a skutečně posílá návštěvníky. Za {range}. <span class="is-muted">GA4 dimenze <code>sessionSource</code>, medium = referral · top {limit}.</span>', ['range' => h($rangeLabel), 'limit' => $reportLimit])) ?></p></div></div>
+    <div class="card-head"><div><h2 class="card-title"><?= h(t('Konkrétní referrery (GA4)')) ?></h2><p class="card-desc"><?= (t('Konkrétní cizí weby, ze kterých lidé proklikli na tvůj web, tedy kdo na tebe odkazuje a skutečně posílá návštěvníky. Za {range}. <span class="is-muted">GA4 dimenze <code>sessionSource</code>, medium = referral, top {limit}.</span>', ['range' => h($rangeLabel), 'limit' => $reportLimit])) ?></p></div></div>
     <div class="card-body">
         <div class="table-wrap">
             <table class="table table-plain">
@@ -479,7 +479,7 @@ $eventRows = allstat_fetch_all($pdo, "
 </section>
 
 <section class="card report-half" id="geo" data-report-tab="audience">
-    <div class="card-head"><div><h2 class="card-title"><?= h(t('Návštěvy podle regionu (GA4)')) ?></h2><p class="card-desc"><?= (t('Odkud návštěvníci geograficky jsou, rychlá kontrola, jestli web zasahuje správnou oblast. Za {range}. <span class="is-muted">GA4 dimenze <code>region</code> / <code>country</code> · top {limit}.</span>', ['range' => h($rangeLabel), 'limit' => $reportLimit])) ?></p></div></div>
+    <div class="card-head"><div><h2 class="card-title"><?= h(t('Návštěvy podle regionu (GA4)')) ?></h2><p class="card-desc"><?= (t('Odkud návštěvníci geograficky jsou, rychlá kontrola, jestli web zasahuje správnou oblast. Za {range}. <span class="is-muted">GA4 dimenze <code>region</code> / <code>country</code>, top {limit}.</span>', ['range' => h($rangeLabel), 'limit' => $reportLimit])) ?></p></div></div>
     <div class="card-body">
         <div class="table-wrap">
             <table class="table table-plain">
@@ -498,7 +498,7 @@ $eventRows = allstat_fetch_all($pdo, "
 </section>
 
 <section class="card report-half" id="events" data-report-tab="actions">
-    <div class="card-head"><div><h2 class="card-title"><?= h(t('Klíčové akce (GA4)')) ?></h2><p class="card-desc"><?= (t('Co lidé na webu dělají, každý řádek je jedna akce (zobrazení stránky, scrollování, kliknutí, odeslání formuláře…). Akce se štítkem <span class="status tone-up">key</span> jsou označené jako konverze, tedy to, co má pro tebe skutečnou hodnotu. Za {range}. <span class="is-muted">GA4 <code>eventName</code> · top {limit}.</span>', ['range' => h($rangeLabel), 'limit' => $reportLimit])) ?></p></div></div>
+    <div class="card-head"><div><h2 class="card-title"><?= h(t('Klíčové akce (GA4)')) ?></h2><p class="card-desc"><?= (t('Co lidé na webu dělají, každý řádek je jedna akce (zobrazení stránky, scrollování, kliknutí, odeslání formuláře…). Akce se štítkem <span class="status tone-up">key</span> jsou označené jako konverze, tedy to, co má pro tebe skutečnou hodnotu. Za {range}. <span class="is-muted">GA4 <code>eventName</code>, top {limit}.</span>', ['range' => h($rangeLabel), 'limit' => $reportLimit])) ?></p></div></div>
     <div class="card-body">
         <div class="table-wrap">
             <table class="table table-plain">

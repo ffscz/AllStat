@@ -27,7 +27,7 @@ if (!$goalsDashboard['items']) {
 
 $gNbsp = static fn (string $text): string => str_replace(' ', "\u{00A0}", $text);
 // Zkratky právní formy v názvu účtu (p. o., s. r. o., a. s.) se nerozdělí na dva řádky ani neodtrhnou od názvu.
-$gAbbr = static fn (string $text): string => (string) preg_replace(['/\b(\p{Ll}\.) (?=\p{Ll}\.)/u', '/ (?=(?:s\.\s?r\.\s?o|a\.\s?s|p\.\s?o|z\.\s?s|z\.\s?ú|spol)\.)/u'], ["\$1\u{00A0}", "\u{00A0}"], $text);
+$gAbbr = static fn (string $text): string => (string) preg_replace(['/\b(\p{L}\.) (?=\p{L}\.)/u', '/ (?=(?:s\.\s?r\.\s?o|a\.\s?s|p\.\s?o|z\.\s?s|z\.\s?ú|spol)\.)| (?=s r\.)|(?<=\bs) (?=r\.)/iu'], ["\$1\u{00A0}", "\u{00A0}"], $text);
 $gDay = static fn (?string $day): string => $day ? $gNbsp(allstat_short_date_label(new DateTimeImmutable($day))) : '';
 // Poznámka cíle (text uživatele): pevné mezery jako jinde v aplikaci; tisíce (1 315), slovo a číslo za ním (prosinec 713)
 // a poslední slovo odstavce se nerozdělí.
@@ -88,6 +88,7 @@ $gAside = $gIsAdmin ? '<a class="btn btn-secondary btn-sm" href="' . h($gAdminUr
                     <p class="goal-figure">
                         <?php if ($g['zeroBase']): ?>
                             <span class="goal-figure-text"><?= h(t(allstat_goal_zero_base_label($g['goal']['metric']))) ?></span>
+                            <span class="goal-of"><?= h($gNbsp($of)) ?></span>
                         <?php else: ?>
                             <span class="goal-actual num"><?= h($gFormat($g['actual'], $g)) ?></span>
                             <span class="goal-of"><?= h($gNbsp($of)) ?></span>

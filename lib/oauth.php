@@ -448,16 +448,16 @@ function allstat_test_connection(PDO $pdo, array $config, array $connection): ar
             ];
 
         case 'linkedin_company':
-            // Test the SAME capability the sync uses — organization share statistics — NOT /v2/me.
+            // Test the SAME capability the sync uses – organization share statistics – NOT /v2/me.
             // /v2/me is the member-profile endpoint (needs r_liteprofile/openid); a company token
             // (r_organization_social, rw_organization_admin) has no access to it, so it always 403'd with
-            // "ACCESS_DENIED … me.GET.NO_VERSION" — saying nothing about whether the org sync would work.
+            // "ACCESS_DENIED … me.GET.NO_VERSION" – saying nothing about whether the org sync would work.
             $base = preg_replace('#/v2$#', '/rest', rtrim((string) ($connection['api_base_url'] ?: 'https://api.linkedin.com/rest'), '/'));
             $urn = trim((string) ($connection['property_id'] ?? ''));
             if ($urn === '') {
                 return ['ok' => false, 'message' => t('Vyplň Property ID = URN organizace (urn:li:organization:ČÍSLO) a ulož napojení; teprve pak jde test spustit.')];
             }
-            // Accept a bare numeric id or a urn:li:company: URN and normalise to urn:li:organization:ID — jinak
+            // Accept a bare numeric id or a urn:li:company: URN and normalise to urn:li:organization:ID – jinak
             // LinkedIn vrátí "Data Processing Exception … [/organizationalEntity]" (validace hodnoty, ne práva).
             if (preg_match('/^\d+$/', $urn)) {
                 $urn = 'urn:li:organization:' . $urn;

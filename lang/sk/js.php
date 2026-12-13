@@ -102,7 +102,7 @@ return [
     'Žádný web neodpovídá hledání.' => 'Žiadny web nezodpovedá hľadaniu.',
     // Inline skript tlačítka Sdílet pro AI (index.php).
     'Odkaz se nepodařilo vytvořit.' => 'Odkaz sa nepodarilo vytvoriť.',
-    ' · platí {minutes} min' => ' · platí {minutes} min',
+    ', platí {minutes} min' => ', platí {minutes} min',
     ' (do {time})' => ' (do {time})',
     'Chyba sítě.' => 'Chyba siete.',
     'Stahuji…' => 'Sťahujem…',

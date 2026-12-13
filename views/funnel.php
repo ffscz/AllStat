@@ -61,7 +61,7 @@ $fMuted = static fn (string $text): string => '<span class="is-muted">' . h($tex
 ?>
 <div class="section-head" data-funnel>
     <p class="section-desc">
-        <?= h($fmtDate($fr['range']['start'])) ?> – <?= h($fmtDate($fr['range']['end'])) ?> · <?= h(tn($fCount, '{count} krok', '{count} kroky', '{count} kroků')) ?> · <?= h(t('rozpad: {value}', ['value' => $fBreak['label']])) ?>
+        <?= h($fmtDate($fr['range']['start'])) ?> – <?= h($fmtDate($fr['range']['end'])) ?>, <?= h(tn($fCount, '{count} krok', '{count} kroky', '{count} kroků')) ?>, <?= h(t('rozpad: {value}', ['value' => $fBreak['label']])) ?>
     </p>
     <?php if (!$funnel['is_active']): ?><span class="status tone-flat" title="<?= h(t('Vypnutý trychtýř vidíš jen ty jako administrátor. Rozpad podle zdrojů se pro něj nestahuje.')) ?>"><span class="dot"></span><?= h(t('Vypnutý')) ?></span><?php endif; ?>
     <?php if ($fIsAdmin): ?>

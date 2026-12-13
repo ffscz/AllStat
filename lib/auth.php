@@ -59,7 +59,7 @@ function allstat_reject_path_info(): void
 }
 
 /**
- * Per-request CSP nonce — použije se v každém inline <script nonce="…"> tagu, aby přísné CSP
+ * Per-request CSP nonce – použije se v každém inline <script nonce="…"> tagu, aby přísné CSP
  * (script-src 'self' 'nonce-…', BEZ 'unsafe-inline') povolilo naše inline skripty a přitom blokovalo XSS.
  */
 function allstat_nonce(): string
@@ -76,7 +76,7 @@ function allstat_nonce(): string
 /**
  * Bezpečnostní hlavičky vč. přísného Content-Security-Policy. Skripty jen z vlastního originu
  * (self-hostované knihovny v assets/vendor) + nonce pro inline; styly self+inline (dynamické šířky
- * pruhů apod. — nízké riziko); žádné externí CDN. Voláno z allstat_session_start (před výstupem).
+ * pruhů apod. – nízké riziko); žádné externí CDN. Voláno z allstat_session_start (před výstupem).
  */
 function allstat_send_security_headers(): void
 {
@@ -351,7 +351,7 @@ function allstat_login(PDO $pdo, array $config, string $email, string $password)
     $_SESSION['totp_verified'] = empty($user['totp_secret_enc']);
     $_SESSION['totp_action_verified_at'] = 0;
     $_SESSION['totp_login_at'] = 0;
-    // Zaznamenat poslední přihlášení už po úspěšném hesle — dřív se nastavovalo jen po 2FA, takže
+    // Zaznamenat poslední přihlášení už po úspěšném hesle – dřív se nastavovalo jen po 2FA, takže
     // účty bez 2FA měly v seznamu uživatelů navždy „Nikdy". U 2FA účtů to complete_totp_login přepíše.
     $pdo->prepare('UPDATE allstat_users SET last_login_at = NOW() WHERE id = ?')->execute([(int) $user['id']]);
     allstat_audit($pdo, (int) $user['id'], (int) $user['id'], 'login_password_ok');

@@ -34,14 +34,14 @@ foreach ($adsOverview['accounts'] as $a) {
             <div class="card kpi">
                 <span class="metric-label"><?= h(t('Útrata za reklamu')) ?></span>
                 <span class="metric-value"><?= h(allstat_number($c['spend'])) ?><span class="metric-unit"> <?= h($curLabel) ?></span></span>
-                <span class="metric-note ellipsis"><?= h(implode(' · ', [tn($c['accounts'], '{count} účet', '{count} účty', '{count} účtů'), tn((int) $c['clicks'], '{count} kliknutí', '{count} kliknutí', '{count} kliknutí')])) ?></span>
+                <span class="metric-note ellipsis"><?= h(implode(', ', [tn($c['accounts'], '{count} účet', '{count} účty', '{count} účtů'), tn((int) $c['clicks'], '{count} kliknutí', '{count} kliknutí', '{count} kliknutí')])) ?></span>
             </div>
         <?php endforeach; ?>
         <?php if ($adsOverview['ga4Paid'] !== null): ?>
             <div class="card kpi" title="<?= h(t('Kanály GA4 začínající na Paid, Cross-network a Display. Konverze = klíčové události GA4.')) ?>">
                 <span class="metric-label"><?= h(t('Placená návštěvnost podle GA4')) ?></span>
                 <span class="metric-value"><?= h(allstat_number($adsOverview['ga4Paid']['sessions'])) ?><span class="metric-unit"> <?= h(t('návštěv')) ?></span></span>
-                <span class="metric-note ellipsis"><?= h(implode(' · ', array_filter([
+                <span class="metric-note ellipsis"><?= h(implode(', ', array_filter([
                     tn($adsOverview['ga4Paid']['conversions'], '{count} konverze', '{count} konverze', '{count} konverzí'),
                     $adsOverview['hasGa4Revenue'] ? t('tržby {amount}', ['amount' => allstat_number($adsOverview['ga4Paid']['revenue'])]) : '',
                 ]))) ?></span>

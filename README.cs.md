@@ -28,11 +28,12 @@ a ukládá je do **vaší vlastní databáze**. Běží na běžném webhostingu
 - **Všechny weby** na jedné stránce: návštěvy, klíčové události, tržby a kliknutí z Googlu se srovnáním
   s předchozím obdobím.
 - **Cíle:** měsíční a roční cíle webu s tempem plnění, prognózou konce období a stavem (cíl k dosažení
-  nebo strop pro útratu a cenu za konverzi).
+  nebo strop pro útratu a cenu za konverzi). Tempo se řídí stejným obdobím loni, když na to jsou data.
 - **Události:** kampaně, změny webu a výpadky jako značky v grafech, aby výkyvy v datech měly vysvětlení.
-- **Upozornění a týdenní souhrn** e-mailem (SMTP nebo PHP mail()) nebo do Microsoft Teams, Slacku
-  a Discordu, s vlastním odesílatelem pro vybrané weby. Správcům chodí i systémové zprávy.
-- **Růst kanálů**, reporty, sdílené odkazy pro AI analýzu, datové feedy.
+- **Upozornění a týdenní souhrn** e-mailem (SMTP nebo PHP mail()), každý uživatel si vybere, co a kdy
+  dostane. Volitelně i do kanálu v Microsoft Teams, Slacku nebo Discordu. Správcům chodí i systémové zprávy.
+- **Růst kanálů** měsíc po měsíci napříč zdroji (Seznam Webmaster jako stránky v indexu), reporty, sdílené
+  odkazy pro AI analýzu, datové feedy.
 - **Jazyk rozhraní:** čeština, slovenština a angličtina, každý uživatel si vybere sám.
 - **Připojení AI (MCP)** pro Claude a ChatGPT: jen ke čtení, souhrnná data bez osobních údajů,
   zapíná a ruší administrátor. Umí i srovnání reklamních platforem a hledání neobvyklých změn.

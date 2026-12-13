@@ -6,16 +6,16 @@
             "h": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809"
         },
         "_legal.php": {
-            "s": 6340,
-            "h": "41df3cd180a9587cbe6d0f7378d564d78c03b445433d9078bf4c3ebaf801d7d1"
+            "s": 6334,
+            "h": "d73c3698adc9770d3f65e2db1d733fc372fc4b89841d83737e66a9f03f7e9e2d"
         },
         "admin/_bootstrap.php": {
             "s": 1676,
             "h": "e7c6a526408aa3f7b116e69bc1adaf8e102b89cbd44b7df5cdf84849b2bfd2c4"
         },
         "admin/_layout.php": {
-            "s": 5915,
-            "h": "7beb0f781069b4b41b6be02068beee1505bc04b6ae91320e164ccf7db2cf8d97"
+            "s": 5942,
+            "h": "c5002edb2bdcaaf3ff011f44d2cbb12185b825e6ba03deacd47e192d3804b288"
         },
         "admin/annotations.php": {
             "s": 15211,
@@ -23,11 +23,11 @@
         },
         "admin/clarity-import.php": {
             "s": 13208,
-            "h": "9516d515862888f2e879ee3c277897f6dafe97da689987e4d7347f684fd777b7"
+            "h": "618761e6af02e4b797d7864fff0790c0cdb6ded62194e4475751da6cc8ddd554"
         },
         "admin/connection-sync.php": {
-            "s": 5415,
-            "h": "4e42a63f3ff7a2b797987fc295f6f1a140736d6fc10ca50a2aa346023a39fcba"
+            "s": 5412,
+            "h": "1a8fc5e77ef14b3454cbad13b98dabcf03cbe90987a26913424b8c9f0ae58b16"
         },
         "admin/connection-test.php": {
             "s": 1200,
@@ -42,8 +42,8 @@
             "h": "56928884cc3bed7ba0eacb4499396d4f2a5740d4c98d1a868b61f016c841dc8b"
         },
         "admin/feeds.php": {
-            "s": 9063,
-            "h": "d3befbffc6ce7e4dcbd0220b629359f7dfdd2ff555ee9ce47ed07921746750ac"
+            "s": 9059,
+            "h": "b4e88305ece12cad52884f22dd04d72364b9b237d61ce65d94cfcb2cd036c81b"
         },
         "admin/funnels.php": {
             "s": 25258,
@@ -94,8 +94,8 @@
             "h": "de922eed2e234679ce29d530b168af3f821cc39b9d45688cd27d4cc1f874ac96"
         },
         "admin/meta-select.php": {
-            "s": 8183,
-            "h": "96f6cdb82562a0f9ddb09bdacfd09915e21b3399d3f76b4ce5677caf127f0fab"
+            "s": 8181,
+            "h": "4730e553eeb46fc35f716bd583d71e433c3926cc949aebe9bf56aa4ae8f3f01f"
         },
         "admin/metrics.php": {
             "s": 12985,
@@ -118,16 +118,16 @@
             "h": "9013e5c73da91abc9b8868182c767354280fb6adce8e0530441fde5c944f25c3"
         },
         "admin/reports.php": {
-            "s": 37876,
-            "h": "0f142c1a1de32a2fc94ac261547dc5b170dc5916cfd20f375e7a28754a0685ab"
+            "s": 37866,
+            "h": "e3435bb6bdd22ac52668425db25234e68c0d87b711ae23bc8349282aecb60276"
         },
         "admin/security.php": {
             "s": 10186,
             "h": "2cd4ee0caa3bc18d0de009779ec52747e19b9d9fe60e225fde3adaaa8b31d1dc"
         },
         "admin/settings.php": {
-            "s": 18146,
-            "h": "0ee5d1ffe325087c6df2dbd97a34568dd84a90e35af5356c9af16cc78a348d70"
+            "s": 18142,
+            "h": "289ffe454a45fd591cbdb49581dada75e742ad14d03116848fc63a4db2710319"
         },
         "admin/setup-2fa.php": {
             "s": 23534,
@@ -146,12 +146,12 @@
             "h": "c1ecb0e99728dbf41361091fe99b8436194954048ab921058cc865a15697f20c"
         },
         "admin/source-edit.php": {
-            "s": 30655,
-            "h": "098381a4fcd311a1542d071ed792ea8e3144b522cfa252a41c5d5e3fe8eaeb0e"
+            "s": 30654,
+            "h": "ba0945f6ebd4a94bd8949f61e2096e9ca4bda48563a414533990f2786a4e2848"
         },
         "admin/sources.php": {
-            "s": 14246,
-            "h": "453d7df541e57f5ed34b9a800cd2400a65a4390967bdb43f291b2914e28e5792"
+            "s": 14240,
+            "h": "a7eb43711412253061cdc7380bd404c7b113a8a3ad63c687915ed42e57332733"
         },
         "admin/update.php": {
             "s": 15953,
@@ -178,8 +178,8 @@
             "h": "79949d8468b77692012aa7542c2274ca80428ab0d451649027a72266fb9705ff"
         },
         "assets/css/components.css": {
-            "s": 65652,
-            "h": "43c7a9c6bdb2bd03c9def89bf41523ff3979493a4309e53fff8ae5a8279bb777"
+            "s": 65710,
+            "h": "8f938f819c2355d566176104425c46983e67391fd674376544cf9231ed4daf01"
         },
         "assets/css/layout.css": {
             "s": 9184,
@@ -231,11 +231,11 @@
         },
         "assets/js/admin.js": {
             "s": 40289,
-            "h": "5e7746f35fb730fd80cd3d8e7aa61d6e417b54e9e85c6c6eafcb8d899646fe8d"
+            "h": "937765746afa33b149702855c511f3538b8d01a5d220d0b02d4e4609147d91fb"
         },
         "assets/js/app.js": {
-            "s": 51570,
-            "h": "e45d59543c2dcd29acc97193447de9eda23cdbec6a69c2ca9264bd864f290bee"
+            "s": 51566,
+            "h": "a31c24c7d535ee0b8f874a3e7efacd6226c1b6f8383376438e105149744a634f"
         },
         "assets/js/delivery.js": {
             "s": 4341,
@@ -246,8 +246,8 @@
             "h": "239d70f9d29b1f79f1f5fa3b605fc1fb2895ef24d685d8f68fddd17695eb5d82"
         },
         "assets/js/growth.js": {
-            "s": 9948,
-            "h": "4fa62854ece2feaf2158fa6197df1ab2f8602f63cc70e2815290482b61815fd2"
+            "s": 9944,
+            "h": "362520df428a9dbf261a9d1eed645800e5bc8c1f21fc3f9d741801b9f8692fe7"
         },
         "assets/js/i18n.js": {
             "s": 1331,
@@ -266,8 +266,8 @@
             "h": "9c46f9101f5325172315fc966409a24f82bd0d6f868388ca41d232007fb1daa6"
         },
         "assets/js/share-ai.js": {
-            "s": 4351,
-            "h": "a5a9aa5d28aa6c0cec9351f86a9a7010230e0e2382ea3bbdacd1136be97f7689"
+            "s": 4349,
+            "h": "7a59edc1c571ba86e4dbea610c8b6ae4da3797da768b2559c1c59466c6f4f292"
         },
         "assets/js/shell.js": {
             "s": 6288,
@@ -302,28 +302,28 @@
             "h": "022db8e5654038717679670df38d18b4587f6e9870d054ce3f67e962fda2885f"
         },
         "index.php": {
-            "s": 26430,
-            "h": "665623fe83e9475c3406f23df9fc3d0ad1c34e9912baf819332fc2940eea5352"
+            "s": 26426,
+            "h": "1bc3376d6d86a567462f18906a7338cc4527d2d7833751a7bffd77cb21ab2e9e"
         },
         "install.php": {
             "s": 1987,
             "h": "dfea701c561eeadff113d629cd900772e16cc1cdb42152b31f87948f11376845"
         },
         "lang/en/admin.php": {
-            "s": 80858,
-            "h": "9135b1eb39a6d98b26400da0dc850321b60aa87879bb0cda24d398bc19d22bca"
+            "s": 80854,
+            "h": "ff305a8a68dadd467f74eb2bd773aa1910e21ed3c5573440684700df3f7bb176"
         },
         "lang/en/ai.php": {
-            "s": 72536,
-            "h": "69ffcbc339b7308c5023f3abb2af87a9e5d98d1a49919d17496f0c40d51c40d1"
+            "s": 72516,
+            "h": "2022464bdac29b8377101bdd376b309ecb844d883e5cdfd6766607fd71efdd2d"
         },
         "lang/en/core.php": {
-            "s": 72328,
-            "h": "0465a64b3aa42d5ffeb76fad0970966c8eb6a5fc1a521dd7f531694f7ebcc7e0"
+            "s": 72324,
+            "h": "d2a5ea17f0ba8c3d5eb3fee68be99f673bc9d140bf1c0abf4eadbcc208ed0ed3"
         },
         "lang/en/dashboard.php": {
-            "s": 92286,
-            "h": "5c7933db33c011c7616fb21182b68e0295757f47e68d07cf484e03ae644eaebb"
+            "s": 92261,
+            "h": "10f96e2193476b998ea7a31d4d6e5d4a56072964338bd33e2037b1756d4790c8"
         },
         "lang/en/delivery.php": {
             "s": 49186,
@@ -338,32 +338,32 @@
             "h": "d7ece8291536ee75c52306d8d87a547b3633952ad316efbbf0869c1527f71613"
         },
         "lang/en/install.php": {
-            "s": 53798,
-            "h": "3b1df73d1b0a774305ef1e3674a86b5d02d2d203a407de86f1e77c7b556675d0"
+            "s": 53794,
+            "h": "0b058aa67254647430543a30a1ec2366514f760a8ed79b72000ed29544edb319"
         },
         "lang/en/js.php": {
-            "s": 9614,
-            "h": "eddd1ff5020e953caa4f1606bc108866ca8acf6473317477fd4446a216434e5e"
+            "s": 9610,
+            "h": "2ac9b20bbf36cff797254a240f351ec1eb0b06d7ae8ec8fd4cb7d21f58bf781d"
         },
         "lang/en/sources.php": {
-            "s": 113369,
-            "h": "6fa4c7757155fee02eaf2916c08fc61baf3d7ff9af25e20a07e74bc9d6ca2bd1"
+            "s": 113363,
+            "h": "7592fe37d9d4ea84786bec002a551c09ed93cd334e1415818b67ca224898a8b2"
         },
         "lang/sk/admin.php": {
-            "s": 82078,
-            "h": "98a294f928569453a6344677c430f38f6b052238334784448c1ead6216c8011b"
+            "s": 82074,
+            "h": "a25c2a6e647711b7cfa2899a0f88256f46ff5d5b876d12fc42ba476c0059e550"
         },
         "lang/sk/ai.php": {
-            "s": 73704,
-            "h": "09b9dfdac112a4eb9fa65916808155d28abec93331b645dc7460d9808a8c7991"
+            "s": 73684,
+            "h": "6e9ea842add3b0273c67be164ddfbb02000febf205598fd15b7a2c22237f29f9"
         },
         "lang/sk/core.php": {
-            "s": 74071,
-            "h": "eb3d16f37964ee055aec45137aa0eeae66497e7acd1445fc3056d032cfd8c5c0"
+            "s": 74067,
+            "h": "335d021d061c3c0ae2d8c0d1f7198ea7da35683d6ed929e24811b0106030157f"
         },
         "lang/sk/dashboard.php": {
-            "s": 94335,
-            "h": "917de27f3dd8625f8950e84b6f279c0968b95abe8e0b130e0cdf3bbe64b22d65"
+            "s": 94312,
+            "h": "99a7305104fd0a658966b33fed21972dbf1499a715d59df4dd02e42e6003483d"
         },
         "lang/sk/delivery.php": {
             "s": 49384,
@@ -378,16 +378,16 @@
             "h": "b2ba1a8f550f2e5a491fb44709e1528cce94c1556ec0bd2d79eb90af3a34b8bd"
         },
         "lang/sk/install.php": {
-            "s": 55093,
-            "h": "e1a54f05f3ba9d0308041d01bba77cc648942e2aa81e394823bb382d10614f89"
+            "s": 55089,
+            "h": "2fa8c6910c51921653a57ff2b162c44eeb26f42463dee36d36d19fd0290721a3"
         },
         "lang/sk/js.php": {
-            "s": 10024,
-            "h": "241796d79c80607e98f6068dbfcb8bd2711e11c920153854f6c63c0266e2a37e"
+            "s": 10020,
+            "h": "6c5ce09900077c0ff1ac06930269760a503a932a29ece500ab94f9c37d7fdb51"
         },
         "lang/sk/sources.php": {
-            "s": 113398,
-            "h": "d21cc71bec929d0b9896ae07da86a26912af91efc226aad68f6c127195511d0e"
+            "s": 113393,
+            "h": "25bbcdf065f30ffb5b66e3e477e984d31f459e64e0bf54630b19a9a262ea8e7e"
         },
         "lib/admin-repository.php": {
             "s": 22311,
@@ -407,7 +407,7 @@
         },
         "lib/auth.php": {
             "s": 24274,
-            "h": "1b6c844bc619451dae25d9ce52e1c403d41b0b443b9f7a5904baa887f807c06f"
+            "h": "6b3ff5d13950ba0b3d2167deb7359f50c9d5ab3c6445bc9cf8110953dd2e27ae"
         },
         "lib/backup-codes.php": {
             "s": 5037,
@@ -451,15 +451,15 @@
         },
         "lib/feed.php": {
             "s": 10765,
-            "h": "6755eac2f914037c848d89295305c3cb571b7a0a99d18261b671168443cc64fd"
+            "h": "86de5e14baca920e2833c676e895afd17b43c8645e540cee9f14af95e63127f4"
         },
         "lib/funnels.php": {
             "s": 32420,
             "h": "df987ba72533c55c0a60c68ba402f17278a70af9f3886c5209ccd580ce37144a"
         },
         "lib/goals.php": {
-            "s": 55940,
-            "h": "eaecd4c77f321a2ea2b6ee2d0b1f2537a27a2842bf61310a92296d14c26e7e33"
+            "s": 56621,
+            "h": "7dcdd8c1e490a3c42f39a0e3d264f2b259bb56b12a8b63ae0ced4be9818a0835"
         },
         "lib/google-accounts.php": {
             "s": 38829,
@@ -470,12 +470,12 @@
             "h": "12177e5cc2c9719fd0b1eb55df67bced4039c7e517bff133086d312a7addcafa"
         },
         "lib/growth.php": {
-            "s": 40690,
-            "h": "b0a44f58fea88f9d3823b322f49eaf1f475adce6caca88c4d05c0deda0be58d6"
+            "s": 40688,
+            "h": "39fab801081881a8763dd467ccfebd526fc43c29852b6f086c59c719a202f92f"
         },
         "lib/helpers.php": {
             "s": 18666,
-            "h": "2f24e5d38e983731172ae3ff553f70d21eb5259164242b8f13d706f4cb3872d6"
+            "h": "19e1ab811f4eca4bd9e68dda026d94b33a57870b7602df16c69e3a19f6a57822"
         },
         "lib/i18n.php": {
             "s": 8616,
@@ -486,12 +486,12 @@
             "h": "61abce3511715e17467d3f6303ade312777456d81938f8010287a88a1e8bddff"
         },
         "lib/install-wizard.php": {
-            "s": 89317,
-            "h": "6aeb5927e3d6a2f89ccc082cd74a8228718e1201ac75fe88d170894eadd0c096"
+            "s": 89309,
+            "h": "63ed71aab85a9f5e0301bd8e31010afb278be9acbc7037c23474abec5245740a"
         },
         "lib/layout.php": {
-            "s": 22328,
-            "h": "cd6ef3d4876aebb2ce2428ca682feb9c4e68984fd4c366338944e534914e1a7b"
+            "s": 22322,
+            "h": "3884512c96c1072e9cc14b9613a0c203fceda35c1f6424cf181d7a11e3d915bf"
         },
         "lib/leadhub.php": {
             "s": 31128,
@@ -511,11 +511,11 @@
         },
         "lib/mcp-tools.php": {
             "s": 188442,
-            "h": "8d1bd8d4486fa1ce9d0732ad12912011c841cd80c15588aa0d1f11e21db54a43"
+            "h": "1fbeb44f2966296ac606992a0567c01c8e9800edd7a185d7b7d949fe9a24d3af"
         },
         "lib/meta-connect.php": {
             "s": 12187,
-            "h": "87343d2667440ff045a1a0357bab65f9e4e54af2c2946a10ae2fcc32defd03db"
+            "h": "1470c91a4886a3fb1e1277057a337a8ad18555cd28c74e917ed6a10a54043f7e"
         },
         "lib/microsoft-ads.php": {
             "s": 20799,
@@ -523,7 +523,7 @@
         },
         "lib/migrations.php": {
             "s": 77595,
-            "h": "b640cfaf522f25474cb5a160116415848d5d2d8e6f936e3ae7275de63a75f35a"
+            "h": "827ad3bafaead8590623bd9476968e0ffdf60b6b1ba2cbbfb7776a8c93182804"
         },
         "lib/notify-generators.php": {
             "s": 79997,
@@ -531,7 +531,7 @@
         },
         "lib/oauth.php": {
             "s": 37051,
-            "h": "fefb467d79f6e28dab57a3cc072a6a385aa949545d5598ff85c6070fd34f0c29"
+            "h": "f5db2e3b4fffdfdcb45d5373ca6113d7092d28fe3b98caac1422199fa760682a"
         },
         "lib/openai-ads.php": {
             "s": 11781,
@@ -542,20 +542,20 @@
             "h": "031e311331d55597c70b3a1cb5136c369c5ae7d4348c891c0b8a009a958be3ad"
         },
         "lib/providers.php": {
-            "s": 77486,
-            "h": "df0b736b20e83c0d9097b152318cf7a4c115d8afe4f68662e769e8c10ca2b211"
+            "s": 77485,
+            "h": "f920ff6f79095d1a65ec66b2435068ad6dac6c8f9d03b6d9e8947f4a6da57a36"
         },
         "lib/repository.php": {
             "s": 252605,
-            "h": "c93b9c7c71dc82842456c8d9aefe0b4bac22cf0f545ea3531830241da0c84ad6"
+            "h": "86cf9e32cfc3148132235f04b1abd3209de893ff595507484b3a8b1631252a7f"
         },
         "lib/seeder.php": {
             "s": 6447,
             "h": "0790111a952434e5f879c7fe29b54b891f3ec8af814ac35a55a0a32e62727596"
         },
         "lib/share.php": {
-            "s": 186415,
-            "h": "86cc04e3419af6e3b4fdda137d8a574274dc072e50ca45a00ccb99f43a74156a"
+            "s": 186416,
+            "h": "fa59e246ae19d1cfe96f5f39f4fc4e5f92dbaab86624628f322cbe935ae1d580"
         },
         "lib/sites.php": {
             "s": 10088,
@@ -567,11 +567,11 @@
         },
         "lib/sync-engines.php": {
             "s": 167299,
-            "h": "b3a6dda9c55cc7f2791bb674cd6ec7730a63d4b47e9915ba2ef362ed529e2c9e"
+            "h": "a45613ad19e47856df418494e260347756d3cb1ca43d5f7bbfbd9c180b2e50c6"
         },
         "lib/sync.php": {
             "s": 44124,
-            "h": "fa83cd7f83f8f93bb60a1af9fd97d57d0c12a928db0eada1b423da2032e06295"
+            "h": "de769f17b7c1d66be50e25aff1bf2436e89dce4c006fd67ed2b7fe01a384e37f"
         },
         "lib/tiktok-ads.php": {
             "s": 13803,
@@ -711,43 +711,43 @@
         },
         "share.php": {
             "s": 2142,
-            "h": "078a762e8b0b9327544aa6ca47cd5c4389b528f5ae27707ea6c71bd7f5528b6c"
+            "h": "0b4150e4f0e10d6c87efb7e08f8b9a048b5c5a87d55239accf6f371ee222c290"
         },
         "terms.php": {
             "s": 4630,
             "h": "c5142713411529287a42457f95ebad663027af4e681fef55503c11c88ac1ef0f"
         },
         "views/_dashboard-head.php": {
-            "s": 15104,
-            "h": "41ca8a884dcbce83323bbee2f440b10bd1546590e026634e6059b1340ba75c75"
+            "s": 15102,
+            "h": "72c7a3166fb83199fe670e01fcaaba46eb5e73533386f26621b24a0a38670241"
         },
         "views/_goals.php": {
-            "s": 9052,
-            "h": "c4a4b908652f01818a044d5568fdd3e744dde89ba9849a8580a89bd14f1a9a76"
+            "s": 9158,
+            "h": "cc4ae81d224eb391436077e184ba015dabcd9cd8146f75b476a6f5321a3b506d"
         },
         "views/_ui.php": {
             "s": 10140,
             "h": "b0525cb365d18fceef1e54081809278da61662b59c4403098c03b276d06b5262"
         },
         "views/ads.php": {
-            "s": 9263,
-            "h": "5abd20e9b09cd585d2545bf0c846ceb1fe744caa8309fb34ff1ca9a211b8cf90"
+            "s": 9259,
+            "h": "278a4d4f70540dfefb4e9fd8c379d37acb62c6c29bca59d03673afdbeb39ba26"
         },
         "views/funnel.php": {
-            "s": 12019,
-            "h": "bd8a269f6b9163cbaa4c8322041ce2814d4a7757f33322010e7c9826b3307562"
+            "s": 12015,
+            "h": "b48577b8a73a5fb46fb938b758afdcf8dc7a9e0d061e6e5cfbf0f0d233c7d8dc"
         },
         "views/growth.php": {
-            "s": 30288,
-            "h": "1191e10558fd2e35b6b1f858d1b2f2de2601e6badb1c2d0faad15fffae99a38b"
+            "s": 30519,
+            "h": "6b4eb59abe861d42c13cfb10d1c7a71b00fb6d25167f1c52e6e4f4ca488aab37"
         },
         "views/no-access.php": {
             "s": 1990,
             "h": "c3d06849250da65667b1051b77918df224a56f981be2e9320f866cc02e2b23a3"
         },
         "views/overview.php": {
-            "s": 23109,
-            "h": "5204209c701584398a2a9869fae209c25472248c61114fb56bd8ac7204c5c752"
+            "s": 23103,
+            "h": "8515ba62e1c6a7cfc4392ea3bc7acd298c1e129c0cfe92d2e3c64be12244378b"
         },
         "views/provider.php": {
             "s": 5711,
@@ -762,12 +762,12 @@
             "h": "c9c42ba54c990b63c1dc5e9cc8ee7e70489e5bfa9cc31fd7572fbe347b1777c6"
         },
         "views/provider/_formats.php": {
-            "s": 2681,
-            "h": "505e2049f004713d4f0d531019bcbb88fa5d0d925fbeb75a324984e3e041321d"
+            "s": 2678,
+            "h": "7a25480657b3d039d3259b9b67eac6d6f08d869eaf3d44d3f9e2584af70f48e5"
         },
         "views/provider/_heatmap.php": {
-            "s": 2995,
-            "h": "632339236ddb227f890c21cfcd9d53c4d8af7b6affe78f1846160dbac74016d9"
+            "s": 2989,
+            "h": "1a4fb73d756157d0a381baaf6e0eadd1ff7113fd8a4e5259282ec43bd7d8e81d"
         },
         "views/provider/_ig_window.php": {
             "s": 3171,
@@ -782,8 +782,8 @@
             "h": "5860c186ac8be9782187a5184875228d6087df89480f2ccb1f793c55be73845d"
         },
         "views/provider/_stories.php": {
-            "s": 3658,
-            "h": "bd0a48f4406512a5351e5ca2b620bb9b28cc66353b05dca1ed47b2d35cc8806c"
+            "s": 3654,
+            "h": "1b746fecf6ac7eb930ed043bbfff93845c5f9b0c1a8f1ccca300cb084ad4b83b"
         },
         "views/provider/bing_wmt.php": {
             "s": 1980,
@@ -810,8 +810,8 @@
             "h": "1a4617cdcb08aece93aa2e9c114fb82c97aa5469ede14d69a1c00e6c04e9a0f9"
         },
         "views/provider/instagram_business.php": {
-            "s": 12008,
-            "h": "f825b5f8f8485e2bd9261cd3a2ca44e174f610c2c174fe84b98c9f48c19fbee4"
+            "s": 12004,
+            "h": "15125fc43dded38d9f382977f73fc4b64875fe887e143103a059a6eb98987cba"
         },
         "views/provider/leadhub.php": {
             "s": 109,
@@ -822,8 +822,8 @@
             "h": "ed64cf8536e711dcaa48560e039935039ce43150dbe80d393434eeac49f81c1e"
         },
         "views/provider/meta_ads.php": {
-            "s": 19969,
-            "h": "c6a2883a01428bd6848e13f1723764c15a792285187f301e277b0c346c774d8e"
+            "s": 19967,
+            "h": "fc0cd684910e7b248d85b08487a89abe775ebf78ade85a64efc1b71e7b422212"
         },
         "views/provider/microsoft_ads.php": {
             "s": 115,
@@ -838,8 +838,8 @@
             "h": "ee3b0c3c0125f0c61b1fb78e33cd25c4c5706e1c136b019379d37d11b7fef086"
         },
         "views/provider/youtube.php": {
-            "s": 15430,
-            "h": "dc1513b1cf5624ca28e90af711e78d072b12ac3ad31964636caaf11118b7c165"
+            "s": 15416,
+            "h": "a6c671b2987e0191f6cf6b5e25c973c9b474f4d59163dddbcb0dfb3d9d8a0fb6"
         }
     },
     "protected": {

@@ -560,7 +560,7 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
         $last = $entries[$w['months'][$w['n'] - 1]];
         $values = array_values(array_filter(array_column($window, 'value'), static fn ($v): bool => $v !== null));
 
-        $range = $values ? t('min. {min} · max. {max}', ['min' => allstat_number(min($values)), 'max' => allstat_number(max($values))]) : '';
+        $range = $values ? t('min. {min}, max. {max}', ['min' => allstat_number(min($values)), 'max' => allstat_number(max($values))]) : '';
         $followersInfo = null;
         $spendText = null;
         $spendAmount = null;

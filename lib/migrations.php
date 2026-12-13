@@ -3,12 +3,12 @@
 require_once __DIR__ . '/providers.php';
 
 /**
- * Verze schématu — fast-path guard: když uložená verze v allstat_settings sedí, allstat_migrate()
+ * Verze schématu – fast-path guard: když uložená verze v allstat_settings sedí, allstat_migrate()
  * přeskočí všech ~97 kontrolních dotazů (CREATE TABLE IF NOT EXISTS + information_schema) a stojí
  * 2 dotazy místo ~25 ms na KAŽDÉM requestu.
  *
  * DŮLEŽITÉ: při JAKÉKOLI změně migrací (nová tabulka / sloupec / index, změna katalogu providerů
- * v allstat_default_providers, nové výchozí settings) ZVEDNI tuhle konstantu — jinak se změna na
+ * v allstat_default_providers, nové výchozí settings) ZVEDNI tuhle konstantu – jinak se změna na
  * produkci neprovede. Formát: YYYY-MM-DD.N.
  */
 const ALLSTAT_SCHEMA_VERSION = '2026-12-11.1';
@@ -69,7 +69,7 @@ function allstat_drop_index(PDO $pdo, string $table, string $index): void
         try {
             $pdo->exec('ALTER TABLE `' . str_replace('`', '``', $table) . '` DROP INDEX `' . str_replace('`', '``', $index) . '`');
         } catch (Throwable) {
-            // A leftover index may still back a foreign key on some engines — leaving it is harmless
+            // A leftover index may still back a foreign key on some engines – leaving it is harmless
             // because the newly-added key already governs writes. Never fatal the request over it.
         }
     }
@@ -206,7 +206,7 @@ function allstat_migrate_mcp(PDO $pdo): bool
 function allstat_migrate(PDO $pdo): void
 {
     // Fast-path: schéma už je na aktuální verzi → přeskočit DDL kontroly (viz ALLSTAT_SCHEMA_VERSION).
-    // Denní údržba (retenční mazání) běží dál — sama je gated na 1× denně, takže stojí 1 dotaz.
+    // Denní údržba (retenční mazání) běží dál – sama je gated na 1× denně, takže stojí 1 dotaz.
     if (allstat_schema_is_current($pdo)) {
         if (!allstat_mcp_schema_is_current($pdo)) {
             allstat_migrate_mcp($pdo);
@@ -310,7 +310,7 @@ function allstat_migrate(PDO $pdo): void
         allstat_add_column($pdo, 'domain_sources', 'last_cron_at', 'last_cron_at DATETIME NULL AFTER last_sync_at');
 
         // Allow multiple connections of the same provider per domain (two Facebook pages, two
-        // Instagram accounts — possibly on different Meta accounts). Re-key uniqueness to include
+        // Instagram accounts – possibly on different Meta accounts). Re-key uniqueness to include
         // property_id so distinct pages/accounts coexist, yet the exact same page can't be added
         // twice. Add the new (domain_id-leftmost) unique before dropping the old one so the
         // domain_id foreign key never loses its supporting index.
@@ -353,7 +353,7 @@ function allstat_migrate(PDO $pdo): void
         allstat_add_column($pdo, 'provider_metrics_daily', 'connection_id', 'connection_id INT UNSIGNED NULL AFTER source_id');
 
         if (allstat_column_exists($pdo, 'provider_metrics_daily', 'connection_id') && allstat_table_exists($pdo, 'domain_sources')) {
-            // Backfill from the historically-unique (domain_id, source_id) connection — a clean 1:1 today.
+            // Backfill from the historically-unique (domain_id, source_id) connection – a clean 1:1 today.
             try {
                 $pdo->exec("
                     UPDATE provider_metrics_daily pm
@@ -362,7 +362,7 @@ function allstat_migrate(PDO $pdo): void
                     WHERE pm.connection_id IS NULL
                 ");
             } catch (Throwable) {
-                // Mid-migration race on a fresh DB — the backfill simply retries on the next request.
+                // Mid-migration race on a fresh DB – the backfill simply retries on the next request.
             }
             // Add the connection-grain keys first, so the (domain_id-leftmost) FK never loses an index,
             // then drop the old provider-grain unique that would otherwise still merge two pages.
@@ -581,13 +581,13 @@ function allstat_migrate(PDO $pdo): void
         KEY social_posts_domain_date_idx (domain_id, metric_date)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
 
-    // Post type (post / reel / story) so the dashboard can label Reels/Stories — added after the
+    // Post type (post / reel / story) so the dashboard can label Reels/Stories – added after the
     // table so existing installs pick it up too.
     allstat_add_column($pdo, 'social_posts', 'post_type', "post_type VARCHAR(20) NOT NULL DEFAULT 'post' AFTER network");
     // Enriched post-level fields (added after the base table so existing prod installs self-upgrade):
     //  - published_at: EXACT publish datetime in the app timezone (Europe/Prague). metric_date stays the
     //    local date derived from it, but the full timestamp lets us show the real time + a best-time heatmap.
-    //  - post_format: photo/video/reel/link/status/album/share — media format (vs post_type post/reel/story).
+    //  - post_format: photo/video/reel/link/status/album/share – media format (vs post_type post/reel/story).
     //  - post_clicks / video_views: post-level insights (need read_insights; best-effort, 0 when unavailable).
     //  - r_*: reactions broken down by type (like/love/haha/wow/sad/angry) for the sentiment card.
     allstat_add_column($pdo, 'social_posts', 'published_at', "published_at DATETIME NULL AFTER metric_date");
@@ -601,7 +601,7 @@ function allstat_migrate(PDO $pdo): void
     // „Uložení" je nejsilnější signál kvality; plní IG media-insight batch v meta_graph enginu.
     allstat_add_column($pdo, 'social_posts', 'saved', "saved INT UNSIGNED NOT NULL DEFAULT 0 AFTER shares");
     allstat_add_column($pdo, 'social_posts', 'total_interactions', "total_interactions INT UNSIGNED NOT NULL DEFAULT 0 AFTER saved");
-    // IG Stories: odpovědi + navigace (celkem posunů/odchodů) — retence stories. Plní story branch meta_graph enginu.
+    // IG Stories: odpovědi + navigace (celkem posunů/odchodů) – retence stories. Plní story branch meta_graph enginu.
     allstat_add_column($pdo, 'social_posts', 'story_replies', "story_replies INT UNSIGNED NOT NULL DEFAULT 0 AFTER total_interactions");
     allstat_add_column($pdo, 'social_posts', 'story_navigation', "story_navigation INT UNSIGNED NOT NULL DEFAULT 0 AFTER story_replies");
     // Organic/paid split (Business Suite "Zobrazení/Dosah z Propagované"). Not in the Graph API since
@@ -621,7 +621,7 @@ function allstat_migrate(PDO $pdo): void
     allstat_add_column($pdo, 'social_posts', 'fan_reach', "fan_reach INT UNSIGNED NOT NULL DEFAULT 0 AFTER reach_paid");
     allstat_add_column($pdo, 'social_posts', 'clicks_json', "clicks_json VARCHAR(255) NOT NULL DEFAULT '' AFTER link_clicks");
     // YouTube videa (network='youtube'): délka videa, průměrná doba/procento zhlédnutí, odběratelé získaní
-    // z videa a náhled — JSON, ať kvůli každé další per-video metrice nevzniká nový sloupec.
+    // z videa a náhled – JSON, ať kvůli každé další per-video metrice nevzniká nový sloupec.
     allstat_add_column($pdo, 'social_posts', 'stats_json', "stats_json VARCHAR(500) NOT NULL DEFAULT '' AFTER clicks_json");
     // Náhled příspěvku FB/IG uložený v media/thumbs (lib/social-thumbs.php): název souboru, '-' = příspěvek
     // obrázek nemá, '' = zatím nestaženo.
@@ -683,7 +683,7 @@ function allstat_migrate(PDO $pdo): void
         KEY meta_ads_totals_name_idx (connection_id, level, name)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
 
-    // Temporary "Share for AI" links — tokenized, short-lived, public-while-valid export of one view.
+    // Temporary "Share for AI" links – tokenized, short-lived, public-while-valid export of one view.
     $pdo->exec("CREATE TABLE IF NOT EXISTS share_links (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         token CHAR(48) NOT NULL,
@@ -700,7 +700,7 @@ function allstat_migrate(PDO $pdo): void
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
 
     // Long-lived, revocable read-only feed tokens for Google Sheets =IMPORTDATA (see lib/feed.php).
-    // No fixed date range — the rolling window (range_key) resolves at request time.
+    // No fixed date range – the rolling window (range_key) resolves at request time.
     $pdo->exec("CREATE TABLE IF NOT EXISTS feed_tokens (
         id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
         token CHAR(48) NOT NULL,
@@ -958,7 +958,7 @@ function allstat_migrate(PDO $pdo): void
             WHERE api_base_url LIKE '%facebook.com/v20.0%' OR token_url LIKE '%facebook.com/v20.0%' OR auth_url LIKE '%facebook.com/v20.0%'");
     } catch (Throwable) { /* stará instalace bez těch sloupců */ }
 
-    // Až po úspěšném doběhnutí VŠECH kroků — kdyby cokoli výše selhalo, verze se nezapíše
+    // Až po úspěšném doběhnutí VŠECH kroků – kdyby cokoli výše selhalo, verze se nezapíše
     // a příští request migraci zopakuje (všechny kroky jsou idempotentní).
     allstat_migration_set_setting($pdo, 'schema.version', ALLSTAT_SCHEMA_VERSION);
 

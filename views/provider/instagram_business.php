@@ -29,8 +29,8 @@ $igMeters = static function (array $rows): string {
 $igReactions = static function (array $post): string {
     $shares = (int) ($post['shares'] ?? 0);
 
-    return '❤️ ' . allstat_number((int) ($post['reactions'] ?? 0)) . ' · 💬 ' . allstat_number((int) ($post['comments'] ?? 0))
-        . ($shares > 0 ? ' · 🔁 ' . allstat_number($shares) : '');
+    return '❤️ ' . allstat_number((int) ($post['reactions'] ?? 0)) . ', 💬 ' . allstat_number((int) ($post['comments'] ?? 0))
+        . ($shares > 0 ? ', 🔁 ' . allstat_number($shares) : '');
 };
 ?>
 <?php include __DIR__ . '/_ig_window.php'; ?>

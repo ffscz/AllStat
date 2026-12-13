@@ -133,7 +133,7 @@ return [
     'Instalace' => 'Inštalácia',
     'verze {version}' => 'verzia {version}',
     'Návod' => 'Návod',
-    'AllStat · instalátor se po dokončení uzamkne' => 'AllStat · inštalátor sa po dokončení uzamkne',
+    'AllStat: instalátor se po dokončení uzamkne' => 'AllStat, inštalátor sa po dokončení uzamkne',
     'AllStat: instalace' => 'AllStat: inštalácia',
     'Vítejte v instalaci' => 'Vitajte v inštalácii',
     'Průvodce nastaví AllStat na vašem hostingu. Potřebujete prázdnou databázi MySQL (vytvoříte ji v administraci hostingu), adresu vašeho webu a asi pět minut času. Na jiné weby ani databáze na hostingu nijak nesáhne.' => 'Sprievodca nastaví AllStat na vašom hostingu. Potrebujete prázdnu databázu MySQL (vytvoríte ju v administrácii hostingu), adresu vášho webu a asi päť minút času. Na iné weby ani databázy na hostingu nijako nesiahne.',

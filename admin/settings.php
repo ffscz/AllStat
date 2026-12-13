@@ -238,8 +238,8 @@ if (is_file(__DIR__ . '/../lib/updater.php')) {
         <label class="field"><span class="field-label"><?= h(t('IČO (volitelné)')) ?></span><input class="input" type="text" name="legal_ico" value="<?= h($legal['ico']) ?>"></label>
         <label class="field"><span class="field-label"><?= h(t('Účinné od')) ?></span><input class="input" type="text" name="legal_effective" value="<?= h($legal['effective']) ?>"></label>
         <p class="field-help field-full"><?= h(t('Veřejné URL (tyto vlož do Meta App → Settings → Basic a do LinkedIn app → Settings):')) ?>
-            <a class="link-more" href="../privacy.php" target="_blank" rel="noopener">privacy.php</a> ·
-            <a class="link-more" href="../terms.php" target="_blank" rel="noopener">terms.php</a> ·
+            <a class="link-more" href="../privacy.php" target="_blank" rel="noopener">privacy.php</a>,
+            <a class="link-more" href="../terms.php" target="_blank" rel="noopener">terms.php</a>,
             <a class="link-more" href="../data-deletion.php" target="_blank" rel="noopener">data-deletion.php</a>
         </p>
         <div class="form-actions field-full">

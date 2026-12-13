@@ -524,7 +524,7 @@ const AllStat = (() => {
         const refW = widths(refs.map((r) => r.sessions));
         renderMeters('referrers', refs.map((r, i) => ({
             label: r.source, value: r.sessionsLabel, share: r.shareLabel, width: refW[i],
-            extraHtml: r.ai ? ` <span class="chip tone-accent">AI · ${escapeHtml(r.ai)}</span>` : ''
+            extraHtml: r.ai ? ` <span class="chip tone-accent">AI, ${escapeHtml(r.ai)}</span>` : ''
         })), window.allstatT('Zatím bez referral dat, spusť GA4 sync.'));
 
         const devices = (c.devices && c.devices.items) || [];
@@ -686,9 +686,9 @@ const AllStat = (() => {
                 share: c.shareLabel,
                 width: Number(c.share) || 0,
                 noteHtml: `<span class="chip" title="utm_source / utm_medium">${escapeHtml(c.channelLabel)}</span>`
-                    + (c.contentLabel !== '—' ? ` <span class="chip" title="${escapeHtml(window.allstatT('utm_content, A/B varianta'))}">${escapeHtml(window.allstatT('varianta: {value}', { value: c.contentLabel }))}</span>` : '')
-                    + ` <span class="chip${c.conversions > 0 ? ' tone-up' : ''}" title="${escapeHtml(window.allstatT('Konverze z této kampaně (a podíl z jejích návštěv)'))}">${escapeHtml(window.allstatT('konverze: {value}', { value: c.conversionsLabel + (c.convRate !== '—' ? ` (${c.convRate})` : '') }))}</span>`
-                    + ((c.pages || []).length ? `<br>${escapeHtml(window.allstatT('Kam přišli:'))} ${c.pages.map((p) => `${escapeHtml(p.path)} (${escapeHtml(p.sessionsLabel)})`).join(' · ')}` : '')
+                    + (c.contentLabel !== '–' ? ` <span class="chip" title="${escapeHtml(window.allstatT('utm_content, A/B varianta'))}">${escapeHtml(window.allstatT('varianta: {value}', { value: c.contentLabel }))}</span>` : '')
+                    + ` <span class="chip${c.conversions > 0 ? ' tone-up' : ''}" title="${escapeHtml(window.allstatT('Konverze z této kampaně (a podíl z jejích návštěv)'))}">${escapeHtml(window.allstatT('konverze: {value}', { value: c.conversionsLabel + (c.convRate !== '–' ? ` (${c.convRate})` : '') }))}</span>`
+                    + ((c.pages || []).length ? `<br>${escapeHtml(window.allstatT('Kam přišli:'))} ${c.pages.map((p) => `${escapeHtml(p.path)} (${escapeHtml(p.sessionsLabel)})`).join(', ')}` : '')
             });
             utmList.innerHTML = utm.slice(0, 8).map(utmRow).join('');
             const more = document.querySelector('[data-utm-more]');
@@ -756,7 +756,7 @@ const AllStat = (() => {
             history.replaceState(null, '', `?${params.toString()}`);
             updateDashboard(payload.data);
 
-            // Picker zdroje dat naviguje s obdobím ze svých data-atributů — po AJAX změně rozsahu
+            // Picker zdroje dat naviguje s obdobím ze svých data-atributů – po AJAX změně rozsahu
             // je aktualizovat, jinak by přepnutí zdroje vrátilo staré datum.
             const picker = document.querySelector('[data-source-picker]');
             if (picker) {

@@ -74,7 +74,7 @@
                 datasets: data.series.map(function (s, i) {
                     var color = seriesColor(i);
                     return {
-                        label: s.name + (s.account ? ' · ' + s.account : ''),
+                        label: s.name + (s.account ? ', ' + s.account : ''),
                         data: s.index,
                         borderColor: color,
                         backgroundColor: color,
@@ -113,7 +113,7 @@
                             label: function (item) {
                                 var s = data.series[item.datasetIndex];
                                 var raw = (s.raw && s.raw[item.dataIndex]) || '';
-                                return ' ' + s.name + (s.account ? ' · ' + s.account : '') + ': ' + window.allstatT('index') + ' ' + Math.round(item.parsed.y) + (raw ? ' (' + raw + ')' : '');
+                                return ' ' + s.name + (s.account ? ', ' + s.account : '') + ': ' + window.allstatT('index') + ' ' + Math.round(item.parsed.y) + (raw ? ' (' + raw + ')' : '');
                             }
                         }
                     }

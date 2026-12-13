@@ -2,7 +2,7 @@
 
 /**
  * PUBLIC (no auth) temporary share endpoint. Serves ONE dashboard view as Markdown (default) or JSON for
- * a valid, unexpired token. The token is the access control — see lib/share.php. Intended to be pasted
+ * a valid, unexpired token. The token is the access control – see lib/share.php. Intended to be pasted
  * into an AI assistant, which fetches this URL and analyses the report.
  */
 

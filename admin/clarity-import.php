@@ -17,7 +17,7 @@ const ALLSTAT_CLARITY_KEYS = [
 ];
 
 /**
- * Parse a Microsoft Clarity dashboard CSV export (single-day only — multi-day exports are period
+ * Parse a Microsoft Clarity dashboard CSV export (single-day only – multi-day exports are period
  * aggregates that can't be split). Captures additive counts, per-session averages, and breakdowns.
  */
 function allstat_parse_clarity_csv(string $raw): array
@@ -100,7 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $domainId = (int) ($_POST['domain_id'] ?? 0);
-    // provider_metrics_daily is keyed per connection — resolve this domain's Clarity connection so the
+    // provider_metrics_daily is keyed per connection – resolve this domain's Clarity connection so the
     // imported rows line up with the dashboard (which reads by connection_id, not the catalog source_id).
     $clarityConnId = (int) (allstat_fetch_one($pdo, 'SELECT id FROM domain_sources WHERE domain_id = ? AND source_id = ? ORDER BY is_enabled DESC, id ASC LIMIT 1', [$domainId, $claritySourceId])['id'] ?? 0);
     if ($clarityConnId === 0) {

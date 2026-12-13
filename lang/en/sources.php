@@ -338,7 +338,7 @@ return [
     'Zatím nic naimportováno. Nahraj jednodenní Clarity CSV výše.' => 'Nothing imported yet. Upload a single-day Clarity CSV above.',
     'Napojení neexistuje.' => 'The connection does not exist.',
     'Přeskočeno – tohle napojení bylo synchronizováno před chvílí (cooldown 60 s, šetří API limit). Data jsou aktuální.' => 'Skipped – this connection was synced a moment ago (60 s cooldown, saves the API limit). The data is up to date.',
-    ' · Meta API limit: {pct} % využito (klouzavé 1h okno).' => ' · Meta API limit: {pct} % used (sliding 1-hour window).',
+    ' Meta API limit: {pct} % využito (klouzavé 1h okno).' => ' Meta API limit: {pct} % used (sliding 1-hour window).',
     'OAuth state nesedí nebo vypršel. Spusťte připojení znovu.' => 'The OAuth state does not match or has expired. Start the connection again.',
     'Přihlášení Googlem bylo zrušeno.' => 'Google sign-in was cancelled.',
     'Přihlášení Googlem se nepovedlo ({error}).' => 'Google sign-in failed ({error}).',

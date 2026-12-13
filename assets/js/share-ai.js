@@ -30,7 +30,7 @@
                 if (!d.ok) { alert(d.message || window.allstatT('Odkaz se nepodařilo vytvořit.')); return; }
                 box.querySelector('[data-share-url]').value = d.url;
                 var exp = (d.expires_at || '').slice(11, 16);
-                box.querySelector('[data-share-expiry]').textContent = window.allstatT(' · platí {minutes} min', { minutes: d.ttl_minutes }) + (exp ? window.allstatT(' (do {time})', { time: exp }) : '');
+                box.querySelector('[data-share-expiry]').textContent = window.allstatT(', platí {minutes} min', { minutes: d.ttl_minutes }) + (exp ? window.allstatT(' (do {time})', { time: exp }) : '');
                 box.hidden = false;
             })
             .catch(function () { btn.disabled = false; alert(window.allstatT('Chyba sítě.')); });

@@ -3,13 +3,13 @@
 /**
  * Read-only data FEED for Google Sheets (=IMPORTDATA) and other pull consumers. A long-lived, revocable
  * per-domain token exposes ONE view's KPIs as CSV (default), TSV or JSON. Unlike the ephemeral "Share for
- * AI" links (lib/share.php), a feed has NO fixed date range — it resolves a rolling window (last 12 months,
+ * AI" links (lib/share.php), a feed has NO fixed date range – it resolves a rolling window (last 12 months,
  * YTD, …) at REQUEST time, so the sheet always pulls fresh numbers. The token is the only access control
  * (48 random hex chars, revocable); it exposes only aggregated analytics, never credentials.
  *
  * Split mirrors share.php: token/range helpers below are dependency-light (safe to call from the admin
  * _bootstrap, which does NOT load repository.php). allstat_feed_build() reads data and therefore must only
- * be called where repository.php is loaded (the public feed.php endpoint) — never from the admin page.
+ * be called where repository.php is loaded (the public feed.php endpoint) – never from the admin page.
  */
 
 function allstat_feed_token(): string
@@ -111,7 +111,7 @@ function allstat_feed_revoke(PDO $pdo, int $id): void
 }
 
 // ---------------------------------------------------------------------------
-// Build — requires repository.php (allstat_query_summary / allstat_summary_row_from_values).
+// Build – requires repository.php (allstat_query_summary / allstat_summary_row_from_values).
 // Called ONLY from the public feed.php endpoint, never from the admin page.
 // ---------------------------------------------------------------------------
 
@@ -155,7 +155,7 @@ function allstat_feed_row_from_summary(array $s, string $period): array
     ];
 }
 
-/** Per-period summary rows with ISO period_start — mirrors allstat_query_series' aggregation + revenue. */
+/** Per-period summary rows with ISO period_start – mirrors allstat_query_series' aggregation + revenue. */
 function allstat_feed_period_rows(PDO $pdo, int $domainId, string $start, string $end, string $granularity): array
 {
     $groupBy = match ($granularity) {

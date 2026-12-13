@@ -31,7 +31,7 @@ $hmBest = $hm['top'][0] ?? null;
             <?php foreach ($hm['top'] as $i => $slot): ?>
                 <div class="slot">
                     <span class="slot-title"><span><?= $i + 1 ?>.</span><?= h($slot['day']) ?> <?= h($slot['slot']) ?> h</span>
-                    <span class="block-desc"><?= h(t('Ø {avg} zapojení · {posts} · skóre {score}/100', ['avg' => allstat_number((float) $slot['avg'], 1), 'posts' => tn((int) $slot['count'], '{count} příspěvek', '{count} příspěvky', '{count} příspěvků'), 'score' => (int) ($slot['score'] ?? 0)])) ?><?= !empty($slot['lowSample']) ? ' · ' . h(t('malý vzorek')) : '' ?></span>
+                    <span class="block-desc"><?= h(t('Ø {avg} zapojení, {posts}, skóre {score}/100', ['avg' => allstat_number((float) $slot['avg'], 1), 'posts' => tn((int) $slot['count'], '{count} příspěvek', '{count} příspěvky', '{count} příspěvků'), 'score' => (int) ($slot['score'] ?? 0)])) ?><?= !empty($slot['lowSample']) ? ', ' . h(t('malý vzorek')) : '' ?></span>
                 </div>
             <?php endforeach; ?>
         </div>

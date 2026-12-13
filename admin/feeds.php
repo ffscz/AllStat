@@ -125,8 +125,8 @@ allstat_admin_header(t('Datový feed'), 'feeds', $user, $config);
                         $url = $feedBase . '?key=' . rawurlencode((string) $f['token']);
                         if (($f['format'] ?? 'csv') !== 'csv') { $url .= '&format=' . rawurlencode((string) $f['format']); }
                         $formula = '=IMPORTDATA("' . $url . '")';
-                        $what = t($shapes[$f['shape']] ?? (string) $f['shape']) . ' · ' . t($ranges[$f['range_key']] ?? (string) $f['range_key']);
-                        if (($f['shape'] ?? '') === 'series') { $what .= ' · ' . t((string) $f['granularity']); }
+                        $what = t($shapes[$f['shape']] ?? (string) $f['shape']) . ', ' . t($ranges[$f['range_key']] ?? (string) $f['range_key']);
+                        if (($f['shape'] ?? '') === 'series') { $what .= ', ' . t((string) $f['granularity']); }
                     ?>
                     <tr>
                         <td>

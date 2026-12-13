@@ -3,7 +3,7 @@
 /**
  * One-click Meta connect: a single OAuth against ONE app-wide Meta App (stored in allstat_settings),
  * then auto-discovery of the user's Facebook Pages (+ linked Instagram accounts) and Ad accounts via
- * the Graph API, so the admin just ticks which assets to attach — no per-connection form filling.
+ * the Graph API, so the admin just ticks which assets to attach – no per-connection form filling.
  *
  * Flow: meta-connect.php (start) → facebook OAuth → oauth-callback.php (flow=meta_bulk branch) →
  *       allstat_meta_exchange_and_discover() → meta-select.php → allstat_meta_create_connections().
@@ -42,7 +42,7 @@ function allstat_meta_save_app(PDO $pdo, array $config, string $appId, string $a
 }
 
 /**
- * Requested OAuth scopes — editable in settings (meta.scopes) so you can request only the
+ * Requested OAuth scopes – editable in settings (meta.scopes) so you can request only the
  * permissions your Meta App actually has enabled (a missing one makes Facebook reject ALL at once).
  */
 function allstat_meta_scopes(PDO $pdo): string

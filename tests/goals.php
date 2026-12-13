@@ -260,6 +260,20 @@ try {
     $year = $save(1, 'visits', 0, 'year:2026', '36500');
     $ev = $eval($year['id']);
     check($ev['periodDays'] === 365 && $ev['actual'] === 3900.0 && $ev['status'] !== 'no_data', 'roční cíl sčítá všechny dny roku s daty');
+    // Roční cíl řídké metriky: loni objednávky jen každý pátý den (20 % dní), ale v každém měsíci, na jaře víc.
+    // Tvar po měsících: sezónní tempo se použije, uvnitř měsíce rovnoměrně.
+    $conv = $pdo->prepare('INSERT INTO metrics_daily (domain_id, metric_date, visits, new_users, clicks, impressions, conversions, revenue) VALUES (1, ?, 100, 0, 0, 0, ?, 0)
+        ON DUPLICATE KEY UPDATE conversions = VALUES(conversions)');
+    for ($d = new DateTimeImmutable('2025-01-01'); $d <= new DateTimeImmutable('2025-12-31'); $d = $d->modify('+1 day')) {
+        $m = (int) $d->format('n');
+        $conv->execute([$d->format('Y-m-d'), ((int) $d->format('z')) % 5 === 0 ? ($m >= 3 && $m <= 6 ? 10 : 2) : 0]);
+    }
+    $yearConv = $save(1, 'key_events', 0, 'year:2026', '500');
+    $ev = $eval($yearConv['id']);
+    check($ev['method'] === 'seasonal', 'roční cíl řídké metriky (loni 20 % dní s objednávkou): sezónní tempo po měsících, ne rovnoměrně');
+    $w = allstat_goal_seasonal_weights($pdo, 1, allstat_goal_source_ctx(allstat_goal_metrics()['key_events'], null), 'key_events', new DateTimeImmutable('2026-01-01'), new DateTimeImmutable('2026-12-31'));
+    check($w !== null && (abs($w['2026-04-01'] - $w['2026-04-30']) < 1e-12 && $w['2026-04-01'] > $w['2026-01-01']), 'uvnitř měsíce stejná váha, jaro víc než leden');
+    $pdo->prepare('DELETE FROM allstat_goals WHERE id = ?')->execute([$yearConv['id']]);
 
     echo "Přehled (karta Plnění cílů)\n";
     $dash = allstat_goals_dashboard($pdo, 1, $today);

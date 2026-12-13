@@ -118,8 +118,8 @@ $ytPercentMeters = static fn (array $rows): array => array_map(static fn (array 
 <?php if (!empty($ytC['hasData'])): ?>
 <section class="card card-clip" id="vsechna-videa">
     <?= allstat_ui_card_head(t('Všechna videa podle playlistů'), '', h(t('{videos} videí, {playlists} playlistů', ['videos' => allstat_number((int) $ytC['count']), 'playlists' => (int) $ytC['playlistCount']])
-        . ((int) $ytC['multiCount'] > 0 ? ' · ' . t('{count} videí je ve více playlistech, počítají se v každém z nich.', ['count' => (int) $ytC['multiCount']]) : '')
-        . ((int) $ytC['unassignedCount'] > 0 ? ' · ' . t('Videa mimo playlisty jsou ve skupině „Nezařazená".') : ''))) ?>
+        . ((int) $ytC['multiCount'] > 0 ? ', ' . t('{count} videí je ve více playlistech, počítají se v každém z nich.', ['count' => (int) $ytC['multiCount']]) : '')
+        . ((int) $ytC['unassignedCount'] > 0 ? ', ' . t('Videa mimo playlisty jsou ve skupině „Nezařazená".') : ''))) ?>
     <div class="table-wrap">
         <table class="table table-wide">
             <thead><tr><th scope="col"><?= h(t('Playlist (kategorie)')) ?></th><th class="col-num" scope="col"><?= h(t('Videí')) ?></th><th class="col-md" scope="col"><?= h(t('Zhlédnutí celkem')) ?></th><th class="col-md" scope="col"><?= h(t('Ø zhlédnutí / video')) ?></th><th class="col-sm" scope="col"><?= h(t('Sledovaný čas')) ?></th><th class="col-md" scope="col"><?= h(t('Ø doba (% videa)')) ?></th><th class="col-sm" scope="col"><?= h(t('Zapojení %')) ?></th><th class="col-md" scope="col"><?= h(t('Nejnovější video')) ?></th></tr></thead>
@@ -131,7 +131,7 @@ $ytPercentMeters = static fn (array $rows): array => array_map(static fn (array 
                     <td class="num"><?= h($g['viewsLabel']) ?></td>
                     <td class="num is-strong"><?= h(allstat_number((int) $g['avgViews'])) ?></td>
                     <td class="num"><?= h($g['watchLabel']) ?></td>
-                    <td class="num"><?= h($g['avgLabel']) ?><?= $g['avgPctLabel'] !== '—' ? ' <span class="is-muted">(' . h($g['avgPctLabel']) . ')</span>' : '' ?></td>
+                    <td class="num"><?= h($g['avgLabel']) ?><?= $g['avgPctLabel'] !== '–' ? ' <span class="is-muted">(' . h($g['avgPctLabel']) . ')</span>' : '' ?></td>
                     <td class="num"><?= h($g['engRateLabel']) ?></td>
                     <td class="num"><?= h($g['newest']) ?></td>
                 </tr>
@@ -141,7 +141,7 @@ $ytPercentMeters = static fn (array $rows): array => array_map(static fn (array 
     </div>
     <?php foreach ($ytC['groups'] as $g): ?>
     <details class="note">
-        <summary><?= allstat_icon('list', 'icon') ?><?= h($g['title']) ?> <small class="is-muted"><?= h(t('{videos} videí · {views} zhlédnutí · {watch} sledovaného času · Ø {avg} zhlédnutí na video', ['videos' => allstat_number((int) $g['count']), 'views' => $g['viewsLabel'], 'watch' => $g['watchLabel'], 'avg' => allstat_number((int) $g['avgViews'])])) ?></small><?= allstat_icon('chevron-down', 'note-chev') ?></summary>
+        <summary><?= allstat_icon('list', 'icon') ?><?= h($g['title']) ?> <small class="is-muted"><?= h(t('{videos} videí, {views} zhlédnutí, {watch} sledovaného času, Ø {avg} zhlédnutí na video', ['videos' => allstat_number((int) $g['count']), 'views' => $g['viewsLabel'], 'watch' => $g['watchLabel'], 'avg' => allstat_number((int) $g['avgViews'])])) ?></small><?= allstat_icon('chevron-down', 'note-chev') ?></summary>
         <div class="table-wrap">
             <table class="table table-wide">
                 <?= $ytHead ?>
@@ -179,7 +179,7 @@ $ytPercentMeters = static fn (array $rows): array => array_map(static fn (array 
     <?php endif; ?>
     <?php if (!empty($ytA['geo'])): $ytGeo = array_slice($ytA['geo'], 0, 12); $ytGeoTotal = array_sum(array_map(static fn ($r) => (float) ($r['value'] ?? 0), $ytA['geo'])); ?>
     <section class="card">
-        <?= allstat_ui_card_head(t('Publikum kanálu'), 'YouTube Analytics', h(t('Země (top {count}, zhlédnutí)', ['count' => count($ytA['geo'])]) . (($ytA['geoDate'] ?? '') !== '' ? ' · ' . t('geografie k {date}', ['date' => allstat_date_label($ytA['geoDate'])]) : ''))) ?>
+        <?= allstat_ui_card_head(t('Publikum kanálu'), 'YouTube Analytics', h(t('Země (top {count}, zhlédnutí)', ['count' => count($ytA['geo'])]) . (($ytA['geoDate'] ?? '') !== '' ? ', ' . t('geografie k {date}', ['date' => allstat_date_label($ytA['geoDate'])]) : ''))) ?>
         <div class="card-body"><?= allstat_ui_meters(array_map(static fn (array $r, float $w): array => [
             'label' => (string) $r['label'],
             'value' => allstat_number((int) $r['value']),
@@ -190,7 +190,7 @@ $ytPercentMeters = static fn (array $rows): array => array_map(static fn (array 
     <?php endif; ?>
     <?php if (!empty($ytA['age']) || !empty($ytA['gender'])): ?>
     <section class="card">
-        <?= allstat_ui_card_head(t('Věk a pohlaví diváků'), 'YouTube Analytics', h(t('% zhlédnutí') . (($ytA['demoDate'] ?? '') !== '' ? ' · ' . t('demografie k {date}', ['date' => allstat_date_label($ytA['demoDate'])]) : ''))) ?>
+        <?= allstat_ui_card_head(t('Věk a pohlaví diváků'), 'YouTube Analytics', h(t('% zhlédnutí') . (($ytA['demoDate'] ?? '') !== '' ? ', ' . t('demografie k {date}', ['date' => allstat_date_label($ytA['demoDate'])]) : ''))) ?>
         <div class="card-body grid">
             <?php if (!empty($ytA['age'])): ?><div class="meter"><span class="block-title"><?= h(t('Věk diváků (% zhlédnutí)')) ?></span><?= allstat_ui_meters($ytPercentMeters($ytA['age'])) ?></div><?php endif; ?>
             <?php if (!empty($ytA['gender'])): ?><?= allstat_ui_stack(t('Pohlaví diváků (% zhlédnutí)'), '', array_map(static fn (array $g): array => ['label' => (string) $g['label'], 'value' => allstat_percent((float) $g['value'], 1), 'share' => '', 'pct' => (float) $g['value']], $ytA['gender'])) ?><?php endif; ?>

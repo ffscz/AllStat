@@ -27,7 +27,7 @@ $end = allstat_sync_end_date();
 
 if ($mode === 'backfill') {
     // Single-shot providers (e.g. Clarity: ~3-day rolling window, 10 calls/day) can't be
-    // backfilled month-by-month — that would blow the daily call budget on the first run.
+    // backfilled month-by-month – that would blow the daily call budget on the first run.
     // Collapse the whole "history" into one incremental-style call and report it done.
     $recipe = allstat_sync_recipe((string) ($connection['provider_key'] ?? ''));
     if (is_array($recipe) && !empty($recipe['single_shot'])) {
@@ -109,7 +109,7 @@ $message = (string) $result['message'];
 $fresh = allstat_get_connection($pdo, $id);
 $q = !empty($fresh['quota_json']) ? json_decode((string) $fresh['quota_json'], true) : null;
 if (is_array($q) && isset($q['meta_usage_pct'])) {
-    $message .= t(' · Meta API limit: {pct} % využito (klouzavé 1h okno).', ['pct' => allstat_number((float) $q['meta_usage_pct'], 1)]);
+    $message .= t(' Meta API limit: {pct} % využito (klouzavé 1h okno).', ['pct' => allstat_number((float) $q['meta_usage_pct'], 1)]);
 }
 
 echo json_encode([

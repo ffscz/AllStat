@@ -329,7 +329,7 @@ if ($isGenericView) {
             'periodKeys' => $pv['periodKeys'] ?? [],
             'metrics' => $pv['metrics'],
             // Sledující celkem (followers_total) je stavová řada v jiném měřítku (tisíce vs. stovky
-            // denních interakcí) — do společného trend grafu se nedává, dlaždice má vlastní sparkline.
+            // denních interakcí) – do společného trend grafu se nedává, dlaždice má vlastní sparkline.
             'chartKeys' => array_values(array_diff(array_column($pv['metrics'], 'key'), ['followers_total', 'fans_total'])),
             // FB/IG mají „Trendy v čase" jako přehledné grafy per metrika (views/provider/_content_trends.php),
             // takže společný víceřádkový trend graf u nich vypínáme (byl nečitelný, 6 linek různých měřítek).
@@ -348,7 +348,7 @@ if ($isGenericView) {
     // name = služba (Facebook Pages), label = účet nebo stránka (název firmy).
     $pageTitle = (string) $selectedProvider['name'];
     $pageSubtitle = (string) $selectedProvider['label'];
-    $pageCrumbs = [$overviewCrumb, ['label' => $selectedProvider['name'] . ' · ' . $selectedProvider['label'], 'href' => null]];
+    $pageCrumbs = [$overviewCrumb, ['label' => $selectedProvider['name'] . ', ' . $selectedProvider['label'], 'href' => null]];
 } elseif ($isAdsView) {
     $pageTitle = t('Reklama napříč platformami');
     $pageSubtitle = t('Útrata, výkon a konverze reklamních účtů vedle sebe, se srovnáním s GA4');
@@ -358,7 +358,7 @@ if ($isGenericView) {
     $pageCrumbs = [$overviewCrumb, ['label' => $pageTitle, 'href' => null]];
 } elseif ($isGrowthView) {
     $pageTitle = t('Přehled');
-    $growthSubtitleFor = static fn (string $range): string => t('Jak rostou kanály webu {url} · uzavřené měsíce {range}', ['url' => $data['domain']['url'] ?? '', 'range' => $range]);
+    $growthSubtitleFor = static fn (string $range): string => t('Jak rostou kanály webu {url}, uzavřené měsíce {range}', ['url' => $data['domain']['url'] ?? '', 'range' => $range]);
     $pageSubtitle = $growthSubtitleFor((string) ($growth['window']['rangeLabel'] ?? ''));
     // Podtitul drží výšku nejdelší varianty (3, 6, 12 měsíců), takže se po přepnutí období nezalomí jinak a obsah pod ním neposkočí.
     $pageSubtitleSizers = array_map(static fn (int $n): string => $growthSubtitleFor((string) allstat_growth_window($n)['rangeLabel']), [3, 6, 12]);

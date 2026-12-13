@@ -118,8 +118,9 @@ $lineToken = static fn (string $color): string => '--src-' . match ($color) {
     'linkedin' => 'li', 'instagram' => 'ig', 'bing' => 'bw', 'gbp' => 'gb', 'seznam' => 'sz', 'leadhub' => 'lh', 'ecomail' => 'ec', default => 'ma',
 } . '-fg';
 
-// Souhrnné dlaždice.
-$states = array_count_values(array_column($growth['channels'], 'growthState'));
+// Souhrnné dlaždice: stavové kanály (Seznam Webmaster, počet stránek v indexu) do nich nevstupují, stejně jako do žebříčku.
+$rankedChannels = array_values(array_filter($growth['channels'], static fn (array $c): bool => empty($c['state'])));
+$states = array_count_values(array_column($rankedChannels, 'growthState'));
 $upCount = $states['up'] ?? 0;
 $kpiParts = [];
 if (!empty($states['down'])) { $kpiParts[] = tn($states['down'], '{count} klesá', '{count} klesají', '{count} klesá'); }
@@ -154,18 +155,18 @@ $spendCurrencies = array_keys($spendBy);
     <div class="grid grid-kpis">
         <div class="card kpi">
             <span class="metric-label"><?= h(t('Kanály v růstu')) ?></span>
-            <span class="metric-value"><?= h(allstat_number($upCount)) ?><span class="metric-unit"> <?= h(t('z {count}', ['count' => allstat_number(count($growth['channels']))])) ?></span></span>
-            <span class="metric-note ellipsis"><?= h($kpiParts ? implode(' · ', $kpiParts) : t('Všechny kanály rostou')) ?></span>
+            <span class="metric-value"><?= h(allstat_number($upCount)) ?><span class="metric-unit"> <?= h(t('z {count}', ['count' => allstat_number(count($rankedChannels))])) ?></span></span>
+            <span class="metric-note ellipsis"><?= h($kpiParts ? implode(', ', $kpiParts) : t('Všechny kanály rostou')) ?></span>
         </div>
         <div class="card kpi"<?= $best ? ' title="' . h($growthTitle($best)) . '"' : '' ?>>
             <span class="metric-label"><?= h(t('Nejrychleji roste')) ?></span>
             <span class="metric-value <?= $best ? 'is-up' : 'is-muted' ?>"><?= h($best ? allstat_growth_pct($best['growth']) : '–') ?></span>
-            <span class="metric-note ellipsis"><?= h($best ? $best['name'] . ' · ' . $accountOf($best) : t('Žádný kanál výrazně neroste')) ?></span>
+            <span class="metric-note ellipsis"><?= h($best ? $best['name'] . ', ' . $accountOf($best) : t('Žádný kanál výrazně neroste')) ?></span>
         </div>
         <div class="card kpi"<?= $worst ? ' title="' . h($growthTitle($worst)) . '"' : '' ?>>
             <span class="metric-label"><?= h(t('Nejvíc klesá')) ?></span>
             <span class="metric-value <?= $worst ? 'is-down' : 'is-muted' ?>"><?= h($worst ? allstat_growth_pct($worst['growth']) : '–') ?></span>
-            <span class="metric-note ellipsis"><?= h($worst ? $worst['name'] . ' · ' . $accountOf($worst) : t('Žádný kanál výrazně neklesá')) ?></span>
+            <span class="metric-note ellipsis"><?= h($worst ? $worst['name'] . ', ' . $accountOf($worst) : t('Žádný kanál výrazně neklesá')) ?></span>
         </div>
         <div class="card kpi">
             <span class="metric-label"><?= h(t('Útrata za reklamu za {month}', ['month' => $lastMonth])) ?></span>
@@ -173,7 +174,7 @@ $spendCurrencies = array_keys($spendBy);
                 <span class="metric-value"><?= h(allstat_number($spendBy[$spendCurrencies[0]])) ?><span class="metric-unit"> <?= h($spendCurrencies[0]) ?></span></span>
                 <span class="metric-note ellipsis"><?php
                     $others = array_map(static fn (string $cur): string => '+ ' . allstat_number($spendBy[$cur]) . ' ' . $cur, array_slice($spendCurrencies, 1));
-                    echo h(implode(' · ', array_merge(
+                    echo h(implode(', ', array_merge(
                         [count($adChannels) === 1 ? $adChannels[0]['name'] : tn(count($adChannels), '{count} účet', '{count} účty', '{count} účtů')],
                         $others,
                         [tn((int) $adClicks, '{count} kliknutí', '{count} kliknutí', '{count} kliknutí')]
@@ -220,7 +221,7 @@ $spendCurrencies = array_keys($spendBy);
                             </div>
                             <?= allstat_icon('chevron-right', 'channel-chev') ?>
                         </div>
-                        <div class="channel-meta"><span class="ellipsis" title="<?= h(trim($metaText . '. ' . $metaTitle, ' .')) ?>"><?= h($metaText) ?></span><span><?= h(t('Růst · {period}', ['period' => $periodWord])) ?></span></div>
+                        <div class="channel-meta"><span class="ellipsis" title="<?= h(trim($metaText . '. ' . $metaTitle, ' .')) ?>"><?= h($metaText) ?></span><span><?= h(t('Růst za {period}', ['period' => $periodWord])) ?></span></div>
                         <div class="channel-value">
                             <span class="metric-value"><?= $shownValue === null ? '–' : h(allstat_number($shownValue)) ?></span>
                             <span class="badge <?= $bTone ?>" title="<?= h($growthTitle($c)) ?>"><?= $bDir !== '' ? $tri($bDir) : '' ?><?php if ($bSr !== ''): ?><span class="sr-only"><?= h($bSr) ?></span><?php endif; ?><span><?= h($bText) ?></span></span>
@@ -255,7 +256,7 @@ $spendCurrencies = array_keys($spendBy);
                                     <span class="stat-value"><?= h(allstat_number($f['current'])) ?><small class="<?= $f['diff'] > 0 ? 'is-up' : ($f['diff'] < 0 ? 'is-down' : 'is-muted') ?>"><?= h($fPct) ?></small></span>
                                 </div>
                             <?php elseif ($onlyCurrent): ?>
-                                <div title="<?= h(t('Dny s daty za {month}', ['month' => $currentMonth]) . '. ' . t('Kanál je napojený od tohoto měsíce. Růst se ukáže po prvním uzavřeném měsíci.')) ?>">
+                                <div title="<?= h(t('Dny s daty za {month}', ['month' => $currentMonth]) . '. ' . t('Za uzavřené měsíce období kanál nemá data. Růst se ukáže po prvním uzavřeném měsíci s daty.')) ?>">
                                     <span class="stat-label ellipsis"><?= h(t('Dny s daty')) ?></span>
                                     <span class="stat-value"><?= h(t('{days} z {expected}', ['days' => (int) $c['current']['days'], 'expected' => (int) $c['current']['expected']])) ?></span>
                                 </div>

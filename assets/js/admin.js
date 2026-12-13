@@ -364,7 +364,7 @@
         });
     }
 
-    // Reporty: stránkování vstupních stránek přes AJAX — server vrací jen JSON té jedné tabulky
+    // Reporty: stránkování vstupních stránek přes AJAX – server vrací jen JSON té jedné tabulky
     // (reports.php?partial=landing_pages, 2 SQL dotazy), takže se nepřekresluje celá stránka
     // a hlavně se neztratí zvolená záložka. Bez JS fungují odkazy dál (fallback #tab-pages).
     function bindLandingPagesAjax() {
@@ -419,7 +419,7 @@
         card.querySelector('[data-lp-perpage]')?.addEventListener('change', () => { load(1); });
     }
 
-    // Reporty: záložky sekcí — filtrují karty podle data-report-tab, volba se drží v URL hashi
+    // Reporty: záložky sekcí – filtrují karty podle data-report-tab, volba se drží v URL hashi
     // (#tab-…), takže přežije reload i sdílení odkazu. „Vše" ukazuje kompletní report.
     function bindReportTabs() {
         const nav = document.querySelector('[data-report-tabs]');
@@ -437,7 +437,7 @@
             cards.forEach((card) => {
                 card.hidden = key !== 'all' && card.dataset.reportTab !== key;
             });
-            // Prázdný .report-grid by nechal v layoutu dvojitou mezeru — schovat i obal.
+            // Prázdný .report-grid by nechal v layoutu dvojitou mezeru – schovat i obal.
             document.querySelectorAll('.report-grid').forEach((grid) => {
                 grid.hidden = ![...grid.children].some((child) => !child.hidden);
             });

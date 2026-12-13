@@ -33,12 +33,12 @@ $fmtWidths = allstat_ui_widths($fmtValues);
     <div class="card-body">
         <?= allstat_ui_meters(array_map(static fn (array $f, int $v, float $w): array => [
             'label' => $f['label'],
-            'extraHtml' => ' <span class="is-muted">· ' . h(tn((int) $f['count'], '{count} příspěvek', '{count} příspěvky', '{count} příspěvků')) . '</span>',
+            'extraHtml' => ' <span class="is-muted">(' . h(tn((int) $f['count'], '{count} příspěvek', '{count} příspěvky', '{count} příspěvků')) . ')</span>',
             'value' => allstat_number($v),
             'share' => $fmtTotal > 0 ? allstat_percent(round($v / $fmtTotal * 100), 0) : '',
             'width' => $w,
             'noteHtml' => h(t('Ø zapojení {value} na příspěvek', ['value' => allstat_number((float) $f['avgEngagement'], 1)]))
-                . ((int) $f['reach'] > 0 ? ' · ' . h(t('dosah {value}', ['value' => allstat_number((int) $f['reach'])])) : ''),
+                . ((int) $f['reach'] > 0 ? ', ' . h(t('dosah {value}', ['value' => allstat_number((int) $f['reach'])])) : ''),
         ], $fmtRows, $fmtValues, $fmtWidths)) ?>
     </div>
 </section>

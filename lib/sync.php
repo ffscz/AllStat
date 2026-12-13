@@ -384,7 +384,7 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
         $offset += $pageLimit;
     } while (count($rows) === $pageLimit && $offset < $rowCount);
 
-    // 4) Geography (date × country × region) — bounded, ~tens of rows/day
+    // 4) Geography (date × country × region) – bounded, ~tens of rows/day
     $geo = $report([
         'dateRanges' => [['startDate' => $startDate, 'endDate' => $endDate]],
         'dimensions' => [['name' => 'date'], ['name' => 'country'], ['name' => 'region']],
@@ -438,7 +438,7 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
             $eventCount++;
         }
     } catch (Throwable) {
-        // keyEvents metric may be unavailable on some properties — skip events, keep the rest.
+        // keyEvents metric may be unavailable on some properties – skip events, keep the rest.
     }
 
     // 5b) Trychtýře: eventy z AKTIVNÍCH trychtýřů webu rozpadlé podle kanálu / zdroje / média / kampaně
@@ -519,7 +519,7 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
             }
         }
     } catch (Throwable) {
-        // sessionSource or the regexp filter may be unsupported on some setups — skip AI, keep the rest.
+        // sessionSource or the regexp filter may be unsupported on some setups – skip AI, keep the rest.
     }
 
     // 7) Concrete referrers (date × sessionSource, medium = referral) → referrers_daily.
@@ -555,7 +555,7 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
             $referrerCount++;
         }
     } catch (Throwable) {
-        // sessionMedium filter may be unsupported on some setups — skip referrers, keep the rest.
+        // sessionMedium filter may be unsupported on some setups – skip referrers, keep the rest.
     }
 
     // 8) Device category (date × deviceCategory) → device_daily. Bounded, ~3-4 rows/day.
@@ -585,7 +585,7 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
             $deviceCount++;
         }
     } catch (Throwable) {
-        // deviceCategory may be unsupported on some setups — skip devices, keep the rest.
+        // deviceCategory may be unsupported on some setups – skip devices, keep the rest.
     }
 
     // 9) All pages (date × pagePath, paginated) → pages_daily. Same paging as landing pages.
@@ -624,7 +624,7 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
             $offset += $pageLimit;
         } while (count($rows) === $pageLimit && $offset < $rowCount);
     } catch (Throwable) {
-        // pagePath may be unsupported on some setups — skip all-pages, keep the rest.
+        // pagePath may be unsupported on some setups – skip all-pages, keep the rest.
     }
 
     // 10) UTM campaigns (date × campaign × source × medium × landingPage) → utm_daily. Lets the
@@ -672,7 +672,7 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
             $offset += $pageLimit;
         } while (count($rows) === $pageLimit && $offset < $rowCount);
     } catch (Throwable) {
-        // UTM dimensions unsupported on some setups — skip, keep the rest.
+        // UTM dimensions unsupported on some setups – skip, keep the rest.
     }
 
     // 11) E-commerce items (date × itemName) → items_daily. Only populated on e-commerce properties;
@@ -713,7 +713,7 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
             $offset += $pageLimit;
         } while (count($rows) === $pageLimit && $offset < $rowCount);
     } catch (Throwable) {
-        // itemName / item metrics unavailable on non-ecommerce properties — skip items, keep the rest.
+        // itemName / item metrics unavailable on non-ecommerce properties – skip items, keep the rest.
     }
 
     // 12) Demographics (date × age × gender) → demographics_daily. Needs Google Signals; GA4 thresholds

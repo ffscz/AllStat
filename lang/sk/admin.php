@@ -490,7 +490,7 @@ return [
     'Vyberte web i zdroj dat.' => 'Vyberte web aj zdroj dát.',
     'Analýza' => 'Analýza',
     'Správa' => 'Správa',
-    'Data aktuální · {time}' => 'Dáta aktuálne · {time}',
+    'Data aktuální, {time}' => 'Dáta aktuálne, {time}',
     'Postranní panel' => 'Bočný panel',
     'Spravovat weby' => 'Spravovať weby',
     'Drobečková navigace' => 'Navigačná cesta',

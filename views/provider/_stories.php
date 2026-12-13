@@ -15,7 +15,7 @@ $stT = $socialStories['totals'] ?? [];
         <div class="stats">
             <div><span class="stat-label"><?= h(t('Dosah')) ?></span><span class="stat-value num"><?= h($stT['reachLabel'] ?? '0') ?></span></div>
             <div><span class="stat-label"><?= h(t('Zobrazení')) ?></span><span class="stat-value num"><?= h($stT['viewsLabel'] ?? '0') ?></span></div>
-            <div><span class="stat-label"><?= h(t('Odpovědi')) ?> · <?= h(t('Navigace')) ?></span><span class="stat-value num"><?= h($stT['repliesLabel'] ?? '0') ?> · <?= h($stT['navigationLabel'] ?? '0') ?></span></div>
+            <div><span class="stat-label"><?= h(t('Odpovědi')) ?>, <?= h(t('Navigace')) ?></span><span class="stat-value num"><?= h($stT['repliesLabel'] ?? '0') ?>, <?= h($stT['navigationLabel'] ?? '0') ?></span></div>
         </div>
         <?php endif; ?>
         <?php if (!empty($socialStories['rows'])): ?>

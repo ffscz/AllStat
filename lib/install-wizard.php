@@ -1366,13 +1366,13 @@ function installer_page_start(string $title, string $version): void
         . '<script nonce="' . h(installer_nonce()) . '">try{document.documentElement.dataset.theme=localStorage.getItem("allstat-theme")||"light"}catch(e){document.documentElement.dataset.theme="light"}</script>'
         . installer_stylesheets() . '</head><body><div class="wizard">'
         . '<div class="wizard-top"><span class="logo"><svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="13" width="4.5" height="8" rx="1.5" fill="currentColor" opacity=".45"/><rect x="9.75" y="7" width="4.5" height="14" rx="1.5" fill="currentColor" opacity=".7"/><rect x="16.5" y="3" width="4.5" height="18" rx="1.5" fill="currentColor"/></svg><span class="logo-name">AllStat</span></span>'
-        . '<span class="wizard-ver">' . h(t('Instalace')) . ($version !== '' ? ' · ' . h(t('verze {version}', ['version' => $version])) : '') . ' · ' . installer_doc_link('pruvodce', t('Návod')) . '</span></div>'
-        . '<p class="wizard-langs">' . implode(' · ', $langLinks) . '</p>';
+        . '<span class="wizard-ver">' . h(t('Instalace')) . ($version !== '' ? ', ' . h(t('verze {version}', ['version' => $version])) : '') . ', ' . installer_doc_link('pruvodce', t('Návod')) . '</span></div>'
+        . '<p class="wizard-langs">' . implode(', ', $langLinks) . '</p>';
 }
 
 function installer_page_end(): void
 {
-    echo '<footer>' . h(t('AllStat · instalátor se po dokončení uzamkne')) . '</footer></div></body></html>';
+    echo '<footer>' . h(t('AllStat: instalátor se po dokončení uzamkne')) . '</footer></div></body></html>';
 }
 
 function installer_page_message(string $title, string $bodyHtml, string $version): void

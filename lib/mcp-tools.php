@@ -1883,7 +1883,7 @@ function allstat_mcp_tool_get_overview(PDO $pdo, array $config, array $a): array
         foreach ($data['kpis'] as &$kpi) {
             if (in_array(strtoupper((string) $kpi['provider']), $missingUpper, true)) {
                 $kpi['value'] = null;
-                $kpi['display'] = '—';
+                $kpi['display'] = '–';
                 $kpi['change_pct'] = null;
                 $kpi['trend'] = 'none';
                 $kpi['unavailable'] = 'Web nemá napojený zdroj ' . $labels[strtolower((string) $kpi['provider'])] . '.';
@@ -2305,7 +2305,7 @@ function allstat_mcp_tool_get_source_metrics(PDO $pdo, array $config, array $a):
             $data['campaigns'] = array_map(static fn (array $c): array => [
                 'name' => allstat_mcp_tool_sanitize($c['name']), 'spend' => $c['spendLabel'], 'conversions' => $c['conversionsLabel'],
                 'roas' => $c['roasLabel'], 'cpa' => $c['cpaLabel'], 'ctr' => $c['ctrLabel'], 'cpc' => $c['cpcLabel'],
-                'goal' => $c['goalLabel'] !== '' ? $c['goalLabel'] : '—',
+                'goal' => $c['goalLabel'] !== '' ? $c['goalLabel'] : '–',
                 'active_from' => $c['runFrom'] !== '' ? $c['runFrom'] : null,
                 'active_to' => $c['runTo'] !== '' ? $c['runTo'] : null,
                 'active_days' => $c['runDays'] > 0 ? $c['runDays'] : null,

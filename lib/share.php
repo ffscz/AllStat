@@ -5,7 +5,7 @@
  * view (overview / FB / IG / Meta Ads / Clarity) for the chosen period, as Markdown (default) or JSON.
  * The user generates a link in the (authenticated) dashboard and pastes it into an AI (ChatGPT / Gemini /
  * Claude); the AI fetches the public URL and gets a clean, structured report + auto-findings to analyse.
- * Security: the token is the only access control — 48 random hex chars, expires in minutes, scoped to one
+ * Security: the token is the only access control – 48 random hex chars, expires in minutes, scoped to one
  * domain + view + range, exposes only aggregated analytics (no credentials/tokens).
  */
 
@@ -23,7 +23,7 @@ function allstat_share_create(PDO $pdo, int $domainId, int $viewSourceId, string
     $token = allstat_share_token();
     $ttlMinutes = max(1, min(15, $ttlMinutes)); // max 15 min, token je jediná ochrana, krátká platnost = nižší expozice
     $format = in_array($format, ['md', 'json'], true) ? $format : 'md';
-    // Validate granularity INLINE (don't call allstat_normalize_granularity from repository.php — the admin
+    // Validate granularity INLINE (don't call allstat_normalize_granularity from repository.php – the admin
     // _bootstrap that runs share-create.php does NOT load repository.php, so that would be undefined).
     // 'growth' = report pohledu Růst kanálů (start/end = okno uzavřených měsíců), bez změny schématu tabulky.
     // 'ads' = report pohledu Reklamy (srovnání reklamních platforem webu), také bez změny schématu.
@@ -80,7 +80,7 @@ function allstat_md_table(array $cols, array $rows): string
 }
 
 /**
- * Weekly trend section from provider_metrics_daily (Meta / IG / Ads) — buckets daily metric values into
+ * Weekly trend section from provider_metrics_daily (Meta / IG / Ads) – buckets daily metric values into
  * ISO weeks so the AI sees the trajectory (growing / declining), not just a single total. $keyLabels maps
  * metric_key => column label. Returns a section array, or null when there's no data.
  */
@@ -166,12 +166,12 @@ function allstat_share_best_slots(?array $heatmap, int $limit = 6): array
         $s['day'], $s['slot'],
         allstat_number($s['count']) . ($s['count'] < 2 ? ' (malý vzorek)' : ''),
         allstat_number($s['avg'], 1),
-        $maxAvg > 0 ? (string) (int) round($s['avg'] / $maxAvg * 100) : '—',
+        $maxAvg > 0 ? (string) (int) round($s['avg'] / $maxAvg * 100) : '–',
     ], array_slice($slots, 0, max(1, $limit)));
 }
 
 /**
- * Tailored, expert-level AI instruction per view type — a paid-media specialist reads ads differently than
+ * Tailored, expert-level AI instruction per view type – a paid-media specialist reads ads differently than
  * an SEO/analytics consultant reads GA4/GSC or a social manager reads FB/IG. Each sets the right expert role
  * and the domain-specific problems to hunt for.
  */
@@ -220,20 +220,20 @@ function allstat_share_org_context(PDO $pdo, int $domainId): string
 }
 
 /**
- * Sdílená metodika čtení reportu — připojuje se ke každému promptu. Řeší chyby, které AI nad reportem
+ * Sdílená metodika čtení reportu – připojuje se ke každému promptu. Řeší chyby, které AI nad reportem
  * reálně dělaly: míchání metrik s různým rozsahem (úroveň stránky vs. součty přes příspěvky), čtení
- * „—" jako nuly a ignorování definic ve sloupci „Co přesně měří".
+ * „–" jako nuly a ignorování definic ve sloupci „Co přesně měří".
  */
 function allstat_share_methodology(): string
 {
     return "JAK ČÍST REPORT: Vyhodnocuj výhradně období z řádku „Období\" v Kontextu; sekce „Srovnání s předchozím obdobím\" porovnává celé kalendářní měsíce s předchozími celými měsíci, rozběhnutý měsíc se stejnými dny minulého měsíce a jiná období se stejně dlouhým obdobím těsně před ním. "
-        . "Sloupec „Co přesně měří\" u metrik uvádí zdroj, definici a jmenovatel — řiď se jím: metriky „úroveň celé stránky\" a „součty přes příspěvky\" mají různý rozsah a nesmí se kombinovat v jednom výpočtu ani zaměňovat. "
-        . "Pomlčka „—\" znamená nedostupné/neměřené, ne nulu. Než prohlásíš metriku za chybějící, projdi celý report, může být v jiné sekci. Kde data reálně chybí, napiš přesně, co a jak doměřit. "
+        . "Sloupec „Co přesně měří\" u metrik uvádí zdroj, definici a jmenovatel – řiď se jím: metriky „úroveň celé stránky\" a „součty přes příspěvky\" mají různý rozsah a nesmí se kombinovat v jednom výpočtu ani zaměňovat. "
+        . "Pomlčka „–\" znamená nedostupné/neměřené, ne nulu. Než prohlásíš metriku za chybějící, projdi celý report, může být v jiné sekci. Kde data reálně chybí, napiš přesně, co a jak doměřit. "
         . "Neúplné týdny a měsíce (v tabulkách označené „neúplný\") a dny bez dat (viz Upozornění a řádek „Data k dispozici do\" v Kontextu) nesrovnávej s celými; nejsou to poklesy.";
 }
 
 /**
- * Povinná struktura výstupu analýzy — připojuje se ke každému promptu. Exekutivní shrnutí (top 5 pozitiv,
+ * Povinná struktura výstupu analýzy – připojuje se ke každému promptu. Exekutivní shrnutí (top 5 pozitiv,
  * top 5 slabin, prioritní kroky) PŘED detailním rozborem: čtenář reportu je vedení/tým, který potřebuje
  * závěry na začátku; detail slouží k obhajobě závěrů. Každé hodnocení musí citovat číslo z reportu,
  * ať je výsledek profesionální a PRAVDIVÝ (žádná dojmologie, žádná vymyšlená čísla).
@@ -241,8 +241,8 @@ function allstat_share_methodology(): string
 function allstat_share_output_format(): string
 {
     return "STRUKTURA TVÉ ANALÝZY (dodrž pořadí):\n"
-        . "1. SHRNUTÍ — nejdřív „Top 5: co funguje\" (každý bod = konkrétní metrika + číslo z reportu + proč je to dobře), pak „Top 5: nejslabší místa\" (stejně konkrétně), pak „Prioritní doporučení\" (3–5 kroků seřazených podle dopadu, u každého co přesně udělat a co tím zlepšíme).\n"
-        . "2. ROZBOR PO METRIKÁCH — projdi jednotlivé sekce reportu; u každé řekni hodnocení (pozitivní/negativní/neutrální), oporu v číslech a srovnání (benchmark, předchozí období, vlastní průměr).\n"
+        . "1. SHRNUTÍ – nejdřív „Top 5: co funguje\" (každý bod = konkrétní metrika + číslo z reportu + proč je to dobře), pak „Top 5: nejslabší místa\" (stejně konkrétně), pak „Prioritní doporučení\" (3–5 kroků seřazených podle dopadu, u každého co přesně udělat a co tím zlepšíme).\n"
+        . "2. ROZBOR PO METRIKÁCH – projdi jednotlivé sekce reportu; u každé řekni hodnocení (pozitivní/negativní/neutrální), oporu v číslech a srovnání (benchmark, předchozí období, vlastní průměr).\n"
         . "3. Každé tvrzení musí jít dohledat v reportu (cituj hodnotu). Nesměšuj pochvaly a výtky dohromady, drž strukturu. Piš česky.";
 }
 
@@ -259,15 +259,15 @@ function allstat_share_benchmark_section(string $network, array $ctx): ?array
     $followers = (float) ($ctx['followers'] ?? 0);
     $posts = (int) ($ctx['posts'] ?? 0);
     $engagement = (float) ($ctx['engagement'] ?? 0);
-    $pct = static fn (?float $v): string => $v === null ? '—' : allstat_number($v, 2) . ' %';
+    $pct = static fn (?float $v): string => $v === null ? '–' : allstat_number($v, 2) . ' %';
     // Engagement na sledujícího na příspěvek (definice Rival IQ): (engagement / počet příspěvků) / sledující.
     $erFollower = ($followers > 0 && $posts > 0) ? $engagement / $posts / $followers * 100 : null;
 
     $rows = match ($network) {
         'linkedin' => [
             ['Míra zapojení na zobrazení (naše = bez prokliků)', $pct($ctx['engRate'] ?? null), 'medián 5,10 %, p75 8,61 %', 'Oktopost B2B LinkedIn Benchmark, Q1 2026 (přesný jmenovatel zdroj neuvádí, ber orientačně)'],
-            ['Zobrazení na příspěvek', $posts > 0 ? allstat_number((float) ($ctx['impressions'] ?? 0) / $posts, 0) : '—', 'medián 927', 'Oktopost Q1 2026'],
-            ['Engagement na příspěvek', $posts > 0 ? allstat_number($engagement / $posts, 1) : '—', 'medián 51', 'Oktopost Q1 2026'],
+            ['Zobrazení na příspěvek', $posts > 0 ? allstat_number((float) ($ctx['impressions'] ?? 0) / $posts, 0) : '–', 'medián 927', 'Oktopost Q1 2026'],
+            ['Engagement na příspěvek', $posts > 0 ? allstat_number($engagement / $posts, 1) : '–', 'medián 51', 'Oktopost Q1 2026'],
             ['Růst sledujících za měsíc', $pct(($followers > 0 && ($ctx['periodDays'] ?? 0) > 0 && ($ctx['newFollows'] ?? null) !== null) ? ((float) $ctx['newFollows'] / (float) $ctx['periodDays'] * 30.44) / $followers * 100 : null), 'medián 1,16 % měsíčně', 'Oktopost Q1 2026'],
         ],
         'instagram' => [
@@ -289,7 +289,7 @@ function allstat_share_benchmark_section(string $network, array $ctx): ?array
 }
 
 /**
- * Cross-provider můstek: co o dané sociální síti říká WEB (GA4 data téhož domain_id) — skutečné příchody
+ * Cross-provider můstek: co o dané sociální síti říká WEB (GA4 data téhož domain_id) – skutečné příchody
  * (sessions podle referreru), UTM označený provoz a konverze. Uzavírá díru „síť hlásí prokliky, ale nikdo
  * neví, kolik lidí reálně dorazilo": clickCount sítí počítá i interní kliky (rozbalit text, jméno stránky),
  * GA4 session je skutečný příchod. Vrací null, když web nemá GA4 data za období (sekce se vynechá).
@@ -323,7 +323,7 @@ function allstat_share_web_from_network(PDO $pdo, int $domainId, string $network
             $rows[] = ['Referrer ' . $r['source'], allstat_number((int) $r['s']), allstat_number((int) $r['c'])];
         }
         $rows[] = ['Celkem příchody z ' . $genitiv . ' (referrer)', allstat_number($sumS), allstat_number($sumC)];
-        // UTM označený provoz z téhle sítě — když chybí, je to samo o sobě zjištění (posty bez UTM).
+        // UTM označený provoz z téhle sítě – když chybí, je to samo o sobě zjištění (posty bez UTM).
         $utm = allstat_fetch_all($pdo, 'SELECT source, medium, campaign, SUM(sessions) s, SUM(conversions) c FROM utm_daily
             WHERE domain_id = ? AND metric_date BETWEEN ? AND ? AND source REGEXP ? GROUP BY source, medium, campaign ORDER BY s DESC LIMIT 10',
             [$domainId, $start, $end, $utmPattern]);
@@ -332,7 +332,7 @@ function allstat_share_web_from_network(PDO $pdo, int $domainId, string $network
                 $rows[] = ['UTM ' . $u['source'] . ' / ' . $u['medium'] . ' / ' . ((string) $u['campaign'] !== '' ? $u['campaign'] : '(bez kampaně)'), allstat_number((int) $u['s']), allstat_number((int) $u['c'])];
             }
         } else {
-            $rows[] = ['UTM označený provoz z ' . $genitiv, 'žádný (příspěvky nenesou UTM parametry)', '—'];
+            $rows[] = ['UTM označený provoz z ' . $genitiv, 'žádný (příspěvky nenesou UTM parametry)', '–'];
         }
         // Kontext: celý kanál Organic Social (všechny sítě dohromady, GA4 default channel grouping).
         $chan = allstat_fetch_one($pdo, "SELECT SUM(sessions) s, SUM(conversions) c FROM traffic_sources_daily
@@ -370,7 +370,7 @@ function allstat_share_instructions(string $providerKey, int $viewSourceId): str
 
         'overview' => "Jsi senior webový analytik a SEO konzultant (GA4 + Search Console). Níže jsou data jednoho webu za zvolené období. Najdi konkrétní SLABINY a příležitosti a navrhni prioritizované kroky. Zaměř se hlavně na:\n"
             . "- Kvalitu měření: měří se klíčové události (objednávky, registrace, poptávky, odeslané formuláře)? velký podíl „Přímá/Nepřiřazeno\" = ztracená atribuce; sedí GA4 vs GSC?\n"
-            . "- Strukturu návštěvnosti: závislost na jednom kanálu, slabý organic/social, poměr nových vs vracejících se, konkrétní odkazující weby (referrery) — kdo relevantní odkazuje a kdo by měl (partneři, média, odborné weby).\n"
+            . "- Strukturu návštěvnosti: závislost na jednom kanálu, slabý organic/social, poměr nových vs vracejících se, konkrétní odkazující weby (referrery) – kdo relevantní odkazuje a kdo by měl (partneři, média, odborné weby).\n"
             . "- Konverze a zapojení: konverzní poměr ke klíčovým událostem, čas na webu, míra zapojení, kde se ztrácí potenciál.\n"
             . "- SEO dotazy (GSC): vysoké imprese + NÍZKÉ CTR = lepší titulek/snippet; pozice 5–15 = „skoro první stránka\", kde stačí přitlačit.\n"
             . "- SEO stránky (GSC, sekce „Top stránky ve vyhledávání\"): KTERÉ URL se zobrazují a neklikají; spáruj dotazy se stránkami a navrhni, kterou stránku přepsat.\n"
@@ -382,25 +382,25 @@ function allstat_share_instructions(string $providerKey, int $viewSourceId): str
 
         'facebook_pages' => "Jsi social media stratég. Níže jsou data jedné Facebook stránky za období. Najdi slabiny a navrhni konkrétní zlepšení organického obsahu. Zaměř se na:\n"
             . "- Míru zapojení příspěvků (engagement ÷ dosah příspěvků), je zdravá? co ji sráží?\n"
-            . "- Dosah a jeho VÝVOJ v čase (klesá organický dosah? co se stalo v týdnech s propadem — viz „Vývoj po týdnech\").\n"
+            . "- Dosah a jeho VÝVOJ v čase (klesá organický dosah? co se stalo v týdnech s propadem – viz „Vývoj po týdnech\").\n"
             . "- Výkon podle typu obsahu (foto/video/reel/odkaz), co posílit a co utlumit; u malého týmu navrhni udržitelný mix, ne „točte denně video\".\n"
             . "- Frekvenci a NEJLEPŠÍ ČAS publikace (publikuje se konzistentně a ve správný čas?).\n"
             . "- Růst sledujících (noví vs. odhlášení) a sentiment reakcí (objevuje se 😡/😢 a u čeho?).\n"
             . "- Demografii publika (věk/pohlaví/města): odpovídá cílové skupině z Kontextu organizace? (Pozn.: datum snímku demografie je v Kontextu.)\n"
             . "- Srovnání se sekcí „Oborové benchmarky\": jsme nad/pod referencí? Respektuj definici metriky v prvním sloupci a poznámku o velikosti stránek.\n"
             . "- Sekci „Web z této sítě (GA4)\": kolik lidí z FB reálně došlo na web a kolik konvertovalo; chybí-li UTM, navrhni konvenci značení.\n"
-            . "Piš česky, stručně, v odrážkách, prioritizovaně, s konkrétními akcemi. Organický dosah FB dlouhodobě klesá — doporuč formáty, které to kompenzují, a jasné CTA na hlavní cíl webu z Kontextu organizace.",
+            . "Piš česky, stručně, v odrážkách, prioritizovaně, s konkrétními akcemi. Organický dosah FB dlouhodobě klesá – doporuč formáty, které to kompenzují, a jasné CTA na hlavní cíl webu z Kontextu organizace.",
 
         'instagram_business' => "Jsi expert na Instagram pro organizace. Níže jsou data jednoho IG účtu za období. Najdi slabiny a navrhni konkrétní zlepšení. Zaměř se na:\n"
-            . "- Dosah a míru zapojení NA PŘÍSPĚVEK (které příspěvky táhnou a proč — viz Top 5 a kompletní seznam).\n"
+            . "- Dosah a míru zapojení NA PŘÍSPĚVEK (které příspěvky táhnou a proč – viz Top 5 a kompletní seznam).\n"
             . "- UKLÁDÁNÍ (saved): nejsilnější signál užitečného obsahu; co lidé ukládají a čeho dělat víc.\n"
-            . "- Okruh: poměr dosahu u sledujících vs. nesledujících — objevuje účet nové publikum, nebo vaří ve vlastní bublině?\n"
+            . "- Okruh: poměr dosahu u sledujících vs. nesledujících – objevuje účet nové publikum, nebo vaří ve vlastní bublině?\n"
             . "- Formáty (Reels vs. foto vs. carousel): co má největší dosah na příspěvek; u malého týmu udržitelný mix.\n"
             . "- Frekvenci, konzistenci, nejlepší čas publikace; růst sledujících v čase.\n"
             . "- Demografii publika (věk/pohlaví/města): sedí na komunitu, kterou má organizace budovat?\n"
             . "- Srovnání se sekcí „Oborové benchmarky\": dosah vs. sledující, engagement na sledujícího, frekvence. Respektuj definici metriky v prvním sloupci.\n"
             . "- Sekci „Web z této sítě (GA4)\": kolik lidí z IG reálně došlo na web (link in bio, stories odkazy) a kolik konvertovalo; chybí-li UTM, navrhni konvenci.\n"
-            . "Piš česky, stručně, v odrážkách, prioritizovaně, s konkrétními akcemi. Pozn.: IG přes API nedává typy reakcí ani profilové návštěvy — kde data chybí, řekni, co sledovat přímo v aplikaci Instagram.",
+            . "Piš česky, stručně, v odrážkách, prioritizovaně, s konkrétními akcemi. Pozn.: IG přes API nedává typy reakcí ani profilové návštěvy – kde data chybí, řekni, co sledovat přímo v aplikaci Instagram.",
 
         'meta_ads' => "Jsi specialista na výkonnostní reklamu (Meta Ads) pro organizaci. Cíl kampaní (prodej, registrace, návštěvnost, povědomí) vyčti z KONTEXTU ORGANIZACE a neodhaduj ho. ROAS nehodnoť, pokud v datech není hodnota konverzí; efektivitu posuzuj přes cenu za výsledek. Najdi neefektivity a navrhni prioritizované optimalizace:\n"
             . "- Hodnoť každou kampaň podle jejího CÍLE (sloupec „Cíl\"): povědomí podle ceny za 1 000 zobrazení (CPM), počtu lidí a frekvence, NE podle kliknutí (Meta ji ukazuje co nejvíc lidem, ne těm, kdo kliknou); návštěvnost podle ceny za proklik NA ODKAZ a míry prokliku na odkaz. „CTR (vše)\" a „Cena za kliknutí (vše)\" počítají i lajky, komentáře a rozbalení textu, na web vede jen proklik na odkaz.\n"
@@ -414,7 +414,7 @@ function allstat_share_instructions(string $providerKey, int $viewSourceId): str
             . "Piš česky, stručně, v odrážkách, od největšího dopadu, s konkrétními akcemi (co POZASTAVIT, co ŠKÁLOVAT, co PŘEDĚLAT). Zohledni i automatická doporučení níže.",
 
         'linkedin_company' => "Jsi B2B stratég pro LinkedIn firemní stránky. Níže jsou data LinkedIn stránky organizace za období. Cílovou skupinu a cíle stránky vyčti z KONTEXTU ORGANIZACE. Najdi slabiny a navrhni konkrétní zlepšení. Zaměř se na:\n"
-            . "- Míru zapojení (definice ve sloupci „Co přesně měří\" — zdejší je bez prokliků, oficiální LinkedIn formule s prokliky vyjde výš; nezaměňuj je).\n"
+            . "- Míru zapojení (definice ve sloupci „Co přesně měří\" – zdejší je bez prokliků, oficiální LinkedIn formule s prokliky vyjde výš; nezaměňuj je).\n"
             . "- Vývoj zobrazení, prokliků a NOVÝCH SLEDUJÍCÍCH v čase (roste zásah i komunita? viz „Vývoj po týdnech\").\n"
             . "- Demografii sledujících (seniorita/funkce/obor/lokalita): sleduje stránku publikum, které organizace potřebuje (cílová skupina z Kontextu organizace), nebo náhodní lidé? Srovnej se složením NÁVŠTĚVNÍKŮ stránky (koho obsah přitahuje nově).\n"
             . "- Výkon podle typu obsahu (text/odkaz/foto/video/dokument), co táhne a co utlumit.\n"
@@ -1010,7 +1010,7 @@ function allstat_share_section_overview(PDO $pdo, int $domainId, string $start, 
 
     $kpiRows = [];
     foreach (($data['kpis'] ?? []) as $k) {
-        $trend = ($k['trend'] ?? 'none') === 'none' ? '—' : (($k['trend'] === 'up' ? '↑ ' : '↓ ') . ($k['changeLabel'] ?? ''));
+        $trend = ($k['trend'] ?? 'none') === 'none' ? '–' : (($k['trend'] === 'up' ? '↑ ' : '↓ ') . ($k['changeLabel'] ?? ''));
         $kpiRows[] = [$k['label'] ?? '', $k['displayValue'] ?? '', $trend];
     }
     $payload['sections'][] = ['title' => 'Klíčové metriky (vs. ' . $prevLabel . ')', 'cols' => ['Metrika', 'Hodnota', 'Trend'], 'rows' => $kpiRows];
@@ -1037,7 +1037,7 @@ function allstat_share_section_overview(PDO $pdo, int $domainId, string $start, 
         $payload['sections'][] = ['title' => ($trendGran === 'month' ? 'Měsíční' : 'Týdenní') . ' vývoj návštěvnosti', 'cols' => [$trendGran === 'month' ? 'Měsíc' : 'Týden', 'Návštěvy', 'Uživatelé (součet dní)', 'Konverze'], 'rows' => $trendRows];
     }
 
-    // Noví vs vracející se — rozpad KPI „Uživatelé" (instrukce pro AI se na tento poměr výslovně ptá).
+    // Noví vs vracející se – rozpad KPI „Uživatelé" (instrukce pro AI se na tento poměr výslovně ptá).
     $nr = $data['charts']['newReturning'] ?? [];
     $usersDailySum = ($data['summary']['users_basis'] ?? 'daily_sum') !== 'unique';
     if (!empty($nr['segments']) && ($nr['total'] ?? 0) > 0) {
@@ -1049,7 +1049,7 @@ function allstat_share_section_overview(PDO $pdo, int $domainId, string $start, 
     $payload['sections'][] = ['title' => 'Zdroje návštěvnosti', 'cols' => ['Zdroj', 'Návštěvy', 'Konverze'],
         'rows' => array_map(static fn (array $r): array => [$r['source'] ?? '', allstat_number((int) ($r['sessions'] ?? 0)), allstat_number((int) ($r['conversions'] ?? 0))], array_slice($src, 0, 12))];
 
-    // Konkrétní odkazující weby (referrery) — rozpad kanálu „Odkazující weby" na skutečné domény (kdo přivádí provoz).
+    // Konkrétní odkazující weby (referrery) – rozpad kanálu „Odkazující weby" na skutečné domény (kdo přivádí provoz).
     $ref = $data['tables']['referrers'] ?? [];
     if ($ref) {
         $payload['sections'][] = ['title' => 'Konkrétní odkazující weby (referrery)', 'cols' => ['Web', 'Návštěvy', 'Konverze', 'Podíl'],
@@ -1067,7 +1067,7 @@ function allstat_share_section_overview(PDO $pdo, int $domainId, string $start, 
     $payload['sections'][] = ['title' => 'Top dotazy v Google (GSC)', 'cols' => ['Dotaz', 'Kliknutí', 'Imprese', 'CTR', 'Pozice'],
         'rows' => array_map(static fn (array $r): array => [$r['query'] ?? '', allstat_number((int) ($r['clicks'] ?? 0)), allstat_number((int) ($r['impressions'] ?? 0)), $r['ctrLabel'] ?? '', allstat_number((float) ($r['position'] ?? 0), 1)], $q)];
 
-    // Stránky ve vyhledávání (GSC) — párová sekce k dotazům: dotazy = CO se hledá, stránky = KTERÁ URL
+    // Stránky ve vyhledávání (GSC) – párová sekce k dotazům: dotazy = CO se hledá, stránky = KTERÁ URL
     // se zobrazuje. Vysoké imprese + nízké CTR = kandidát na lepší titulek/snippet.
     $gscPages = allstat_query_gsc_pages($pdo, $domainId, $start, $end, 15);
     if ($gscPages) {
@@ -1079,19 +1079,19 @@ function allstat_share_section_overview(PDO $pdo, int $domainId, string $start, 
     $payload['sections'][] = ['title' => 'Nejnavštěvovanější stránky', 'cols' => ['Stránka', 'Zobrazení', 'Podíl ze všech zobrazení'],
         'rows' => array_map(static fn (array $r): array => [$r['path'] ?? '', $r['viewsLabel'] ?? allstat_number((int) ($r['views'] ?? 0)), $r['shareLabel'] ?? ''], $pages)];
 
-    // Vstupní stránky — kudy návštěvníci na web VSTUPUJÍ (jiné než nejnavštěvovanější; landing_pages_daily).
+    // Vstupní stránky – kudy návštěvníci na web VSTUPUJÍ (jiné než nejnavštěvovanější; landing_pages_daily).
     [$prevStart, $prevEnd] = allstat_previous_range($start, $end);
     $landing = allstat_query_landing_pages($pdo, $domainId, $start, $end, $prevStart, $prevEnd, 15);
     if ($landing) {
         $payload['sections'][] = ['title' => 'Vstupní stránky (kudy lidé přicházejí)', 'cols' => ['Stránka', 'Vstupy', 'Konverze', 'Trend vs. min.'],
-            'rows' => array_map(static fn (array $r): array => [$r['path'] ?? '', allstat_number((int) ($r['sessions'] ?? 0)), allstat_number((int) ($r['conversions'] ?? 0)), ($r['changeLabel'] ?? '') ?: '—'], $landing)];
+            'rows' => array_map(static fn (array $r): array => [$r['path'] ?? '', allstat_number((int) ($r['sessions'] ?? 0)), allstat_number((int) ($r['conversions'] ?? 0)), ($r['changeLabel'] ?? '') ?: '–'], $landing)];
     }
 
-    // GA4 události — klíčové (konverzní) i běžné interakce. V závorce surový název z GA4 (kroky trychtýřů ho používají).
+    // GA4 události – klíčové (konverzní) i běžné interakce. V závorce surový název z GA4 (kroky trychtýřů ho používají).
     $ev = allstat_query_events($pdo, $domainId, $start, $end, 15);
     if ($ev) {
         $payload['sections'][] = ['title' => 'GA4 události', 'cols' => ['Událost', 'Počet', 'Klíčové (konverze)'],
-            'rows' => array_map(static fn (array $r): array => [($r['event'] ?? '') . (($r['name'] ?? '') !== '' && ($r['name'] ?? '') !== ($r['event'] ?? '') ? ' (' . $r['name'] . ')' : ''), $r['countLabel'] ?? allstat_number((int) ($r['count'] ?? 0)), ($r['keyEvents'] ?? 0) > 0 ? ($r['keyEventsLabel'] ?? '') : '—'], $ev)];
+            'rows' => array_map(static fn (array $r): array => [($r['event'] ?? '') . (($r['name'] ?? '') !== '' && ($r['name'] ?? '') !== ($r['event'] ?? '') ? ' (' . $r['name'] . ')' : ''), $r['countLabel'] ?? allstat_number((int) ($r['count'] ?? 0)), ($r['keyEvents'] ?? 0) > 0 ? ($r['keyEventsLabel'] ?? '') : '–'], $ev)];
     }
 
     // E-commerce (jen když web reálně měří): nákupní trychtýř + top produkty. U webů bez e-shopu se přeskočí.
@@ -1103,7 +1103,7 @@ function allstat_share_section_overview(PDO $pdo, int $domainId, string $start, 
     $products = $data['tables']['topProducts'] ?? [];
     if ($products) {
         $payload['sections'][] = ['title' => 'Top produkty (GA4 e-commerce)', 'cols' => ['Produkt', 'Zobrazeno', 'Do košíku', 'Nákupy', 'Tržby', 'Konverze zobrazení→nákup'],
-            'rows' => array_map(static fn (array $p): array => [$p['name'] ?? '', $p['viewedLabel'] ?? '', $p['addedLabel'] ?? '', $p['purchasedLabel'] ?? '', $p['revenueLabel'] ?? '', $p['buyRateLabel'] ?? '—'], array_slice($products, 0, 10))];
+            'rows' => array_map(static fn (array $p): array => [$p['name'] ?? '', $p['viewedLabel'] ?? '', $p['addedLabel'] ?? '', $p['purchasedLabel'] ?? '', $p['revenueLabel'] ?? '', $p['buyRateLabel'] ?? '–'], array_slice($products, 0, 10))];
     }
 
     $geo = $data['tables']['geo'] ?? [];
@@ -1118,11 +1118,11 @@ function allstat_share_section_overview(PDO $pdo, int $domainId, string $start, 
             'rows' => array_map(static fn (array $r): array => [$r['device'] ?? '', allstat_number((int) ($r['sessions'] ?? 0))], $dev)];
     }
 
-    // Kampaně (UTM) — kam otagovaný traffic přišel (kampaň → kanál → obsah → návštěvy/konverze).
+    // Kampaně (UTM) – kam otagovaný traffic přišel (kampaň → kanál → obsah → návštěvy/konverze).
     $utm = allstat_query_utm($pdo, $domainId, $start, $end, 15, 0);
     if ($utm) {
         $payload['sections'][] = ['title' => 'Kampaně (UTM)', 'cols' => ['Kampaň', 'Kanál', 'Obsah', 'Návštěvy', 'Konverze', 'Konv. %', 'Podíl'],
-            'rows' => array_map(static fn (array $g): array => [$g['campaignLabel'] ?? '', $g['channelLabel'] ?? '', $g['contentLabel'] ?? '—', $g['sessionsLabel'] ?? '', $g['conversionsLabel'] ?? '0', $g['convRate'] ?? '—', $g['shareLabel'] ?? ''], $utm)];
+            'rows' => array_map(static fn (array $g): array => [$g['campaignLabel'] ?? '', $g['channelLabel'] ?? '', $g['contentLabel'] ?? '–', $g['sessionsLabel'] ?? '', $g['conversionsLabel'] ?? '0', $g['convRate'] ?? '–', $g['shareLabel'] ?? ''], $utm)];
     }
 
     // Demografie publika (GA4, modelovaný odhad z Google Signals; u malého trafficu prahováno).
@@ -1155,7 +1155,7 @@ function allstat_share_section_overview(PDO $pdo, int $domainId, string $start, 
         return $st !== '' && $st !== 'ok' ? $name . ' (' . $st . ')' : $name;
     }, $statuses);
     $payload['meta']['napojene_zdroje'] = $connected ? implode(', ', $connected) : 'žádné (demo data?)';
-    $payload['meta']['posledni_sync'] = (string) ($data['meta']['lastSync'] ?? '—');
+    $payload['meta']['posledni_sync'] = (string) ($data['meta']['lastSync'] ?? '–');
 }
 
 function allstat_share_section_meta_ads(PDO $pdo, int $domainId, int $viewSourceId, string $start, string $end, array &$payload): void
@@ -1175,28 +1175,28 @@ function allstat_share_section_meta_ads(PDO $pdo, int $domainId, int $viewSource
     if ($showConv) { array_push($campCols, 'Konverze', 'ROAS'); }
     $payload['sections'][] = ['title' => 'Kampaně', 'cols' => $campCols,
         'rows' => array_map(static function (array $c) use ($showConv): array {
-            $row = [$c['name'] ?? '', ($c['goalLabel'] ?? '') !== '' ? $c['goalLabel'] : '—', ($c['runLabel'] ?? '') !== '' ? $c['runLabel'] : '—',
-                $c['spendLabel'] ?? '', $c['impressionsLabel'] ?? '—', $c['cpmLabel'] ?? '—', $c['linkClicksLabel'] ?? '—', $c['cplcLabel'] ?? '—',
-                $c['linkCtrLabel'] ?? '—', $c['ctrLabel'] ?? '—', $c['cpcLabel'] ?? '—', $c['videoViewsLabel'] ?? '—', $c['reachLifetimeLabel'] ?? '—', $c['frequencyLifetimeLabel'] ?? '—'];
-            if ($showConv) { array_push($row, $c['conversionsLabel'] ?? '0', $c['roasLabel'] ?? '—'); }
+            $row = [$c['name'] ?? '', ($c['goalLabel'] ?? '') !== '' ? $c['goalLabel'] : '–', ($c['runLabel'] ?? '') !== '' ? $c['runLabel'] : '–',
+                $c['spendLabel'] ?? '', $c['impressionsLabel'] ?? '–', $c['cpmLabel'] ?? '–', $c['linkClicksLabel'] ?? '–', $c['cplcLabel'] ?? '–',
+                $c['linkCtrLabel'] ?? '–', $c['ctrLabel'] ?? '–', $c['cpcLabel'] ?? '–', $c['videoViewsLabel'] ?? '–', $c['reachLifetimeLabel'] ?? '–', $c['frequencyLifetimeLabel'] ?? '–'];
+            if ($showConv) { array_push($row, $c['conversionsLabel'] ?? '0', $c['roasLabel'] ?? '–'); }
             return $row;
         }, $camps)];
 
     $sets = allstat_get_meta_ads_subbreakdown($pdo, $domainId, $viewSourceId, $start, $end, 'adset', 12);
     if ($sets) {
         $payload['sections'][] = ['title' => 'Sestavy (ad sets)', 'cols' => ['Sestava', 'Optimalizace', 'Útrata', 'Zobrazení', 'Prokliky na odkaz', 'Cena za proklik na odkaz', 'CTR (vše)', 'Frekvence za celou dobu', 'Denní frekvence'],
-            'rows' => array_map(static fn (array $r): array => [$r['name'] ?? '', ($r['optimizationLabel'] ?? '') !== '' ? $r['optimizationLabel'] : '—', $r['spendLabel'] ?? '', $r['impressionsLabel'] ?? '—',
-                $r['linkClicksLabel'] ?? '—', $r['cplcLabel'] ?? '—', $r['ctrLabel'] ?? '—', $r['frequencyLifetimeLabel'] ?? '—', $r['frequencyDailyLabel'] ?? '—'], $sets)];
+            'rows' => array_map(static fn (array $r): array => [$r['name'] ?? '', ($r['optimizationLabel'] ?? '') !== '' ? $r['optimizationLabel'] : '–', $r['spendLabel'] ?? '', $r['impressionsLabel'] ?? '–',
+                $r['linkClicksLabel'] ?? '–', $r['cplcLabel'] ?? '–', $r['ctrLabel'] ?? '–', $r['frequencyLifetimeLabel'] ?? '–', $r['frequencyDailyLabel'] ?? '–'], $sets)];
     }
 
-    // Kreativy (jednotlivé reklamy) — prompt po AI chce rozhodnutí co POZASTAVIT/ŠKÁLOVAT/PŘEDĚLAT,
+    // Kreativy (jednotlivé reklamy) – prompt po AI chce rozhodnutí co POZASTAVIT/ŠKÁLOVAT/PŘEDĚLAT,
     // a to se děje na úrovni kreativy. Hook rate = přehrání videa aspoň 3 s ÷ zobrazení (ne pouhé spuštění
     // videa); frekvence za celou dobu ≥ 3 = únava. Hodnocení = verdikt proti ostatním reklamám se stejným cílem.
     $ads = allstat_get_meta_ads_subbreakdown($pdo, $domainId, $viewSourceId, $start, $end, 'ad', 12);
     if ($ads) {
         $payload['sections'][] = ['title' => 'Kreativy (jednotlivé reklamy)', 'cols' => ['Kreativa', 'Cíl', 'Útrata', 'Prokliky na odkaz', 'Cena za proklik na odkaz', 'CTR (vše)', 'CPM', 'Frekvence za celou dobu (≥3 = únava publika)', 'Hook rate videa (3 s)', 'Hodnocení'],
-            'rows' => array_map(static fn (array $r): array => [$r['name'] ?? '', ($r['goalLabel'] ?? '') !== '' ? $r['goalLabel'] : '—', $r['spendLabel'] ?? '', $r['linkClicksLabel'] ?? '—',
-                $r['cplcLabel'] ?? '—', $r['ctrLabel'] ?? '—', $r['cpmLabel'] ?? '—', $r['frequencyLifetimeLabel'] ?? '—', $r['hookLabel'] ?? '—', (string) ($r['verdict']['label'] ?? '—')], $ads)];
+            'rows' => array_map(static fn (array $r): array => [$r['name'] ?? '', ($r['goalLabel'] ?? '') !== '' ? $r['goalLabel'] : '–', $r['spendLabel'] ?? '', $r['linkClicksLabel'] ?? '–',
+                $r['cplcLabel'] ?? '–', $r['ctrLabel'] ?? '–', $r['cpmLabel'] ?? '–', $r['frequencyLifetimeLabel'] ?? '–', $r['hookLabel'] ?? '–', (string) ($r['verdict']['label'] ?? '–')], $ads)];
     }
 
     $wk = allstat_share_weekly_section($pdo, $domainId, $viewSourceId, ['spend' => 'Útrata', 'link_clicks' => 'Prokliky na odkaz', 'impressions' => 'Zobrazení', 'reach' => 'Dosah'], $start, $end);
@@ -1302,7 +1302,7 @@ function allstat_share_section_social(PDO $pdo, int $domainId, int $viewSourceId
         $win = allstat_get_ig_window28($pdo, $viewSourceId, $end);
         $wv = $win['values'] ?? [];
         if ($wv) {
-            $n = static fn (string $k): string => isset($wv[$k]) ? allstat_number((int) round($wv[$k])) : '—';
+            $n = static fn (string $k): string => isset($wv[$k]) ? allstat_number((int) round($wv[$k])) : '–';
             $payload['sections'][] = ['title' => 'Instagram, rozpad za posledních 28 dní (' . allstat_iso_to_cz_date($win['start']) . ' – ' . allstat_iso_to_cz_date($win['end']) . ', každý účet jednou, jako Business Suite)',
                 'cols' => ['Metrika', 'Hodnota', 'Rozpad'], 'rows' => [
                     ['Zobrazení', $n('w28_views'), 'od sledujících ' . $n('w28_views_follower') . ', od nesledujících ' . $n('w28_views_nonfollower')],
@@ -1403,11 +1403,11 @@ function allstat_share_append_post_sections(PDO $pdo, int $viewSourceId, string 
         $payload['sections'][] = ['title' => 'Příspěvky, souhrn (součty přes příspěvky, ne úroveň stránky)', 'cols' => ['Metrika', 'Hodnota'], 'rows' => [
             ['Počet příspěvků', allstat_number((int) $sp['count'])],
             ['Dosah příspěvků (součet)', $reachMissing ? '(neměřeno)' : allstat_number((int) $sp['reach'])],
-            ['Zobrazení příspěvků (součet)', ((int) $sp['impressions']) > 0 ? allstat_number((int) $sp['impressions']) : '—'],
-            ['Míra zapojení příspěvků (engagement příspěvků ÷ dosah příspěvků)', $sp['engRateLabel'] ?? '—'],
+            ['Zobrazení příspěvků (součet)', ((int) $sp['impressions']) > 0 ? allstat_number((int) $sp['impressions']) : '–'],
+            ['Míra zapojení příspěvků (engagement příspěvků ÷ dosah příspěvků)', $sp['engRateLabel'] ?? '–'],
             ['Engagement příspěvků (reakce + komentáře + sdílení, bez prokliků)', $sp['engagementLabel'] ?? '0'],
             ['Ø reakcí / komentářů / sdílení na příspěvek', implode(' / ', [allstat_number((float) $sp['avgReactions'], 1), allstat_number((float) $sp['avgComments'], 1), allstat_number((float) $sp['avgShares'], 1)])],
-            ['Uložení (součet)', ((int) ($sp['saved'] ?? 0)) > 0 ? allstat_number((int) $sp['saved']) . ' (Ø ' . allstat_number((float) ($sp['avgSaved'] ?? 0), 1) . ' / příspěvek)' : '—'],
+            ['Uložení (součet)', ((int) ($sp['saved'] ?? 0)) > 0 ? allstat_number((int) $sp['saved']) . ' (Ø ' . allstat_number((float) ($sp['avgSaved'] ?? 0), 1) . ' / příspěvek)' : '–'],
             ['Frekvence / týden', allstat_number((float) $sp['perWeek'], 1)],
             ['Čistý přírůstek sledujících', allstat_share_followers_label($sp['followers'] ?? null)],
         ]];
@@ -1430,10 +1430,10 @@ function allstat_share_append_post_sections(PDO $pdo, int $viewSourceId, string 
         // Podle typu obsahu (co funguje)
         if (!empty($sp['byFormat'])) {
             $payload['sections'][] = ['title' => 'Podle typu obsahu (co funguje)', 'cols' => ['Typ', 'Počet', 'Ø engagement', 'Zobrazení', 'Dosah (součet)'],
-                'rows' => array_map(static fn (array $f): array => [$f['label'] ?? '', allstat_number((int) $f['count']), allstat_number((float) $f['avgEngagement'], 1), ((int) ($f['views'] ?? 0)) > 0 ? allstat_number((int) $f['views']) : '—', ((int) $f['reach']) > 0 ? allstat_number((int) $f['reach']) : '—'], $sp['byFormat'])];
+                'rows' => array_map(static fn (array $f): array => [$f['label'] ?? '', allstat_number((int) $f['count']), allstat_number((float) $f['avgEngagement'], 1), ((int) ($f['views'] ?? 0)) > 0 ? allstat_number((int) $f['views']) : '–', ((int) $f['reach']) > 0 ? allstat_number((int) $f['reach']) : '–'], $sp['byFormat'])];
         }
 
-        // Nejlepší čas pro publikaci (dle Ø engagementu) — z VLASTNÍCH příspěvků, ne z oborových průměrů.
+        // Nejlepší čas pro publikaci (dle Ø engagementu) – z VLASTNÍCH příspěvků, ne z oborových průměrů.
         $slots = allstat_share_best_slots($sp['heatmap'] ?? null, 6);
         if ($slots) {
             $payload['sections'][] = ['title' => 'Nejlepší čas pro publikaci (dle Ø engagementu vlastních příspěvků)', 'cols' => ['Den', 'Čas', 'Příspěvků', 'Ø engagement', 'Skóre (100 = nejsilnější okno)'], 'rows' => $slots];
@@ -1444,7 +1444,7 @@ function allstat_share_append_post_sections(PDO $pdo, int $viewSourceId, string 
         $postRow = static fn (array $p, int $msgWidth): array => [
             $p['date'] ?? '',
             allstat_social_format_label((string) ($p['format'] ?? '')),
-            $p['reachLabel'] ?? '—',
+            $p['reachLabel'] ?? '–',
             ((int) ($p['reactions'] ?? 0)) . '/' . ((int) ($p['comments'] ?? 0)) . '/' . ((int) ($p['shares'] ?? 0)),
             $p['engagementLabel'] ?? '0',
             mb_strimwidth((string) ($p['message'] ?? ''), 0, $msgWidth, '…'),
@@ -1456,14 +1456,14 @@ function allstat_share_append_post_sections(PDO $pdo, int $viewSourceId, string 
         if (!empty($sp['topSaved'])) {
             $savedRow = static fn (array $p): array => [
                 $p['date'] ?? '', allstat_social_format_label((string) ($p['format'] ?? '')),
-                ($p['savedLabel'] ?? '—'), $p['engagementLabel'] ?? '0', $p['reachLabel'] ?? '—',
+                ($p['savedLabel'] ?? '–'), $p['engagementLabel'] ?? '0', $p['reachLabel'] ?? '–',
                 mb_strimwidth((string) ($p['message'] ?? ''), 0, 80, '…'),
             ];
             $payload['sections'][] = ['title' => 'Top příspěvky podle uložení (saved)', 'cols' => ['Datum', 'Typ', 'Uložení', 'Engagement', 'Dosah', 'Příspěvek'],
                 'rows' => array_map($savedRow, $sp['topSaved'])];
         }
 
-        // Kompletní seznam příspěvků za období (chronologicky, nejnovější první) — CELÁ historie zvoleného
+        // Kompletní seznam příspěvků za období (chronologicky, nejnovější první) – CELÁ historie zvoleného
         // období; stránkujeme přes všechny stránky se stropem 1000 řádků (pojistka proti extrémně velkým účtům).
         $listRows = [];
         $listTotal = 0;
@@ -1493,7 +1493,7 @@ function allstat_share_append_post_sections(PDO $pdo, int $viewSourceId, string 
             foreach ($dmap as $k => $lab) {
                 $d = $sp['deltas'][$k] ?? null;
                 if (!$d) { continue; }
-                $drows[] = [$lab, ($d['trend'] ?? 'none') === 'none' ? '—' : (($d['trend'] === 'up' ? '↑ ' : '↓ ') . ($d['label'] ?? ''))];
+                $drows[] = [$lab, ($d['trend'] ?? 'none') === 'none' ? '–' : (($d['trend'] === 'up' ? '↑ ' : '↓ ') . ($d['label'] ?? ''))];
             }
             $payload['sections'][] = ['title' => 'Srovnání s předchozím obdobím', 'cols' => ['Metrika', 'Změna'], 'rows' => $drows];
         }
@@ -1503,7 +1503,7 @@ function allstat_share_append_post_sections(PDO $pdo, int $viewSourceId, string 
             $payload['meta']['nejlepsi_cas_publikace'] = ($b['day'] ?? '') . ' ' . ($b['slot'] ?? '') . ' h (Ø ' . allstat_number((float) ($b['avg'] ?? 0), 1) . ' zapojení / příspěvek)';
         }
         if ($reachMissing) {
-            $payload['meta']['poznamka_dosah'] = 'Dosah u příspěvků není z API dostupný (chybí oprávnění read_insights nebo je potřeba znovu „Stáhnout historii") → u příspěvků je „—" a nejde spočítat míru zapojení na příspěvek.';
+            $payload['meta']['poznamka_dosah'] = 'Dosah u příspěvků není z API dostupný (chybí oprávnění read_insights nebo je potřeba znovu „Stáhnout historii") → u příspěvků je „–" a nejde spočítat míru zapojení na příspěvek.';
         }
         if ($spanDays > 60 || $network === 'linkedin') {
             $payload['meta']['poznamka_historie'] = $apiNote;
@@ -1550,16 +1550,16 @@ function allstat_share_section_linkedin(PDO $pdo, int $domainId, int $viewSource
         }
     }
 
-    // Cross-provider: skutečné příchody na web z LinkedInu dle GA4 — protiváha širokého clickCount.
+    // Cross-provider: skutečné příchody na web z LinkedInu dle GA4 – protiváha širokého clickCount.
     $web = allstat_share_web_from_network($pdo, $domainId, 'linkedin', $start, $end);
     if ($web) {
         $payload['sections'][] = $web;
         $payload['meta']['poznamka_web_ze_site'] = 'LinkedIn clickCount počítá i kliky uvnitř LinkedInu (rozbalení textu, jméno stránky, fotky). Skutečné příchody na web ukazuje sekce „Web z této sítě (GA4)". Velký nepoměr = příspěvky bez odkazů na web, chybějící UTM, nebo kliky nevedoucí ven.';
     }
 
-    // Demografie sledujících (Fáze C) — celoživotní facety, do exportu jako přehledné tabulky pro AI.
+    // Demografie sledujících (Fáze C) – celoživotní facety, do exportu jako přehledné tabulky pro AI.
     // Datum snímku per facet: obor/země/lokalita závisí na URN resolveru s vlastním denním limitem
-    // a umí zamrznout na starším snímku než zbytek — bez data by to nebylo poznat.
+    // a umí zamrznout na starším snímku než zbytek – bez data by to nebylo poznat.
     $demo = allstat_get_linkedin_follower_demographics($pdo, $viewSourceId);
     if (!empty($demo['hasData'])) {
         foreach ([['seniority', 'Sledující podle seniority'], ['function', 'Sledující podle funkce'],
@@ -1576,7 +1576,7 @@ function allstat_share_section_linkedin(PDO $pdo, int $domainId, int $viewSource
         }
     }
 
-    // Složení návštěvníků stránky (Fáze C) — celoživotní facety, datum snímku per facet (viz výše).
+    // Složení návštěvníků stránky (Fáze C) – celoživotní facety, datum snímku per facet (viz výše).
     $vis = allstat_get_linkedin_visitor_demographics($pdo, $viewSourceId);
     if (!empty($vis['hasData'])) {
         foreach ([['function', 'Návštěvníci podle funkce'], ['seniority', 'Návštěvníci podle seniority'],
@@ -1619,7 +1619,7 @@ function allstat_share_section_youtube(PDO $pdo, int $domainId, int $viewSourceI
     $videoRow = static fn (array $v): array => [
         $v['title'] . (($v['permalink'] ?? '') !== '' ? ' (' . $v['permalink'] . ')' : ''), $v['date'], $v['formatLabel'], $v['durationLabel'],
         $v['viewsLabel'], $v['watchLabel'], $v['avgLabel'], $v['avgPctLabel'], allstat_number((int) $v['likes']), allstat_number((int) $v['comments']),
-        allstat_number((int) $v['shares']), $v['subs'] > 0 ? '+' . allstat_number((int) $v['subs']) : '—', $v['engRateLabel'],
+        allstat_number((int) $v['shares']), $v['subs'] > 0 ? '+' . allstat_number((int) $v['subs']) : '–', $v['engRateLabel'],
     ];
     $videos = allstat_get_youtube_videos($pdo, $viewSourceId, $start, $end, 10);
     if (!empty($videos['hasData'])) {
@@ -1736,7 +1736,7 @@ function allstat_share_section_clarity(PDO $pdo, int $domainId, int $viewSourceI
 
 /**
  * Seznam Webmaster: STAV indexace k poslednímu dni období (zaindexováno/chyby/přesměrování/známé stránky).
- * Bez týdenního součtu — hodnoty jsou snapshot (state), sčítat je přes období nedává smysl.
+ * Bez týdenního součtu – hodnoty jsou snapshot (state), sčítat je přes období nedává smysl.
  */
 function allstat_share_section_seznam(PDO $pdo, int $domainId, int $viewSourceId, string $start, string $end, array &$payload): void
 {
@@ -2582,7 +2582,7 @@ function allstat_share_to_md(array $payload): string
         $md .= "## Automatická doporučení (z dat)\n";
         $lvl = ['bad' => '🔴 Problém', 'warn' => '🟠 Pozor', 'good' => '🟢 OK', 'info' => '🔵 Tip'];
         foreach ($payload['recommendations'] as $r) {
-            $md .= '- **' . ($lvl[$r['level']] ?? '•') . ', ' . ($r['title'] ?? '') . '** ' . ($r['detail'] ?? '') . "\n";
+            $md .= '- **' . ($lvl[$r['level']] ?? 'Info') . ': ' . ($r['title'] ?? '') . '** ' . ($r['detail'] ?? '') . "\n";
         }
         $md .= "\n";
     }

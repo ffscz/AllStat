@@ -490,7 +490,7 @@ return [
     'Vyberte web i zdroj dat.' => 'Select a website and a data source.',
     'Analýza' => 'Analysis',
     'Správa' => 'Management',
-    'Data aktuální · {time}' => 'Data up to date · {time}',
+    'Data aktuální, {time}' => 'Data up to date, {time}',
     'Postranní panel' => 'Sidebar',
     'Spravovat weby' => 'Manage websites',
     'Drobečková navigace' => 'Breadcrumb',

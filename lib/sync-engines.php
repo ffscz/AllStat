@@ -110,7 +110,7 @@ function allstat_sync_recipe(string $providerKey): ?array
         'instagram_business' => [
             'engine' => 'meta_graph',
             'object' => 'ig',
-            // reach + follower_count are valid period=day time series. profile_views was DROPPED — Meta
+            // reach + follower_count are valid period=day time series. profile_views was DROPPED – Meta
             // moved it to metric_type=total_value (a single range value, no daily series), which doesn't fit
             // the daily-sum model; it 400'd and was skipped anyway. follower_count = daily new followers.
             'metrics' => ['reach' => 'reach', 'follower_count' => 'new_follows'],
@@ -132,7 +132,7 @@ function allstat_sync_recipe(string $providerKey): ?array
         'clarity' => [
             'engine' => 'clarity',
             // Clarity API is a tiny rolling window (last ~3 days) hard-capped at 10 calls/day,
-            // so month-by-month backfill is impossible — treat backfill as a single call.
+            // so month-by-month backfill is impossible – treat backfill as a single call.
             'single_shot' => true,
         ],
         'google_ads' => [
@@ -200,7 +200,7 @@ function allstat_pm_statement(PDO $pdo): PDOStatement
 }
 
 /**
- * $connectionId is domain_sources.id — the per-connection grain, so two connections of the same
+ * $connectionId is domain_sources.id – the per-connection grain, so two connections of the same
  * provider on one domain (e.g. two Facebook pages) never overwrite each other. $sourceId stays the
  * data_sources.id (provider type) for provider-name joins/reports.
  */
@@ -319,7 +319,7 @@ function allstat_meta_parse_actions(array $row, array $conversionTypes, array $v
             $value += (float) $action['value'];
         }
     }
-    // Awareness/traffic actions — always extracted (the useful metrics for accounts with no conversions:
+    // Awareness/traffic actions – always extracted (the useful metrics for accounts with no conversions:
     // link clicks, landing-page views, video views, post engagement). Stored as their own metric keys.
     $aware = ['link_click' => 0.0, 'landing_page_view' => 0.0, 'video_view' => 0.0, 'post_engagement' => 0.0];
     foreach (($row['actions'] ?? []) as $action) {
@@ -403,7 +403,7 @@ function allstat_meta_ads_sync_totals(PDO $pdo, string $base, string $accountId,
  * Convert a Meta time value to the app timezone, returning ['date'=>'Y-m-d','dt'=>'Y-m-d H:i:s']
  * (both '' on failure). Accepts ISO-8601 with offset (created_time / timestamp, default +0000) or a
  * Unix-epoch string (stories' creation_time). FIX: previously the code sliced the first 10 chars of the
- * raw UTC string, which filed a late-evening Prague post under the previous (UTC) day — an off-by-one
+ * raw UTC string, which filed a late-evening Prague post under the previous (UTC) day – an off-by-one
  * that both mis-dated posts and could shift them across the selected period boundary. Parsing the full
  * value WITH its offset and converting to Europe/Prague yields the correct local publish date + time.
  */
@@ -588,7 +588,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
 
     // page / ig insights. Meta keeps retiring Page Insights metrics (page_impressions + page_fans
     // already gone 11/2025; more on 15. 6. 2026) and a single invalid metric 400s the WHOLE request.
-    // So: try the batch, and on a 400 retry each metric alone, skipping (and reporting) the dead ones —
+    // So: try the batch, and on a 400 retry each metric alone, skipping (and reporting) the dead ones –
     // the sync stays green and self-heals as Meta's metric set shifts.
     $apiKeys = array_keys($metrics);
     $skipped = [];
@@ -661,7 +661,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
                 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $endTime)) { continue; }
                 $date = (new DateTimeImmutable($endTime))->modify('-1 day')->format('Y-m-d');
                 $value = $point['value'] ?? null;
-                // A few metrics return a per-breakdown object instead of a scalar — sum its numeric parts.
+                // A few metrics return a per-breakdown object instead of a scalar – sum its numeric parts.
                 if (is_array($value)) { $value = array_sum(array_filter($value, 'is_numeric')); }
                 if (is_numeric($value)) {
                     if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $localKey, (float) $value)) { $written++; }
@@ -688,7 +688,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
         }
         if ($skipped && $recentWindow) { $saveMuted(); }
         if (count($skipped) === count($active)) {
-            // Every metric failed — a real error (bad Page ID / permissions), not just one dead metric.
+            // Every metric failed – a real error (bad Page ID / permissions), not just one dead metric.
             throw new RuntimeException('Meta Graph API HTTP 400 (žádná metrika neprošla): ' . substr($resp['body'], 0, 150));
         }
     } else {
@@ -737,7 +737,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
 
     // IG: demografie sledujících (věk/pohlaví/země/město) + okruh (dosah/zobrazení podle sledující/nesledující).
     // Ověřeno sondou 2026-07-14: breakdown existuje JEN na metric_type=total_value (time_series ho nepodporuje).
-    // Vše best-effort a izolované — chybějící read_insights / práh 100 sledujících jen přeskočí danou část.
+    // Vše best-effort a izolované – chybějící read_insights / práh 100 sledujících jen přeskočí danou část.
     if ($object === 'ig') {
         $today = date('Y-m-d');
         // Demografie = lifetime snímek → uloží se na dnešní datum, view čte poslední den.
@@ -756,7 +756,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
             } catch (Throwable) { /* demografie best-effort (práh 100 sledujících / oprávnění) */ }
         }
         // Okruh = dosah/zobrazení podle follow_type, per den (total_value agreguje přes okno, takže voláme
-        // 1denní okna). JEN posledních ~45 dní OD DNEŠKA (recent audience) protnuto s oknem syncu — starý
+        // 1denní okna). JEN posledních ~45 dní OD DNEŠKA (recent audience) protnuto s oknem syncu – starý
         // backfill okruh přeskočí (0 volání), ať se API nevytíží; incremental / recentní chunk ho stáhne.
         try {
             $today = new DateTimeImmutable('today');
@@ -950,11 +950,11 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
 
     // Per-post engagement (FB posts + Reels + Stories / IG media) → social_posts, for the "Top
     // příspěvky" view + post counts. CRITICAL: we request the post LIST with LIGHT fields and NO
-    // inline reactions.summary / comments.summary — Facebook silently DROPS a post from a list query
+    // inline reactions.summary / comments.summary – Facebook silently DROPS a post from a list query
     // when it can't compute that summary (e.g. some ZoomSphere / third-party-published posts;
     // verified live: the same window returned 4 posts without summary but only 3 with it). Engagement,
     // reach/impressions/clicks, reaction breakdown and post metadata (status_type / object_id) are all
-    // fetched separately via batched object lookups (Batch API), which do NOT drop posts — and each as its OWN
+    // fetched separately via batched object lookups (Batch API), which do NOT drop posts – and each as its OWN
     // call so a missing read_insights permission only zeroes the insights, never the base engagement.
     // We also page in small sub-windows (FB's since/until is flaky on wide windows). Best-effort.
     $postsWritten = 0;
@@ -1008,7 +1008,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
         ]);
         $postsWritten++;
     };
-    // Small overlapping sub-windows (~7 days, since = subStart-2) — FB's since/until is flaky on wide
+    // Small overlapping sub-windows (~7 days, since = subStart-2) – FB's since/until is flaky on wide
     // windows; small windows reliably return in-range posts. Covers incremental + month backfills.
     $windows = [];
     try {
@@ -1023,7 +1023,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
     } catch (Throwable) {
         $windows = [[$startDate, $endDate]];
     }
-    // Local (Europe/Prague) publish date+time per row — fixes the UTC-slice off-by-one (see allstat_meta_local_time).
+    // Local (Europe/Prague) publish date+time per row – fixes the UTC-slice off-by-one (see allstat_meta_local_time).
     $timePost = static fn (array $r): array => allstat_meta_local_time((string) ($r['created_time'] ?? $r['timestamp'] ?? ''), $tz);
     $timeStory = static fn (array $r): array => allstat_meta_local_time((string) ($r['creation_time'] ?? ''), $tz);
 
@@ -1038,7 +1038,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
             // `until` musí být AŽ ZA posledním dnem okna: Facebook bere holé datum jako půlnoc, takže
             // příspěvek publikovaný v poslední den okna třeba v 10:09 se do výsledku nevejde. U vnitřních
             // sub-oken to zachraňoval dvoudenní překryv `since`, ale poslední sub-okno dávky už nic
-            // nenásleduje — proto měly příspěvky z posledního dne měsíční dávky backfillu samé nuly
+            // nenásleduje – proto měly příspěvky z posledního dne měsíční dávky backfillu samé nuly
             // (ověřeno 17. 8. 2026: 15. 2., 15. 3., 15. 4., 15. 5. a 15. 8.). Rozsah se stejně ještě
             // filtruje níž podle $startDate/$endDate, takže širší `until` nic navíc nepropustí.
             $until = $we;
@@ -1076,7 +1076,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
     };
     // Batch a field set by ids (Batch API, chunks of 50, see allstat_meta_batch_get). A direct object lookup,
     // so it does NOT drop posts the way a list+summary query does. Returns id => row. Best-effort: an object
-    // that errors (e.g. read_insights not granted) just yields no entry — callers default to 0.
+    // that errors (e.g. read_insights not granted) just yields no entry – callers default to 0.
     $batchById = static fn (array $ids, string $fields): array => allstat_meta_batch_get($base, $token, $ids, $fields);
     // Parse a post-insights object into our fields. The batched fields=insights.metric(...){name,values}
     // form returns entries WITH `name` (we also fall back to the `id` path); reactions arrive as ONE
@@ -1090,7 +1090,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
             $name = (string) ($m['name'] ?? '');
             if ($name === '' && preg_match('#/insights/([^/]+)/#', (string) ($m['id'] ?? ''), $mm)) { $name = $mm[1]; }
             $val = $m['values'][0]['value'] ?? 0;
-            // POZOR: Facebook vrací některé metriky v jedné odpovědi DVAKRÁT — nejdřív lifetime hodnotu a na
+            // POZOR: Facebook vrací některé metriky v jedné odpovědi DVAKRÁT – nejdřív lifetime hodnotu a na
             // konci ještě denní řez (s end_time), který bývá 0. Slepý přepis v tomhle cyklu proto nulovaly
             // dosah u ~92 % příspěvků (ověřeno živě 17. 8. 2026 na post_total_media_view_unique: 2244, pak 0).
             // Skalární metriky se kvůli tomu zapisují přes max(), aby pozdější nula nepřebila platnou hodnotu.
@@ -1108,7 +1108,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
                 case 'post_impressions': $out['impressions'] = $keepMax($out['impressions'], $val); break;
                 case 'post_clicks': $out['post_clicks'] = $keepMax($out['post_clicks'], $val); break;
                 // Rozpad kliků (Business Suite „Kliknutí na odkazy" je položka „link clicks"; zbytek jsou
-                // prokliky fotky, rozbalení textu apod. — proto se nesmí míchat do jednoho čísla).
+                // prokliky fotky, rozbalení textu apod. – proto se nesmí míchat do jednoho čísla).
                 case 'post_clicks_by_type':
                     if (is_array($val)) {
                         $out['clicks_by_type'] = array_map('intval', array_filter($val, 'is_numeric'));
@@ -1145,7 +1145,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
         }
         return $out;
     };
-    // Media format (photo/video/reel/link/status/share) from status_type + permalink — for the "podle typu" breakdown.
+    // Media format (photo/video/reel/link/status/share) from status_type + permalink – for the "podle typu" breakdown.
     $formatOf = static function (array $p, array $meta): string {
         if (stripos((string) ($p['permalink_url'] ?? ''), '/reel') !== false) { return 'reel'; }
         return match ((string) ($meta['status_type'] ?? '')) {
@@ -1160,14 +1160,14 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
     try {
         if ($object === 'ig') {
             // IG media: scalar like_count / comments_count (engagement) + per-post reach via a batched media
-            // insights call (insights.metric(reach) — verified live; reach is the universal IG media metric).
+            // insights call (insights.metric(reach) – verified live; reach is the universal IG media metric).
             $media = $collect('media', 'id,caption,timestamp,permalink,like_count,comments_count,media_type,media_product_type', $timePost);
             $mids = array_keys($media);
             $mins = $mids ? $batchById($mids, 'insights.metric(reach){name,values}') : [];
             // Views = IG's universal impressions replacement (feed/reel/story/video). Isolated call so a media
             // type that lacks `views` can't void the reach batch. Stored to impressions ("Zobrazení").
             $mviews = $mids ? $batchById($mids, 'insights.metric(views){name,values}') : [];
-            // Uložení + celkové interakce (like+comment+save+share) — kvalita obsahu. Isolovaně, ať typ média
+            // Uložení + celkové interakce (like+comment+save+share) – kvalita obsahu. Isolovaně, ať typ média
             // bez některé metriky nevoidne dávku. „saved"/„total_interactions" jsou univerzální IG media metriky.
             $msaved = $mids ? $batchById($mids, 'insights.metric(saved,total_interactions){name,values}') : [];
             // Sdílení (univerzální IG media metrika pro feed i reels). Bez ní měl AllStat u IG všude 0, přitom
@@ -1193,7 +1193,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
                     'watch_time_sec' => $isReel ? intdiv($insOf($mwatch[$pid] ?? [])['watch_time'], 1000) : 0,
                 ]);
             }
-            // IG Stories — ephemeral (~24 h), captured only while live (run cron/story-sync.php frequently).
+            // IG Stories – ephemeral (~24 h), captured only while live (run cron/story-sync.php frequently).
             // Best-effort: reach + views if the account exposes them; IG hides stories with < 5 views.
             try {
                 $igStories = $collect('stories', 'id,media_type,timestamp,permalink,media_url,thumbnail_url', $timeStory);
@@ -1234,11 +1234,11 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
             $posts = $collect('published_posts', 'id,message,created_time,permalink_url,shares', $timePost);
             $ids = array_keys($posts);
             $met = $ids ? $batchById($ids, 'status_type') : [];
-            // REAKCE A KOMENTÁŘE NA ORIGINÁLU — přesně to, co ukazuje Meta Business Suite u příspěvku.
+            // REAKCE A KOMENTÁŘE NA ORIGINÁLU – přesně to, co ukazuje Meta Business Suite u příspěvku.
             // Insight post_reactions_by_type_total počítá i reakce na PŘESDÍLENÍCH („stories created about your
             // post"), takže u sdíleného obsahu nadhodnocuje (ověřeno 17. 8. 2026: insight 89 vs. reálných 36 při
             // 10 sdíleních) a u příspěvků typu created_event vrací prázdno, tedy nulu místo reálných reakcí.
-            // Summary edge tenhle problém nemá. Historický komentář tvrdil, že 403uje — to už neplatí, ověřeno
+            // Summary edge tenhle problém nemá. Historický komentář tvrdil, že 403uje – to už neplatí, ověřeno
             // živě na produkčním účtu. Drží se ale pravidlo výše: summary NIKDY v list dotazu (tam mizí příspěvky),
             // vždy jen v dávkovém dotazu po id (Batch API), který nic nezahazuje.
             $rxTypes = ['LIKE' => 'rx_like', 'LOVE' => 'rx_love', 'HAHA' => 'rx_haha', 'WOW' => 'rx_wow', 'SAD' => 'rx_sad', 'ANGRY' => 'rx_angry'];
@@ -1247,10 +1247,10 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
             $edgeRx = $ids ? $batchById($ids, implode(',', $rxFields)) : [];
             $sumOf = static fn (array $o, string $k): ?int => isset($o[$k]['summary']['total_count']) ? (int) $o[$k]['summary']['total_count'] : null;
             // Future-proof insight set (all survive the 15.6.2026 cull): new reach + total views + clicks +
-            // reactions-by-type + activity-by-type. The last one carries the COMMENT count — comments.summary
+            // reactions-by-type + activity-by-type. The last one carries the COMMENT count – comments.summary
             // as a field-expansion returns null on this page (verified live), so comments come from here.
             $insMain = $ids ? $batchById($ids, 'insights.metric(post_total_media_view_unique,post_media_view,post_clicks,post_clicks_by_type,post_fan_reach,post_reactions_by_type_total,post_activity_by_action_type){name,values}') : [];
-            // 3s video (no replacement) — isolated so its death can't void the rest. Starý dosah post_impressions_unique
+            // 3s video (no replacement) – isolated so its death can't void the rest. Starý dosah post_impressions_unique
             // Meta zrušila 15. 6. 2026, jeho samostatné volání jen pálilo limit API, proto zmizelo.
             $insVideo = $ids ? $batchById($ids, 'insights.metric(post_video_views,post_video_view_time){name,values}') : [];
             foreach ($posts as $pid => $r) {
@@ -1290,7 +1290,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
             // in published_posts with a real pageid_postid id, so post insights (reach/clicks/reactions) work on
             // them; the video_reels edge returns BARE video ids on which post insights 400 (reach stays 0) and it
             // costs extra API calls. published_posts is the single source for reels.
-            // Stories — ephemeral (~24 h), best-effort; engagement not exposed via API. Stored but EXCLUDED
+            // Stories – ephemeral (~24 h), best-effort; engagement not exposed via API. Stored but EXCLUDED
             // from the "počet příspěvků" / frequency KPIs in the repository (post_type = 'story').
             try {
                 $fbStories = $collect('stories', 'id,creation_time,media_type,permalink_url', $timeStory);
@@ -1312,7 +1312,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
             } catch (Throwable) { /* stories edge unsupported / no active stories */ }
         }
     } catch (Throwable $e) {
-        // posts/media edge unsupported or permission-limited — keep page metrics.
+        // posts/media edge unsupported or permission-limited – keep page metrics.
         $listErrors['posts'] = mb_substr($e->getMessage(), 0, 80);
     }
 
@@ -1953,11 +1953,11 @@ function allstat_linkedin_sync_post_reactions(PDO $pdo, array $connection, array
 }
 
 /**
- * Microsoft Clarity — API token (Bearer). The export API only returns a rolling aggregate of the
+ * Microsoft Clarity – API token (Bearer). The export API only returns a rolling aggregate of the
  * last 1-3 days (no per-day breakdown, no history, 10 req/day). So we pull a single 24h window and
  * stamp it on the sync day; the daily cron then accumulates a clean day-by-day series going forward
  * (consecutive 24h snapshots, so "Dnes" shows the latest snapshot and older days fill in).
- * Historical days can never be fetched retroactively — use GA4 for traffic history.
+ * Historical days can never be fetched retroactively – use GA4 for traffic history.
  */
 function allstat_engine_clarity(PDO $pdo, array $config, array $connection, string $token, string $startDate, string $endDate, array $recipe): array
 {
@@ -2017,7 +2017,7 @@ function allstat_engine_clarity(PDO $pdo, array $config, array $connection, stri
                 }
             }
         } catch (Throwable) {
-            // dimension unsupported / quota reached — keep what we already stored.
+            // dimension unsupported / quota reached – keep what we already stored.
         }
     }
 
@@ -2236,7 +2236,7 @@ function allstat_google_ads_store_campaigns(array $batches, callable $put): int
 }
 
 /**
- * Seznam Webmaster (reporter.seznam.cz/wm-api) — organic INDEXATION status for Seznam.cz search (NOT
+ * Seznam Webmaster (reporter.seznam.cz/wm-api) – organic INDEXATION status for Seznam.cz search (NOT
  * clicks/queries; this API doesn't expose those). One GET /web/documents-history?key= returns the full
  * daily history as [{date, counts:{indexed, content, downloaded, error, redirected, doc_count}}], so a
  * single call backfills everything; we store only the days inside the requested [start,end] window. The
@@ -2286,7 +2286,7 @@ function allstat_engine_seznam_wmt(PDO $pdo, array $config, array $connection, s
  *    likes / comments / shares / new_follows (subscribersGained) / unfollows (subscribersLost). Backfill-able.
  *  - Analytics dimensions=day,insightTrafficSourceType → `traffic_source` dimension řádky per den (sčitatelné).
  *  - JEN u aktuálního syncu (endDate ≥ dnes−2): geografie `geo_country` (views, posledních 90 dní) a
- *    demografie `viewer_age` / `viewer_gender` (viewerPercentage, 90 dní) jako snapshot k dnešku — tyhle
+ *    demografie `viewer_age` / `viewer_gender` (viewerPercentage, 90 dní) jako snapshot k dnešku – tyhle
  *    reporty nemají denní dimenzi, takže se čtou jako „stav k datu" (viz allstat_get_youtube_audience).
  *  - Videa: uploads playlist → videos.list (veřejné statistiky, délka, stav) + Analytics dimensions=video
  *    (sledovaný čas, Ø doba a % zhlédnutí, sdílení, odběratelé z videa; celoživotně) → social_posts

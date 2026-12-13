@@ -188,7 +188,7 @@ function allstat_layout_sync_status(PDO $pdo, int $domainId): array
 
     return [
         'tone' => '',
-        'label' => t('Data aktuální · {time}', ['time' => $health['oldestLabel']]),
+        'label' => t('Data aktuální, {time}', ['time' => $health['oldestLabel']]),
         'title' => t('Nejstarší sync: {value}', ['value' => $health['oldestLabel']]),
     ];
 }
@@ -279,7 +279,7 @@ function allstat_layout_start(?PDO $pdo, array $config, array $user, array $page
                 <span class="tile tile-md"><?= h(allstat_site_initial($current)) ?></span>
                 <span class="site-switch-text">
                     <span class="site-switch-name ellipsis"><?= h((string) ($current['name'] ?: $hostOf($current))) ?></span>
-                    <span class="site-switch-url ellipsis"><?= h($hostOf($current)) ?> · <?= h($sourceLabel((int) $current['id'])) ?></span>
+                    <span class="site-switch-url ellipsis"><?= h($hostOf($current)) ?>, <?= h($sourceLabel((int) $current['id'])) ?></span>
                 </span>
                 <?= allstat_icon('chevrons-up-down', 'icon-sm') ?>
             </button>
@@ -296,7 +296,7 @@ function allstat_layout_start(?PDO $pdo, array $config, array $user, array $page
                     <?php foreach ($domains as $d): ?>
                     <a class="menu-item" href="<?= h(allstat_layout_site_url((int) $d['id'])) ?>" data-filter-text="<?= h(mb_strtolower((string) $d['name'] . ' ' . $hostOf($d))) ?>"<?= (int) $d['id'] === (int) $current['id'] ? ' aria-current="true"' : '' ?>>
                         <span class="tile tile-sm"><?= h(allstat_site_initial($d)) ?></span>
-                        <span class="menu-text"><span class="ellipsis"><?= h((string) ($d['name'] ?: $hostOf($d))) ?></span><span class="menu-sub ellipsis"><?= h($hostOf($d)) ?> · <?= h($sourceLabel((int) $d['id'])) ?></span></span>
+                        <span class="menu-text"><span class="ellipsis"><?= h((string) ($d['name'] ?: $hostOf($d))) ?></span><span class="menu-sub ellipsis"><?= h($hostOf($d)) ?>, <?= h($sourceLabel((int) $d['id'])) ?></span></span>
                         <?php if ((int) $d['id'] === (int) $current['id']): ?><?= allstat_icon('check', 'menu-check') ?><?php endif; ?>
                     </a>
                     <?php endforeach; ?>

@@ -338,7 +338,7 @@ return [
     'Zatím nic naimportováno. Nahraj jednodenní Clarity CSV výše.' => 'Zatiaľ nič nenaimportované. Nahraj jednodňové Clarity CSV vyššie.',
     'Napojení neexistuje.' => 'Napojenie neexistuje.',
     'Přeskočeno – tohle napojení bylo synchronizováno před chvílí (cooldown 60 s, šetří API limit). Data jsou aktuální.' => 'Preskočené – toto napojenie bolo synchronizované pred chvíľou (cooldown 60 s, šetrí limit API). Dáta sú aktuálne.',
-    ' · Meta API limit: {pct} % využito (klouzavé 1h okno).' => ' · Limit Meta API: {pct} % využité (kĺzavé 1-hodinové okno).',
+    ' Meta API limit: {pct} % využito (klouzavé 1h okno).' => ', Limit Meta API: {pct} % využité (kĺzavé 1-hodinové okno).',
     'OAuth state nesedí nebo vypršel. Spusťte připojení znovu.' => 'OAuth state nesedí alebo vypršal. Spustite pripojenie znova.',
     'Přihlášení Googlem bylo zrušeno.' => 'Prihlásenie cez Google bolo zrušené.',
     'Přihlášení Googlem se nepovedlo ({error}).' => 'Prihlásenie cez Google sa nepodarilo ({error}).',

@@ -118,7 +118,7 @@ $freqCell = static fn (array $row): string => ($row['frequencyScope'] ?? '') ===
             </tr></thead>
             <tbody>
                 <?php foreach ($metaAdsBreakdown as $campaign):
-                    $campaignSub = implode(' · ', array_filter([(string) ($campaign['goalLabel'] ?? ''), (string) ($campaign['runLabel'] ?? '')])); ?>
+                    $campaignSub = implode(', ', array_filter([(string) ($campaign['goalLabel'] ?? ''), (string) ($campaign['runLabel'] ?? '')])); ?>
                     <tr>
                         <td><div class="post"><span class="post-text" title="<?= h($campaign['name']) ?>"><?= h($campaign['name']) ?></span><?php if ($campaignSub !== ''): ?><span class="post-meta"><?= h($campaignSub) ?></span><?php endif; ?></div></td>
                         <td class="num is-strong"><?= h($campaign['spendLabel']) ?></td>
@@ -128,7 +128,7 @@ $freqCell = static fn (array $row): string => ($row['frequencyScope'] ?? '') ===
                         <td class="num"><?= h($campaign['cplcLabel'] ?? $dash) ?></td>
                         <td class="num"><?= h($campaign['linkCtrLabel'] ?? $dash) ?></td>
                         <td class="num"><?= h($campaign['ctrLabel'] ?? $dash) ?></td>
-                        <td class="num" title="<?= h(($campaign['reachLifetimeLabel'] ?? '—') !== '—' ? t('{value} lidí za celou dobu', ['value' => $campaign['reachLifetimeLabel']]) : t('Doplní se po dalším syncu')) ?>"><?= h($campaign['frequencyLifetimeLabel'] ?? $dash) ?><?= !empty($campaign['fatigue']) ? ' <span class="chip tone-warn">' . h(t('saturace')) . '</span>' : '' ?></td>
+                        <td class="num" title="<?= h(($campaign['reachLifetimeLabel'] ?? '–') !== '–' ? t('{value} lidí za celou dobu', ['value' => $campaign['reachLifetimeLabel']]) : t('Doplní se po dalším syncu')) ?>"><?= h($campaign['frequencyLifetimeLabel'] ?? $dash) ?><?= !empty($campaign['fatigue']) ? ' <span class="chip tone-warn">' . h(t('saturace')) . '</span>' : '' ?></td>
                         <?php if ($showConv): ?>
                         <td class="num"><?= h($campaign['conversionsLabel']) ?></td>
                         <td class="num"><?= h($campaign['roasLabel']) ?></td>

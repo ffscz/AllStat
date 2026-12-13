@@ -30,11 +30,13 @@ Czech, Slovak and English.
 - **All websites** on one page: sessions, key events, revenue and clicks from Google, compared with the
   previous period.
 - **Goals:** monthly and yearly website goals with their pace, a forecast for the end of the period and a state
-  (a target to reach, or a cap for spend and cost per conversion).
+  (a target to reach, or a cap for spend and cost per conversion). The pace follows the same period last year
+  when there is enough data for it.
 - **Events:** campaigns, website changes and outages as markers in charts, so swings in the data have an explanation.
-- **Alerts and a weekly summary** by email (SMTP or PHP mail()) or to Microsoft Teams, Slack and Discord,
-  with a separate sender for selected websites. Administrators also get system messages.
-- **Channel growth**, reports, shared links for AI analysis, data feeds.
+- **Alerts and a weekly summary** by email (SMTP or PHP mail()), each user chooses what they get and on which
+  day. Optionally also to a Microsoft Teams, Slack or Discord channel. Administrators also get system messages.
+- **Channel growth** month by month across all sources (Seznam Webmaster as indexed pages), reports, shared
+  links for AI analysis, data feeds.
 - **Interface language:** Czech, Slovak and English, and each user chooses their own.
 - **AI connection (MCP)** for Claude and ChatGPT: read-only, aggregated data without personal data,
   turned on and revoked by an administrator. Includes ad platform comparison and detection of unusual changes.

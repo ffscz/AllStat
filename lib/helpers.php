@@ -202,7 +202,7 @@ function allstat_change(float|int $current, float|int $previous): ?float
 function allstat_change_label(?float $change): string
 {
     if ($change === null) {
-        return '—';
+        return '–';
     }
     $prefix = $change > 0 ? '+' : '';
 

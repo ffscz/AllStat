@@ -533,7 +533,7 @@ function allstat_provider_setup_guide(string $providerKey): array
  *   type        text | password
  *   placeholder optional placeholder
  *   help        short hint under the input
- *   required    informational only (rendered as "· nutné"; not a hard HTML required — keeps
+ *   required    informational only (rendered as "(nutné)"; not a hard HTML required – keeps
  *               partial saves / "Převzít údaje" flow working)
  *   secret      name of the *_enc column to check → shows "uloženo" placeholder, value stays blank
  *   config      stores this field into config_json[<key>] instead of a column
@@ -974,7 +974,7 @@ function allstat_provider_icon_svg(string $providerKey): string
 }
 
 /**
- * Bílé Facebook „f" pro modrá CTA tlačítka „Připojit přes Meta/Facebook" — lucide brandové ikony
+ * Bílé Facebook „f" pro modrá CTA tlačítka „Připojit přes Meta/Facebook" – lucide brandové ikony
  * odstranil, takže <i data-lucide="facebook"> se nevykresloval (prázdná mezera + console warning).
  */
 function allstat_meta_button_icon(): string

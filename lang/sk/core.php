@@ -468,7 +468,7 @@ return [
     'Kliknutí na reklamy' => 'Kliknutia na reklamy',
     'Meta 15. 6. 2026 nahradila metriku dosahu stránky (page_impressions_unique za page_total_media_view_unique). Čísla před tímto dnem a po něm nejsou srovnatelná, proto se meziroční srovnání nepočítá.' => 'Meta 15. 6. 2026 nahradila metriku dosahu stránky (page_impressions_unique za page_total_media_view_unique). Čísla pred týmto dňom a po ňom nie sú porovnateľné, preto sa medziročné porovnanie nepočíta.',
     '{period} {year} proti {base}' => '{period} {year} oproti {base}',
-    'min. {min} · max. {max}' => 'min. {min} · max. {max}',
+    'min. {min}, max. {max}' => 'min. {min}, max. {max}',
     'od {date}' => 'od {date}',
     'za období' => 'za obdobie',
     'Útrata za {month} {amount} Kč' => 'Výdavky za {month} {amount} Kč',

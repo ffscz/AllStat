@@ -8,7 +8,7 @@ require_once __DIR__ . '/annotations.php';
 
 /**
  * Czech labels for standard GA4 event names + default channel groups. Custom/unknown names pass through.
- * Applied at display time only — stored values stay the original GA4 strings.
+ * Applied at display time only – stored values stay the original GA4 strings.
  */
 function allstat_ga4_event_label(string $name): string
 {
@@ -448,14 +448,14 @@ function allstat_query_utm(PDO $pdo, int $domainId, string $start, string $end, 
         $g['sessionsLabel'] = allstat_number($g['sessions']);
         $g['conversionsLabel'] = allstat_number($g['conversions']);
         $g['campaignLabel'] = allstat_utm_campaign_label($g['campaign']);
-        $g['contentLabel'] = allstat_utm_clean($g['content'], '—');
-        // Konverze jsou GA4 události — může jich být víc než návštěv; >100 % by jen mátlo, tak se neukazuje.
-        $g['convRate'] = $g['sessions'] > 0 && $g['conversions'] <= $g['sessions'] ? allstat_percent($g['conversions'] / $g['sessions'] * 100, 1) : '—';
+        $g['contentLabel'] = allstat_utm_clean($g['content'], '–');
+        // Konverze jsou GA4 události – může jich být víc než návštěv; >100 % by jen mátlo, tak se neukazuje.
+        $g['convRate'] = $g['sessions'] > 0 && $g['conversions'] <= $g['sessions'] ? allstat_percent($g['conversions'] / $g['sessions'] * 100, 1) : '–';
         $g['share'] = $totalSessions > 0 ? $g['sessions'] / $totalSessions * 100 : 0;
         $g['shareLabel'] = allstat_percent($g['share'], 1);
         $src = allstat_utm_clean($g['source'], '');
         $med = allstat_utm_clean($g['medium'], '');
-        $g['channelLabel'] = $src !== '' && $med !== '' ? $src . ' / ' . $med : ($src . $med !== '' ? $src . $med : '—');
+        $g['channelLabel'] = $src !== '' && $med !== '' ? $src . ' / ' . $med : ($src . $med !== '' ? $src . $med : '–');
         foreach ($g['pages'] as &$p) { $p['sessionsLabel'] = allstat_number($p['sessions']); }
         unset($p);
     }
@@ -527,7 +527,7 @@ function allstat_query_events(PDO $pdo, int $domainId, string $start, string $en
 
 /**
  * Top stránky ve vyhledávání Google (gsc_pages_daily): kliknutí, imprese, CTR a pozice VÁŽENÁ impresemi
- * za období, per URL. Právě tohle potřebuje SEO analýza „stránek s vysokými impresemi a nízkým CTR" —
+ * za období, per URL. Právě tohle potřebuje SEO analýza „stránek s vysokými impresemi a nízkým CTR" –
  * dotazy (search_queries_daily) říkají CO lidé hledají, tady je vidět KTERÁ stránka se na to zobrazuje.
  * Tabulka se plní GSC syncem od začátku, ale tohle je první čtečka.
  */
@@ -549,7 +549,7 @@ function allstat_query_gsc_pages(PDO $pdo, int $domainId, string $start, string 
     return array_map(static function (array $r): array {
         $clicks = (int) $r['clicks'];
         $impressions = (int) $r['impressions'];
-        // Zkrácení na path — plné URL v tabulce zabíjejí čitelnost, doména je v kontextu reportu.
+        // Zkrácení na path – plné URL v tabulce zabíjejí čitelnost, doména je v kontextu reportu.
         $path = (string) parse_url((string) $r['page'], PHP_URL_PATH) ?: (string) $r['page'];
         $query = (string) parse_url((string) $r['page'], PHP_URL_QUERY);
 
@@ -559,7 +559,7 @@ function allstat_query_gsc_pages(PDO $pdo, int $domainId, string $start, string 
             'clicksLabel' => allstat_number($clicks),
             'impressions' => $impressions,
             'impressionsLabel' => allstat_number($impressions),
-            'ctrLabel' => $impressions > 0 ? allstat_percent($clicks / $impressions * 100, 1) : '—',
+            'ctrLabel' => $impressions > 0 ? allstat_percent($clicks / $impressions * 100, 1) : '–',
             'positionLabel' => allstat_number((float) $r['position'], 1),
         ];
     }, $rows);
@@ -681,7 +681,7 @@ function allstat_query_top_products(PDO $pdo, int $domainId, string $start, stri
             'purchasedLabel' => allstat_number($purchased),
             'revenue' => (float) $r['revenue'],
             'revenueLabel' => allstat_number((float) $r['revenue'], 0),
-            'buyRateLabel' => $viewed > 0 ? allstat_percent($purchased / $viewed * 100, 1) : '—',
+            'buyRateLabel' => $viewed > 0 ? allstat_percent($purchased / $viewed * 100, 1) : '–',
         ];
     }, $rows);
 }
@@ -689,7 +689,7 @@ function allstat_query_top_products(PDO $pdo, int $domainId, string $start, stri
 /**
  * Audience demographics (age bracket + gender) from demographics_daily. GA4 only returns these when Google
  * Signals is enabled, and it THRESHOLDS small segments (withholds rows / buckets them as 'unknown') for
- * privacy — so this is a MODELLED, aggregate estimate, never per-user, and the shares need not sum to 100 %.
+ * privacy – so this is a MODELLED, aggregate estimate, never per-user, and the shares need not sum to 100 %.
  * hasData = there is at least one KNOWN age/gender bucket (otherwise Signals is off → the view hides itself).
  */
 function allstat_query_demographics(PDO $pdo, int $domainId, string $start, string $end): array
@@ -814,7 +814,7 @@ function allstat_query_landing_pages(PDO $pdo, int $domainId, string $start, str
 }
 
 /**
- * All viewed pages (pagePath) summed over the range, ordered by page views — the "Všechny" tab of
+ * All viewed pages (pagePath) summed over the range, ordered by page views – the "Všechny" tab of
  * the Top stránky panel (the "Vstupní" tab uses landing_pages_daily). Mirrors landing-page style.
  */
 function allstat_query_all_pages(PDO $pdo, int $domainId, string $start, string $end, int $limit = 7): array
@@ -923,7 +923,7 @@ function allstat_social_period_aggregate(PDO $pdo, int $connectionId, string $st
  */
 function allstat_watch_time_label(int $seconds): string
 {
-    if ($seconds <= 0) { return '—'; }
+    if ($seconds <= 0) { return '–'; }
     $h = intdiv($seconds, 3600);
     $m = intdiv($seconds % 3600, 60);
     if ($h > 0) { return $h . ' h ' . $m . ' min'; }
@@ -959,7 +959,7 @@ function allstat_social_followers_delta_pair(array $cur, array $prev): array
  * první hodnota. Rozlišuje se „řádky chybí" vs. „řádky jsou a jsou nulové" (druhé je platná nula, ne díra).
  *
  * Snapshoty existují až od nasazení metriky (zpětnou historii API nedá), takže u delšího období pokrývají
- * jen jeho konec. Proto se vrací i `source` a reálné pokrytí `from`/`to`/`days` — volající to MUSÍ v reportu
+ * jen jeho konec. Proto se vrací i `source` a reálné pokrytí `from`/`to`/`days` – volající to MUSÍ v reportu
  * přiznat, jinak by se rozdíl za pár dní četl jako přírůstek za celé období.
  */
 function allstat_social_followers(PDO $pdo, int $connectionId, string $start, string $end): array
@@ -1027,7 +1027,7 @@ function allstat_social_followers(PDO $pdo, int $connectionId, string $start, st
 function allstat_social_delta(?float $current, ?float $previous): array
 {
     if ($current === null || $previous === null) {
-        return ['trend' => 'none', 'label' => '—', 'change' => null];
+        return ['trend' => 'none', 'label' => '–', 'change' => null];
     }
     $change = allstat_change($current, $previous);
 
@@ -1053,8 +1053,8 @@ function allstat_get_social_posts(PDO $pdo, int $connectionId, string $start, st
         'hasData' => false, 'count' => 0, 'engagement' => 0, 'engagementLabel' => '0',
         'avgReactions' => 0, 'avgComments' => 0, 'avgShares' => 0, 'perWeek' => 0, 'top' => [], 'topSaved' => [],
         'saved' => 0, 'savedLabel' => '0', 'totalInteractions' => 0, 'avgSaved' => 0,
-        'reach' => 0, 'impressions' => 0, 'clicks' => 0, 'videoViews' => 0, 'watchTimeSec' => 0, 'watchTimeLabel' => '—',
-        'engRate' => null, 'engRateLabel' => '—', 'reactions' => ['like' => 0, 'love' => 0, 'haha' => 0, 'wow' => 0, 'sad' => 0, 'angry' => 0],
+        'reach' => 0, 'impressions' => 0, 'clicks' => 0, 'videoViews' => 0, 'watchTimeSec' => 0, 'watchTimeLabel' => '–',
+        'engRate' => null, 'engRateLabel' => '–', 'reactions' => ['like' => 0, 'love' => 0, 'haha' => 0, 'wow' => 0, 'sad' => 0, 'angry' => 0],
         'followers' => ['new' => 0, 'lost' => 0, 'net' => 0, 'source' => 'none', 'from' => null, 'to' => null, 'days' => 0],
         'deltas' => [], 'byFormat' => [], 'heatmap' => null,
     ];
@@ -1073,7 +1073,7 @@ function allstat_get_social_posts(PDO $pdo, int $connectionId, string $start, st
             ORDER BY engagement DESC, metric_date DESC
             LIMIT " . max(1, $limit) . "
         ", [$connectionId, $start, $end]);
-        // Top podle uložení (jen když nějaké uložení existuje — u FB/LinkedIn bude prázdné).
+        // Top podle uložení (jen když nějaké uložení existuje – u FB/LinkedIn bude prázdné).
         $topSaved = allstat_fetch_all($pdo, "
             SELECT $topCols
             FROM social_posts
@@ -1124,15 +1124,15 @@ function allstat_get_social_posts(PDO $pdo, int $connectionId, string $start, st
             'comments' => (int) $p['comments'],
             'shares' => (int) $p['shares'],
             'saved' => $saved,
-            'savedLabel' => $saved > 0 ? allstat_number($saved) : '—',
+            'savedLabel' => $saved > 0 ? allstat_number($saved) : '–',
             'totalInteractions' => (int) ($p['total_interactions'] ?? 0),
             'engagement' => $eng,
             'engagementLabel' => allstat_number($eng),
             'reach' => $reach,
-            'reachLabel' => $reach > 0 ? allstat_number($reach) : '—',
+            'reachLabel' => $reach > 0 ? allstat_number($reach) : '–',
             'views' => $views,
-            'viewsLabel' => $views > 0 ? allstat_number($views) : '—',
-            'engRateLabel' => $reach > 0 ? allstat_percent(round($eng / $reach * 100, 1), 1) : '—',
+            'viewsLabel' => $views > 0 ? allstat_number($views) : '–',
+            'engRateLabel' => $reach > 0 ? allstat_percent(round($eng / $reach * 100, 1), 1) : '–',
             'reactionBreakdown' => allstat_social_reaction_breakdown($p),
             'detail' => allstat_social_post_detail($p),
         ];
@@ -1154,7 +1154,7 @@ function allstat_get_social_posts(PDO $pdo, int $connectionId, string $start, st
         'watchTimeSec' => $cur['watch'],
         'watchTimeLabel' => allstat_watch_time_label((int) $cur['watch']),
         'engRate' => $engRate,
-        'engRateLabel' => $engRate === null ? '—' : allstat_percent($engRate, 1),
+        'engRateLabel' => $engRate === null ? '–' : allstat_percent($engRate, 1),
         'reactions' => $cur['reactions'],
         'followers' => $fol,
         'deltas' => [
@@ -1198,11 +1198,11 @@ function allstat_get_social_posts(PDO $pdo, int $connectionId, string $start, st
 /**
  * Detail jednoho příspěvku v členění, jaké ukazuje Meta Business Suite (Přehled → rozpad interakcí →
  * prokliky). Vrací skupiny [nadpis, položky[label, value, hint]]; hodnoty jsou už naformátované.
- * Vědomě NEDOPOČÍTÁVÁ nic, co API nedá: chybějící metrika se ukáže jako „—", ne jako nula.
+ * Vědomě NEDOPOČÍTÁVÁ nic, co API nedá: chybějící metrika se ukáže jako „–", ne jako nula.
  */
 function allstat_social_post_detail(array $row): array
 {
-    $n = static fn (mixed $v): string => ((int) $v) > 0 ? allstat_number((int) $v) : '—';
+    $n = static fn (mixed $v): string => ((int) $v) > 0 ? allstat_number((int) $v) : '–';
     $reach = (int) ($row['reach'] ?? 0);
     $views = (int) ($row['impressions'] ?? 0);
     $fanReach = (int) ($row['fan_reach'] ?? 0);
@@ -1227,7 +1227,7 @@ function allstat_social_post_detail(array $row): array
         ['label' => t('Uložení'), 'value' => $n($saved), 'hint' => t('Facebook tuhle metriku pro stránky přes API nedává, proto bývá prázdná.')],
     ]];
 
-    // Prokliky po typech (post_clicks_by_type) — ať je vidět, z čeho se skládá celkové číslo klikům.
+    // Prokliky po typech (post_clicks_by_type) – ať je vidět, z čeho se skládá celkové číslo klikům.
     $clicks = [];
     $decoded = json_decode((string) ($row['clicks_json'] ?? ''), true);
     if (is_array($decoded)) {
@@ -1353,7 +1353,7 @@ function allstat_social_build_heatmap(array $rows): ?array
             }
         }
     }
-    // Žebříček oken: řadí se podle Ø engagementu, ale sloty s JEDNÍM příspěvkem až za vícekrát ověřené —
+    // Žebříček oken: řadí se podle Ø engagementu, ale sloty s JEDNÍM příspěvkem až za vícekrát ověřené –
     // jeden šťastný post nemá přebít okno potvrzené třemi. lowSample zůstává vidět (UI ho označí).
     usort($slots, static function (array $a, array $b): int {
         $aMulti = $a['count'] >= 2 ? 1 : 0;
@@ -1371,7 +1371,7 @@ function allstat_social_build_heatmap(array $rows): ?array
 }
 
 /**
- * Paginated full list of posts for one connection (newest first) — for the "Zobrazit více" expander
+ * Paginated full list of posts for one connection (newest first) – for the "Zobrazit více" expander
  * under the Top-5. Returns formatted rows + pagination meta (15 per page by default).
  */
 function allstat_get_social_posts_page(PDO $pdo, int $connectionId, string $start, string $end, int $page = 1, int $perPage = 15): array
@@ -1421,15 +1421,15 @@ function allstat_get_social_posts_page(PDO $pdo, int $connectionId, string $star
                 'comments' => (int) $p['comments'],
                 'shares' => (int) $p['shares'],
                 'saved' => (int) ($p['saved'] ?? 0),
-                'savedLabel' => ((int) ($p['saved'] ?? 0)) > 0 ? allstat_number((int) $p['saved']) : '—',
+                'savedLabel' => ((int) ($p['saved'] ?? 0)) > 0 ? allstat_number((int) $p['saved']) : '–',
                 'totalInteractions' => (int) ($p['total_interactions'] ?? 0),
                 'engagement' => $eng,
                 'engagementLabel' => allstat_number($eng),
                 'reach' => $reach,
-                'reachLabel' => $reach > 0 ? allstat_number($reach) : '—',
+                'reachLabel' => $reach > 0 ? allstat_number($reach) : '–',
                 'views' => $views,
-                'viewsLabel' => $views > 0 ? allstat_number($views) : '—',
-                'engRateLabel' => $reach > 0 ? allstat_percent(round($eng / $reach * 100, 1), 1) : '—',
+                'viewsLabel' => $views > 0 ? allstat_number($views) : '–',
+                'engRateLabel' => $reach > 0 ? allstat_percent(round($eng / $reach * 100, 1), 1) : '–',
                 'reactionBreakdown' => allstat_social_reaction_breakdown($p),
                 'detail' => allstat_social_post_detail($p),
             ];
@@ -1474,7 +1474,7 @@ function allstat_get_ig_demographics(PDO $pdo, int $connectionId, string $prefix
                 WHERE connection_id = ? AND metric_key = ? AND metric_date = ? AND dimension <> '' ORDER BY metric_value DESC", [$connectionId, $key, $d]);
             $total = array_sum(array_map(static fn ($r) => (float) $r['metric_value'], $rows));
             foreach ($rows as $r) {
-                // float, ne int — FB demografie z CSV jsou procenta s desetinami (2.8 %), IG jsou celé počty.
+                // float, ne int – FB demografie z CSV jsou procenta s desetinami (2.8 %), IG jsou celé počty.
                 $v = (float) $r['metric_value'];
                 $label = match ($slot) {
                     'gender' => allstat_ig_gender_label((string) $r['dimension']),
@@ -1492,7 +1492,7 @@ function allstat_get_ig_demographics(PDO $pdo, int $connectionId, string $prefix
 }
 
 /**
- * LinkedIn demografie sledujících (Fáze C) — celoživotní snapshot z organizationalEntityFollowerStatistics,
+ * LinkedIn demografie sledujících (Fáze C) – celoživotní snapshot z organizationalEntityFollowerStatistics,
  * uložený jako dimension řádky (foll_seniority/foll_function/foll_staff/foll_industry/foll_country). Čte se
  * POSLEDNÍ snapshot per facet (jako IG demografie), share % se počítá z plného součtu facetu, zobrazí se top 12.
  */
@@ -1522,7 +1522,7 @@ function allstat_get_linkedin_follower_demographics(PDO $pdo, int $connectionId)
 }
 
 /**
- * LinkedIn složení návštěvníků stránky (Fáze C) — lifetime snapshot z organizationPageStatistics, uložený jako
+ * LinkedIn složení návštěvníků stránky (Fáze C) – lifetime snapshot z organizationPageStatistics, uložený jako
  * pv_* dimension řádky (pv_function/pv_seniority/pv_staff/pv_industry/pv_region). Stejný tvar jako demografie
  * sledujících (poslední snapshot, share z plného součtu, top 12).
  */
@@ -1550,7 +1550,7 @@ function allstat_get_linkedin_visitor_demographics(PDO $pdo, int $connectionId):
 }
 
 /**
- * LinkedIn rozpad reakcí podle typu (Fáze C) za období — sečte li_reaction dimension řádky (socialMetadata)
+ * LinkedIn rozpad reakcí podle typu (Fáze C) za období – sečte li_reaction dimension řádky (socialMetadata)
  * přes [start,end] podle typu reakce (To se mi líbí / Gratuluji / Podpora / Zajímavé…), share % z celku.
  */
 function allstat_get_linkedin_reactions(PDO $pdo, int $connectionId, string $start, string $end): array
@@ -1696,7 +1696,7 @@ function allstat_get_last28_unique_reach(PDO $pdo, int $connectionId, string $en
 
 /**
  * Captured Stories for one connection. Stories are ephemeral (~24 h) and FB's API only returns
- * CURRENTLY-ACTIVE ones, so this only ever holds stories a sync happened to run while they were live —
+ * CURRENTLY-ACTIVE ones, so this only ever holds stories a sync happened to run while they were live –
  * hence they're kept out of the post count/frequency and shown in their own honest little section.
  */
 function allstat_get_social_stories(PDO $pdo, int $connectionId, string $start, string $end, int $limit = 20): array
@@ -1743,11 +1743,11 @@ function allstat_get_social_stories(PDO $pdo, int $connectionId, string $start, 
                 'message' => mb_strimwidth($msg !== '' ? $msg : '(Story)', 0, 70, '…'),
                 'permalink' => (string) $p['permalink'],
                 'thumb' => allstat_thumb_url((string) ($p['thumb_file'] ?? '')),
-                'reachLabel' => $reach > 0 ? allstat_number($reach) : '—',
-                'viewsLabel' => $views > 0 ? allstat_number($views) : '—',
+                'reachLabel' => $reach > 0 ? allstat_number($reach) : '–',
+                'viewsLabel' => $views > 0 ? allstat_number($views) : '–',
                 'replies' => (int) ($p['story_replies'] ?? 0),
-                'repliesLabel' => ((int) ($p['story_replies'] ?? 0)) > 0 ? allstat_number((int) $p['story_replies']) : '—',
-                'navigationLabel' => ((int) ($p['story_navigation'] ?? 0)) > 0 ? allstat_number((int) $p['story_navigation']) : '—',
+                'repliesLabel' => ((int) ($p['story_replies'] ?? 0)) > 0 ? allstat_number((int) $p['story_replies']) : '–',
+                'navigationLabel' => ((int) ($p['story_navigation'] ?? 0)) > 0 ? allstat_number((int) $p['story_navigation']) : '–',
             ];
         }, $rows),
     ];
@@ -1810,7 +1810,7 @@ function allstat_query_source_statuses(PDO $pdo, int $domainId): array
 
 /**
  * Connected providers for a domain (for the dashboard source switcher), one row PER CONNECTION.
- * `connection_id` is domain_sources.id (= provider_metrics_daily.connection_id) — the switcher value.
+ * `connection_id` is domain_sources.id (= provider_metrics_daily.connection_id) – the switcher value.
  * Two connections of the same provider (e.g. two Facebook pages) appear as two distinct entries,
  * labelled by their account name and grouped by category, so they stay clearly separated.
  */
@@ -1841,8 +1841,8 @@ function allstat_youtube_traffic_label(string $type): string
 function allstat_get_youtube_videos(PDO $pdo, int $connectionId, string $start, string $end, int $limit = 10): array
 {
     [$start, $end] = allstat_limited_range($start, $end);
-    $empty = ['hasData' => false, 'count' => 0, 'views' => 0, 'watchSec' => 0, 'watchLabel' => '—', 'avgSec' => 0, 'avgLabel' => '—',
-        'likes' => 0, 'comments' => 0, 'shares' => 0, 'subs' => 0, 'engRateLabel' => '—', 'top' => [], 'allTime' => [], 'allTimeCount' => 0, 'byFormat' => []];
+    $empty = ['hasData' => false, 'count' => 0, 'views' => 0, 'watchSec' => 0, 'watchLabel' => '–', 'avgSec' => 0, 'avgLabel' => '–',
+        'likes' => 0, 'comments' => 0, 'shares' => 0, 'subs' => 0, 'engRateLabel' => '–', 'top' => [], 'allTime' => [], 'allTimeCount' => 0, 'byFormat' => []];
     $cols = 'metric_date, published_at, message, permalink, post_format, reactions, comments, shares, impressions, watch_time_sec, stats_json';
 
     try {
@@ -1881,12 +1881,12 @@ function allstat_get_youtube_videos(PDO $pdo, int $connectionId, string $start, 
         'watchSec' => $watch,
         'watchLabel' => allstat_watch_time_label($watch),
         'avgSec' => $views > 0 ? (int) round($watch / $views) : 0,
-        'avgLabel' => $views > 0 ? allstat_duration_label($watch / $views) : '—',
+        'avgLabel' => $views > 0 ? allstat_duration_label($watch / $views) : '–',
         'likes' => (int) ($sum['likes'] ?? 0),
         'comments' => (int) ($sum['comments'] ?? 0),
         'shares' => (int) ($sum['shares'] ?? 0),
         'subs' => array_sum(array_column($topMapped, 'subs')),
-        'engRateLabel' => $views > 0 ? allstat_percent(round($eng / $views * 100, 2), 2) : '—',
+        'engRateLabel' => $views > 0 ? allstat_percent(round($eng / $views * 100, 2), 2) : '–',
         'top' => $topMapped,
         'allTime' => array_map($map, $allTime),
         'allTimeCount' => $allCount,
@@ -1923,21 +1923,21 @@ function allstat_youtube_map_video(array $r): array
         'metricDate' => (string) $r['metric_date'],
         'format' => (string) $r['post_format'],
         'formatLabel' => match ((string) $r['post_format']) { 'short' => t('Short'), 'live' => t('Živě'), default => t('Video') },
-        'durationLabel' => $dur > 0 ? allstat_watch_time_label($dur) : '—',
+        'durationLabel' => $dur > 0 ? allstat_watch_time_label($dur) : '–',
         'views' => $views,
         'viewsLabel' => allstat_number($views),
         'watchSec' => $watch,
         'watchLabel' => allstat_watch_time_label($watch),
         'avgSec' => (int) ($st['avg_sec'] ?? 0),
-        'avgLabel' => (int) ($st['avg_sec'] ?? 0) > 0 ? allstat_duration_label((int) $st['avg_sec']) : '—',
+        'avgLabel' => (int) ($st['avg_sec'] ?? 0) > 0 ? allstat_duration_label((int) $st['avg_sec']) : '–',
         'avgPct' => (float) ($st['avg_pct'] ?? 0),
-        'avgPctLabel' => (float) ($st['avg_pct'] ?? 0) > 0 ? allstat_percent((float) $st['avg_pct'], 1) : '—',
+        'avgPctLabel' => (float) ($st['avg_pct'] ?? 0) > 0 ? allstat_percent((float) $st['avg_pct'], 1) : '–',
         'likes' => (int) $r['reactions'],
         'comments' => (int) $r['comments'],
         'shares' => (int) $r['shares'],
         'subs' => (int) ($st['subs'] ?? 0),
         'engagement' => $eng,
-        'engRateLabel' => $views > 0 ? allstat_percent(round($eng / $views * 100, 2), 2) : '—',
+        'engRateLabel' => $views > 0 ? allstat_percent(round($eng / $views * 100, 2), 2) : '–',
         'thumb' => (string) ($st['thumb'] ?? ''),
         'playlists' => [],
     ];
@@ -2000,10 +2000,10 @@ function allstat_get_youtube_catalog(PDO $pdo, int $connectionId): array
             'avgViews' => $n > 0 ? (int) round($views / $n) : 0,
             'watchSec' => $watch,
             'watchLabel' => allstat_watch_time_label($watch),
-            'avgLabel' => $views > 0 ? allstat_duration_label($watch / $views) : '—',
-            'avgPctLabel' => $avgPct > 0 ? allstat_percent($avgPct, 1) : '—',
+            'avgLabel' => $views > 0 ? allstat_duration_label($watch / $views) : '–',
+            'avgPctLabel' => $avgPct > 0 ? allstat_percent($avgPct, 1) : '–',
             'engagement' => $eng,
-            'engRateLabel' => $views > 0 ? allstat_percent(round($eng / $views * 100, 2), 2) : '—',
+            'engRateLabel' => $views > 0 ? allstat_percent(round($eng / $views * 100, 2), 2) : '–',
             'newest' => $list[0]['date'] ?? '',
             'items' => $list,
         ];
@@ -2141,7 +2141,7 @@ function allstat_dashboard_provider_options(?PDO $pdo, int $domainId): array
 
 /**
  * Curated, human labels for a provider's headline metric keys. When non-empty, the provider view
- * shows ONLY these keys (in this order) with these labels — hides raw/noisy keys from older syncs.
+ * shows ONLY these keys (in this order) with these labels – hides raw/noisy keys from older syncs.
  */
 function allstat_provider_metric_labels(string $providerKey): array
 {
@@ -2155,7 +2155,7 @@ function allstat_provider_metric_labels(string $providerKey): array
 /**
  * Curated tile metadata (label + lucide icon + color + tooltip) for a provider's headline metric
  * keys. When non-empty, the generic provider view shows ONLY these keys, in this order, as nicely
- * labelled tiles — and hides raw/deprecated keys. Keys must match the recipe's local metric keys
+ * labelled tiles – and hides raw/deprecated keys. Keys must match the recipe's local metric keys
  * in lib/sync-engines.php.
  */
 function allstat_provider_metric_meta(string $providerKey): array
@@ -2503,10 +2503,10 @@ function allstat_get_provider_view(PDO $pdo, int $domainId, int $connectionId, s
         }
 
         // LinkedIn: dopočítej „Celkový engagement" (součet interakcí) a „Míra zapojení" (engagement ÷
-        // zobrazení) z počítaných metrik — LinkedIn vlastní `engagement` je denní POMĚR (nesčítatelný),
+        // zobrazení) z počítaných metrik – LinkedIn vlastní `engagement` je denní POMĚR (nesčítatelný),
         // tak ho recomputneme ze součtů. Per-period série, ať to může jít i do trend grafu.
         if ($providerKey === 'linkedin_company') {
-            // engagement = sociální interakce BEZ prokliků — LinkedIn clickCount je velmi široký (zahrnuje
+            // engagement = sociální interakce BEZ prokliků – LinkedIn clickCount je velmi široký (zahrnuje
             // i prokliky na jméno stránky/„zobrazit více") a zkresloval by míru zapojení; prokliky mají
             // vlastní dlaždici. Engagement = reakce + komentáře + sdílení.
             $ix = ['likes', 'comments', 'shares'];
@@ -2728,7 +2728,7 @@ function allstat_get_clarity_kpis(PDO $pdo, int $domainId, int $connectionId, st
         }
         // Bez jediného dne s daty je hodnota nedostupná (null), ne nula: API ji třeba vůbec nedává.
         $value = $days === 0 ? null : ($def['agg'] === 'sum' ? $sum : ($weightDen > 0 ? $weightedNum / $weightDen : 0));
-        $displayValue = $value === null ? '—' : match ($def['format']) {
+        $displayValue = $value === null ? '–' : match ($def['format']) {
             'percent' => allstat_percent($value, 1),
             'duration' => allstat_duration_label($value),
             'number2' => allstat_number($value, 2),
@@ -2764,7 +2764,7 @@ function allstat_get_clarity_kpis(PDO $pdo, int $domainId, int $connectionId, st
 /**
  * Meta Ads KPI tiles. Count metrics (spend, impressions, clicks, reach, conversions, conversion_value)
  * are summed over the range; the marketing-critical RATIOS (ROAS, CPA, CTR, CPC, CPM, frequency) are
- * DERIVED from those sums — never summed — exactly like a real ads report. Each tile carries a daily
+ * DERIVED from those sums – never summed – exactly like a real ads report. Each tile carries a daily
  * series (counts = that day's value, ratios = that day's derived value) for its sparkline.
  */
 function allstat_get_meta_ads_kpis(PDO $pdo, int $domainId, int $connectionId, string $start, string $end, string $granularity = 'day'): array
@@ -2820,7 +2820,7 @@ function allstat_get_meta_ads_kpis(PDO $pdo, int $domainId, int $connectionId, s
         ['key' => 'reach', 'label' => t('Dosah (součet dní)'), 'icon' => 'users-round', 'color' => 'blue', 'value' => $sum['reach'], 'format' => 'number', 'series' => $countSeries('reach'), 'tooltip' => t('Součet denních dosahů. Kdo reklamu viděl ve více dnech, je tu vícekrát, takže různých lidí za období bylo méně. Kolik různých lidí vidělo kampaň za celou dobu, ukazuje tabulka kampaní.')],
         ['key' => 'impressions', 'label' => t('Zobrazení'), 'icon' => 'eye', 'color' => 'blue', 'value' => $sum['impressions'], 'format' => 'number', 'series' => $countSeries('impressions'), 'tooltip' => t('Zobrazení = kolikrát se reklama ukázala celkem, včetně opakovaných zobrazení témuž člověku.')],
         ['key' => 'clicks', 'label' => t('Kliknutí (vše)'), 'icon' => 'mouse-pointer-click', 'color' => 'cyan', 'value' => $sum['clicks'], 'format' => 'number', 'series' => $countSeries('clicks'), 'tooltip' => t('Všechna kliknutí na reklamy za období, vč. lajků, komentářů a prokliků na profil, ne jen prokliky na web. Pro proklik na web sleduj „Prokliky na odkaz".')],
-        // Awareness/traffic metrics — populují se po dalším stažení dat (z Meta `actions`). U účtů bez
+        // Awareness/traffic metrics – populují se po dalším stažení dat (z Meta `actions`). U účtů bez
         // konverzí jsou tohle ty hlavní výkonnostní metriky.
         ['key' => 'link_clicks', 'label' => t('Prokliky na odkaz'), 'icon' => 'external-link', 'color' => 'cyan', 'value' => $sum['link_clicks'], 'format' => 'number', 'series' => $countSeries('link_clicks'), 'tooltip' => t('Kliknutí přímo na odkaz reklamy (na web), bez lajků/komentářů. U traffic kampaní hlavní metrika výkonu.')],
         ['key' => 'cplc', 'label' => t('Cena / proklik na odkaz'), 'icon' => 'mouse-pointer-click', 'color' => 'violet', 'value' => $ratio($sum['spend'], $sum['link_clicks']), 'format' => 'money2', 'series' => $derivedSeries('spend', 'link_clicks', 1.0), 'tooltip' => t('Útrata ÷ prokliky na odkaz = kolik stojí jeden proklik na web. Nižší = lepší.')],
@@ -2865,11 +2865,11 @@ function allstat_get_meta_ads_kpis(PDO $pdo, int $domainId, int $connectionId, s
 }
 
 /**
- * Rich Google Ads PPC KPIs — derives the cost metrics agencies ask for (PNO/CPA/CPC/CTR/CPM/ROAS) from the
+ * Rich Google Ads PPC KPIs – derives the cost metrics agencies ask for (PNO/CPA/CPC/CTR/CPM/ROAS) from the
  * account-level cost/clicks/impressions/conversions/conversion_value the google_ads engine syncs into
  * provider_metrics_daily. Mirrors allstat_get_meta_ads_kpis (Google uses key `cost`, not `spend`; no
  * reach/frequency). Like Meta Ads, when the account reports no conversions AND no conversion value the
- * ROAS/PNO/CPA/Konverze/Hodnota tiles are hidden (they'd be all zeros — not a bug).
+ * ROAS/PNO/CPA/Konverze/Hodnota tiles are hidden (they'd be all zeros – not a bug).
  */
 function allstat_get_google_ads_kpis(PDO $pdo, int $domainId, int $connectionId, string $start, string $end, string $granularity = 'day', string $providerName = 'Google Ads'): array
 {
@@ -3138,7 +3138,7 @@ function allstat_get_seznam_wmt_kpis(PDO $pdo, int $domainId, int $connectionId,
 /**
  * Data-driven recommendations for a Meta Ads connection: examines the account + per-campaign metrics and
  * returns plain-Czech findings (level good|warn|bad|info + title + detail) about what's inefficient or
- * likely misconfigured. Heuristics use orientational benchmarks — they flag candidates, not verdicts.
+ * likely misconfigured. Heuristics use orientational benchmarks – they flag candidates, not verdicts.
  */
 function allstat_get_meta_ads_recommendations(PDO $pdo, int $domainId, int $connectionId, string $start, string $end): array
 {
@@ -3555,27 +3555,27 @@ function allstat_get_meta_ads_breakdowns(PDO $pdo, int $domainId, int $connectio
             'spend' => $spend,
             'spendLabel' => allstat_number($spend, 0),
             'conversionsLabel' => allstat_number($conv, 0),
-            'roasLabel' => $spend > 0 && $value > 0 ? allstat_number($value / $spend, 2) . '×' : '—',
-            'cpaLabel' => $conv > 0 ? allstat_number($spend / $conv, 2) : '—',
+            'roasLabel' => $spend > 0 && $value > 0 ? allstat_number($value / $spend, 2) . '×' : '–',
+            'cpaLabel' => $conv > 0 ? allstat_number($spend / $conv, 2) : '–',
             // Všechna kliknutí (vše), viz docblock.
             'clicks' => $clicks,
-            'clicksLabel' => $clicks > 0 ? allstat_number($clicks, 0) : '—',
-            'ctrLabel' => $impr > 0 ? allstat_percent($clicks / $impr * 100, 2) : '—',
-            'cpcLabel' => $clicks > 0 ? allstat_number($spend / $clicks, 2) : '—',
+            'clicksLabel' => $clicks > 0 ? allstat_number($clicks, 0) : '–',
+            'ctrLabel' => $impr > 0 ? allstat_percent($clicks / $impr * 100, 2) : '–',
+            'cpcLabel' => $clicks > 0 ? allstat_number($spend / $clicks, 2) : '–',
             'impressions' => $impr,
-            'impressionsLabel' => $impr > 0 ? allstat_number($impr, 0) : '—',
+            'impressionsLabel' => $impr > 0 ? allstat_number($impr, 0) : '–',
             'cpm' => $cpm,
-            'cpmLabel' => $cpm > 0 ? allstat_number($cpm, 2) : '—',
+            'cpmLabel' => $cpm > 0 ? allstat_number($cpm, 2) : '–',
             // Prokliky NA ODKAZ = přechod na web (Business Suite: „Kliknutí na odkaz", „Za kliknutí na odkaz").
             'linkClicks' => $linkClicks,
-            'linkClicksLabel' => $linkClicks > 0 ? allstat_number($linkClicks, 0) : '—',
+            'linkClicksLabel' => $linkClicks > 0 ? allstat_number($linkClicks, 0) : '–',
             'cplc' => $cplc,
-            'cplcLabel' => $cplc > 0 ? allstat_number($cplc, 2) : '—',
+            'cplcLabel' => $cplc > 0 ? allstat_number($cplc, 2) : '–',
             'linkCtr' => $linkCtr,
-            'linkCtrLabel' => $impr > 0 ? allstat_percent($linkCtr, 2) : '—',
+            'linkCtrLabel' => $impr > 0 ? allstat_percent($linkCtr, 2) : '–',
             'videoViews' => $videoViews,
-            'videoViewsLabel' => $videoViews > 0 ? allstat_number($videoViews, 0) : '—',
-            'hookLabel' => $impr > 0 && $videoViews > 0 ? allstat_percent($videoViews / $impr * 100, 1) : '—',
+            'videoViewsLabel' => $videoViews > 0 ? allstat_number($videoViews, 0) : '–',
+            'hookLabel' => $impr > 0 && $videoViews > 0 ? allstat_percent($videoViews / $impr * 100, 1) : '–',
             // Cíl a souhrn za CELOU dobu kampaně (z Meta, ne ze zvoleného období).
             'goal' => $goal['code'],
             'goalLabel' => $goal['label'],
@@ -3586,9 +3586,9 @@ function allstat_get_meta_ads_breakdowns(PDO $pdo, int $domainId, int $connectio
             'runLabel' => allstat_meta_ads_run_label($run),
             'impressionsLifetime' => (float) ($life['impressions'] ?? 0.0),
             'reachLifetime' => $reachLife,
-            'reachLifetimeLabel' => $reachLife > 0 ? allstat_number($reachLife, 0) : '—',
+            'reachLifetimeLabel' => $reachLife > 0 ? allstat_number($reachLife, 0) : '–',
             'frequencyLifetime' => $freqLife,
-            'frequencyLifetimeLabel' => $freqLife > 0 ? allstat_number($freqLife, 2) : '—',
+            'frequencyLifetimeLabel' => $freqLife > 0 ? allstat_number($freqLife, 2) : '–',
             'fatigue' => $freqLife >= 3.0,
         ];
     }, $rows);
@@ -3674,36 +3674,36 @@ function allstat_get_meta_ads_subbreakdown(PDO $pdo, int $domainId, int $connect
             'name' => $name,
             'spend' => $spend,
             'spendLabel' => allstat_number($spend, 0),
-            'impressionsLabel' => $impr > 0 ? allstat_number($impr, 0) : '—',
+            'impressionsLabel' => $impr > 0 ? allstat_number($impr, 0) : '–',
             // Součet denních dosahů: kdo reklamu viděl ve více dnech, je tu vícekrát.
-            'reachLabel' => $reach > 0 ? allstat_number($reach, 0) : '—',
-            'reachLifetimeLabel' => $reachLife > 0 ? allstat_number($reachLife, 0) : '—',
-            'clicksLabel' => $clicks > 0 ? allstat_number($clicks, 0) : '—',
+            'reachLabel' => $reach > 0 ? allstat_number($reach, 0) : '–',
+            'reachLifetimeLabel' => $reachLife > 0 ? allstat_number($reachLife, 0) : '–',
+            'clicksLabel' => $clicks > 0 ? allstat_number($clicks, 0) : '–',
             'linkClicks' => $linkClicks,
-            'linkClicksLabel' => $linkClicks > 0 ? allstat_number($linkClicks, 0) : '—',
+            'linkClicksLabel' => $linkClicks > 0 ? allstat_number($linkClicks, 0) : '–',
             // Cena za proklik NA ODKAZ = číslo, které Business Suite ukazuje jako „Za kliknutí na odkaz".
-            'cplcLabel' => $cplc > 0 ? allstat_number($cplc, 2) : '—',
+            'cplcLabel' => $cplc > 0 ? allstat_number($cplc, 2) : '–',
             // Cena za JAKÉKOLIV kliknutí (lajky, jméno stránky, rozbalení textu). Bývá nižší.
-            'cpcLabel' => $clicks > 0 ? allstat_number($spend / $clicks, 2) : '—',
-            'cpmLabel' => $impr > 0 ? allstat_number($cpm, 2) : '—',
+            'cpcLabel' => $clicks > 0 ? allstat_number($spend / $clicks, 2) : '–',
+            'cpmLabel' => $impr > 0 ? allstat_number($cpm, 2) : '–',
             'conversionsLabel' => allstat_number($conv, 0),
-            'roasLabel' => $spend > 0 && $value > 0 ? allstat_number($value / $spend, 2) . '×' : '—',
-            'cpaLabel' => $conv > 0 ? allstat_number($spend / $conv, 2) : '—',
-            'ctrLabel' => $impr > 0 ? allstat_percent($clicks / $impr * 100, 2) : '—',
-            'linkCtrLabel' => $impr > 0 ? allstat_percent($linkCtr, 2) : '—',
+            'roasLabel' => $spend > 0 && $value > 0 ? allstat_number($value / $spend, 2) . '×' : '–',
+            'cpaLabel' => $conv > 0 ? allstat_number($spend / $conv, 2) : '–',
+            'ctrLabel' => $impr > 0 ? allstat_percent($clicks / $impr * 100, 2) : '–',
+            'linkCtrLabel' => $impr > 0 ? allstat_percent($linkCtr, 2) : '–',
             'goalLabel' => $goal['label'],
             'goalKind' => $goal['kind'],
             'optimizationLabel' => allstat_meta_ads_optimization_label((string) ($life['optimization'] ?? '')),
             'frequency' => $freq,
-            'frequencyLabel' => $freq > 0 ? allstat_number($freq, 2) : '—',
+            'frequencyLabel' => $freq > 0 ? allstat_number($freq, 2) : '–',
             'frequencyScope' => $freqLife > 0 ? 'lifetime' : 'daily',
             'frequencyLifetime' => $freqLife,
-            'frequencyLifetimeLabel' => $freqLife > 0 ? allstat_number($freqLife, 2) : '—',
+            'frequencyLifetimeLabel' => $freqLife > 0 ? allstat_number($freqLife, 2) : '–',
             'frequencyDaily' => $freqDaily,
-            'frequencyDailyLabel' => $freqDaily > 0 ? allstat_number($freqDaily, 2) : '—',
-            'videoViewsLabel' => $videoViews > 0 ? allstat_number($videoViews, 0) : '—',
-            'hookLabel' => $hook > 0 ? allstat_percent($hook, 1) : '—',
-            'thruplaysLabel' => $thruplays > 0 ? allstat_number($thruplays, 0) : '—',
+            'frequencyDailyLabel' => $freqDaily > 0 ? allstat_number($freqDaily, 2) : '–',
+            'videoViewsLabel' => $videoViews > 0 ? allstat_number($videoViews, 0) : '–',
+            'hookLabel' => $hook > 0 ? allstat_percent($hook, 1) : '–',
+            'thruplaysLabel' => $thruplays > 0 ? allstat_number($thruplays, 0) : '–',
             'fatigue' => $freq >= 3.0,
             'verdict' => allstat_meta_ad_verdict($spend, $impr, $linkClicks, $cplc, $linkCtr, $freq, $hook, $conv, $avgLinkCtr, $avgCplc, $goal['kind'], $cpm, $avgCpm, $freqLife > 0),
         ];
@@ -3855,7 +3855,7 @@ function allstat_dashboard_payload(
         return $source;
     }, $trafficSources);
 
-    // Devices doughnut (Zařízení) — sessions split by device category.
+    // Devices doughnut (Zařízení) – sessions split by device category.
     $deviceTotal = array_sum(array_column($devices, 'sessions'));
     $devices = array_map(static function (array $device) use ($deviceTotal): array {
         $share = $deviceTotal > 0 ? ((int) $device['sessions'] / $deviceTotal) * 100 : 0;
@@ -3866,7 +3866,7 @@ function allstat_dashboard_payload(
         return $device;
     }, $devices);
 
-    // New vs returning users (Noví vs vracející) — derived from the summary, no extra query needed.
+    // New vs returning users (Noví vs vracející) – derived from the summary, no extra query needed.
     $newUsers = (int) ($summary['new_users'] ?? 0);
     $returningUsers = (int) ($summary['returning_users'] ?? 0);
     $usersTotal = $newUsers + $returningUsers;

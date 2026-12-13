@@ -121,7 +121,7 @@ function legal_render(string $title, string $bodyHtml): void
         footer b{color:var(--fg);}
     </style></head><body><div class="wrap">';
     echo '<header class="top"><div class="brand">' . $app . '</div>';
-    echo '<div class="tag">' . t('Interní analytický nástroj {org}', ['org' => $org]) . (allstat_locale() === 'en' ? '' : ' · Internal analytics tool (not a public service)') . '</div></header>';
+    echo '<div class="tag">' . t('Interní analytický nástroj {org}', ['org' => $org]) . (allstat_locale() === 'en' ? '' : ' (Internal analytics tool, not a public service)') . '</div></header>';
     echo '<nav>';
     echo '<a href="privacy.php">' . legal_e(t('Zásady ochrany osobních údajů / Privacy')) . '</a>';
     echo '<a href="terms.php">' . legal_e(t('Podmínky / Terms of Service')) . '</a>';
@@ -130,8 +130,8 @@ function legal_render(string $title, string $bodyHtml): void
     echo '</nav>';
     echo '<main>' . $bodyHtml . '</main>';
     echo '<footer><b>' . $controller . '</b><br>';
-    echo legal_e(t('Správce / Data controller')) . ' · ' . $org . '<br>';
-    echo legal_e(t('Kontakt / Contact:')) . ' <a href="mailto:' . $email . '">' . $email . '</a> · Web: <a href="' . $web . '">' . $webHost . '</a><br>';
+    echo legal_e(t('Správce / Data controller')) . ', ' . $org . '<br>';
+    echo legal_e(t('Kontakt / Contact:')) . ' <a href="mailto:' . $email . '">' . $email . '</a>, Web: <a href="' . $web . '">' . $webHost . '</a><br>';
     echo legal_e(t('Účinné od / Effective:')) . ' ' . $eff . '</footer>';
     echo '</div></body></html>';
 }

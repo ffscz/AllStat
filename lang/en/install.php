@@ -133,7 +133,7 @@ return [
     'Instalace' => 'Installation',
     'verze {version}' => 'version {version}',
     'Návod' => 'Guide',
-    'AllStat · instalátor se po dokončení uzamkne' => 'AllStat · the installer locks itself when finished',
+    'AllStat: instalátor se po dokončení uzamkne' => 'AllStat: the installer locks itself when finished',
     'AllStat: instalace' => 'AllStat: installation',
     'Vítejte v instalaci' => 'Welcome to the installation',
     'Průvodce nastaví AllStat na vašem hostingu. Potřebujete prázdnou databázi MySQL (vytvoříte ji v administraci hostingu), adresu vašeho webu a asi pět minut času. Na jiné weby ani databáze na hostingu nijak nesáhne.' => 'The wizard sets up AllStat on your hosting. You need an empty MySQL database (create it in your hosting control panel), the address of your website and about five minutes. It does not touch any other websites or databases on your hosting.',

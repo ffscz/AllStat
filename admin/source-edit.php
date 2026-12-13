@@ -131,7 +131,7 @@ $basicPlaceholder = static function (array $f) use ($connection, $existingConfig
     return (string) ($f['placeholder'] ?? '');
 };
 
-// Advanced (expert) text/secret input — rendered only if not already shown in the basic section.
+// Advanced (expert) text/secret input – rendered only if not already shown in the basic section.
 $advInput = static function (string $name, string $label, string $type = 'text', string $placeholder = '') use ($connection, $basicNames): void {
     if (in_array($name, $basicNames, true)) {
         return;
@@ -365,7 +365,7 @@ if (is_array($quota) && isset($quota['meta_usage_pct'])):
                 $type = $f['type'] ?? 'text';
             ?>
             <label class="field">
-                <span class="field-label"><?= h($f['label']) ?><?php if (!empty($f['required'])): ?> <small class="is-muted">· <?= h(t('nutné')) ?></small><?php else: ?> <small class="is-muted">(<?= h(t('volitelné')) ?>)</small><?php endif; ?></span>
+                <span class="field-label"><?= h($f['label']) ?><?php if (!empty($f['required'])): ?> <small class="is-muted">(<?= h(t('nutné')) ?>)</small><?php else: ?> <small class="is-muted">(<?= h(t('volitelné')) ?>)</small><?php endif; ?></span>
                 <?php if ($type === 'select'): $selected = $basicValue($f) !== '' ? $basicValue($f) : (string) array_key_first($f['options'] ?? []); ?>
                 <select class="input" name="<?= h($f['name']) ?>"><?php foreach (($f['options'] ?? []) as $optValue => $optLabel): ?><option value="<?= h((string) $optValue) ?>" <?= (string) $optValue === $selected ? 'selected' : '' ?>><?= h($optLabel) ?></option><?php endforeach; ?></select>
                 <?php else: ?>

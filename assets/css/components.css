@@ -677,7 +677,7 @@ a.pill:hover {
     line-height: 16px;
 }
 
-/* „Růst · 3 měsíce" se nezalamuje (v angličtině by odsunulo číslo pod sebou); zkrátí se popisek metriky vlevo. */
+/* „Růst za 3 měsíce" se nezalamuje (v angličtině by odsunulo číslo pod sebou); zkrátí se popisek metriky vlevo. */
 .channel-meta > :last-child {
     flex: none;
     white-space: nowrap;
@@ -1358,6 +1358,7 @@ td.ellipsis > .post-thumb {
 
 .goal-head .name-stack {
     gap: 2px;
+    overflow-wrap: anywhere;
     text-wrap: pretty;
 }
 
@@ -1432,6 +1433,7 @@ td.ellipsis > .post-thumb {
     color: var(--muted);
     font-size: 12px;
     line-height: 16px;
+    overflow-wrap: anywhere;
     text-wrap: pretty;
 }
 

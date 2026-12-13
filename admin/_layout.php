@@ -28,6 +28,7 @@ function allstat_admin_header(string $title, string $active, array $user, array 
         'google' => 'google-ucty',
         'funnels' => 'trychtyre',
         'annotations' => 'udalosti',
+        'goals' => 'cile',
         'settings' => 'po-instalaci',
         'mcp' => 'ai',
         'users' => 'uzivatele',

@@ -181,7 +181,7 @@ $labelStack = static function (string $attr, string $label, array $sizers): stri
     <div class="card-body form-grid">
         <div class="form-actions field-full">
             <button type="button" class="btn btn-primary btn-sm" data-share-copy-text><?= h(t('Kopírovat text pro AI')) ?></button>
-            <span class="field-help"><?= h(t('Formát:')) ?> <a href="#" data-share-fmt="md">Markdown</a> · <a href="#" data-share-fmt="json">JSON</a></span>
+            <span class="field-help"><?= h(t('Formát:')) ?> <a href="#" data-share-fmt="md">Markdown</a>, <a href="#" data-share-fmt="json">JSON</a></span>
         </div>
         <input type="text" class="input mono field-full" readonly data-share-url aria-label="<?= h(t('Odkaz (pro ruční použití)')) ?>">
     </div>

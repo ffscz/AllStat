@@ -99,7 +99,7 @@ allstat_admin_header(t('Zdroje dat'), 'sources', $user, $config, null, [
             <thead><tr><th scope="col"><?= h(t('Služba')) ?></th><th scope="col"><?= h(t('Účet a ID')) ?></th><th scope="col"><?= h(t('Přístup')) ?></th><th scope="col"><?= h(t('Stav')) ?></th><th scope="col"><?= h(t('Synchronizace')) ?></th><th scope="col" data-no-sort><span class="sr-only"><?= h(t('Akce')) ?></span></th></tr></thead>
             <tbody>
             <?php foreach ($groups as $groupKey => $rows): ?>
-                <tr class="table-group" data-group="<?= h((string) $groupKey) ?>"><td colspan="6"><?= h($groupLabel((string) $groupKey)) ?> · <span data-group-count><?= count($rows) ?></span></td></tr>
+                <tr class="table-group" data-group="<?= h((string) $groupKey) ?>"><td colspan="6"><?= h($groupLabel((string) $groupKey)) ?>, <span data-group-count><?= count($rows) ?></span></td></tr>
                 <?php foreach ($rows as $connection):
                     $id = (int) $connection['id'];
                     $account = (string) ($connection['account_label'] ?: '-');
@@ -112,7 +112,7 @@ allstat_admin_header(t('Zdroje dat'), 'sources', $user, $config, null, [
                         : ($connection['token_expires_at'] ? t('token do {date}', ['date' => allstat_iso_to_cz($connection['token_expires_at'])]) : t('automaticky, každou noc'));
                 ?>
                 <tr data-conn-id="<?= $id ?>" data-group="<?= h((string) $groupKey) ?>" data-status="<?= in_array($status, ['warning', 'error'], true) ? 'attn' : 'ok' ?>"
-                    data-conn-label="<?= h($connection['domain_url'] . ' · ' . $connection['source_name'] . ($connection['account_label'] ? ' (' . $connection['account_label'] . ')' : '')) ?>"
+                    data-conn-label="<?= h($connection['domain_url'] . ', ' . $connection['source_name'] . ($connection['account_label'] ? ' (' . $connection['account_label'] . ')' : '')) ?>"
                     data-filter-text="<?= h(mb_strtolower($connection['source_name'] . ' ' . $account . ' ' . $externalId . ' ' . $connection['domain_url'])) ?>">
                     <td>
                         <div class="cell">
@@ -180,7 +180,7 @@ allstat_admin_header(t('Zdroje dat'), 'sources', $user, $config, null, [
         <div class="card service">
             <div class="service-head">
                 <?= allstat_source_tile($key) ?>
-                <div class="name-stack"><span class="name-main"><?= h($source['name']) ?></span><span class="name-sub"><?= h(($categories[$source['category']] ?? $source['category']) . ' · ' . $access) ?></span></div>
+                <div class="name-stack"><span class="name-main"><?= h($source['name']) ?></span><span class="name-sub"><?= h(($categories[$source['category']] ?? $source['category']) . ', ' . $access) ?></span></div>
             </div>
             <div class="service-foot">
                 <span class="service-state<?= $count ? ' is-on' : '' ?>"><?= h($count > 1 ? t('Napojeno {count}×', ['count' => $count]) : ($count ? t('Napojeno') : t('Nenapojeno'))) ?></span>
