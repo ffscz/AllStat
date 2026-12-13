@@ -383,12 +383,14 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <li><p>V administraci hostingu otevřete „Cron Jobs“.</p></li>
   <li><p>V části „Add New Cron Job“ nastavte spouštění jednou denně, například v 6:00 (nabídka „Once Per Day“, hodina 6, minuta 0).</p></li>
   <li><p>Do pole „Command“ vložte příkaz z Nastavení nebo ze závěrečné stránky průvodce. Vypadá takhle:</p>
-    <pre><code>curl -s "https://www.vase-firma.cz/allstat/cron/sync.php?secret=VÁŠ_TAJNÝ_KLÍČ" &gt; /dev/null 2&gt;&amp;1</code></pre></li>
+    <pre><code>curl -s "https://www.vase-firma.cz/allstat/cron/sync.php?secret=VÁŠ_TAJNÝ_KLÍČ" &gt; /dev/null 2&gt;&amp;1</code></pre>
+    <p>Bezpečnější je poslat klíč hlavičkou: adresa s&nbsp;<code>?secret=</code> se zapisuje do logu serveru, hlavička ne.</p>
+    <pre><code>curl -s -H "X-Cron-Secret: VÁŠ_TAJNÝ_KLÍČ" "https://www.vase-firma.cz/allstat/cron/sync.php" &gt; /dev/null 2&gt;&amp;1</code></pre></li>
   <li><p>Potvrďte tlačítkem „Add New Cron Job“.</p></li>
 </ol>
 <p>Když hosting nemá příkaz <code>curl</code>, použijte jednu z těchto alternativ:</p>
 <ul>
-  <li><strong>wget:</strong> <code>wget -q -O /dev/null "https://…/cron/sync.php?secret=…"</code></li>
+  <li><strong>wget:</strong> <code>wget -q -O /dev/null --header="X-Cron-Secret: …" "https://…/cron/sync.php"</code></li>
   <li><strong>PHP z příkazového řádku</strong> (spolehlivější u dlouhého stahování): <code>/usr/local/bin/php /home/uzivatel/public_html/allstat/cron/sync.php VÁŠ_TAJNÝ_KLÍČ</code>. Cesta k programu PHP se u hostingů liší, zeptejte se poskytovatele.</li>
   <li><strong>Externí služba:</strong> když hosting cron nenabízí, zadejte adresu do bezplatné služby, která ji zavolá jednou denně (například cron-job.org).</li>
 </ul>
@@ -404,7 +406,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 <h3 id="dvoufazove-overeni">3. Zapněte dvoufázové ověření (2FA)</h3>
 <p>Dvoufázové ověření znamená, že kromě hesla zadáváte šestimístný kód z telefonu. Klikněte vpravo nahoře na kolečko se svými iniciálami, zvolte „Dvoufaktorové ověření“, naskenujte QR kód aplikací (Microsoft Authenticator, Google Authenticator, 1Password nebo Bitwarden) a potvrďte kód. V Nastavení pak můžete zapnout povinné 2FA pro všechny uživatele. Doporučujeme to, jakmile bude mít AllStat víc než jednoho uživatele.</p>
 <p>Po potvrzení kódu AllStat jednou ukáže 10 <strong>záložních kódů</strong>. Uložte si je do správce hesel nebo stáhněte jako .txt: když přijdete o telefon, přihlásíte se odkazem „Nemáte telefon? Použít záložní kód“. Každý kód platí jen jednou. Kolik jich zbývá, uvidíte na stránce Dvoufaktorové ověření, kde si po zadání hesla a kódu z aplikace vygenerujete nové. Tam také vypnete vlastní 2FA při výměně telefonu: zadáte heslo a kód z aplikace, nebo bez telefonu záložní kód (odpojí se tím i připojení AI).</p>
-<p>Od verze 1.5.9 se můžete přihlašovat <strong>passkey</strong>: otiskem prstu, obličejem nebo PINem zařízení, bez hesla. Passkey zůstává ve vašem zařízení nebo správci hesel a na podvržené stránce nefunguje. Přidáte ho na stejné stránce Dvoufaktorové ověření v&nbsp;části „Passkeys“ tlačítkem „Přidat passkey“ po zadání hesla a&nbsp;kódu z&nbsp;aplikace, nejvýš 10 na účet. Pod seznamem zvolíte, jestli passkey stačí, nebo jestli po něm AllStat chce ještě kód z&nbsp;aplikace. Přidejte si raději dva passkeys (třeba telefon a&nbsp;počítač). Záložní kódy pro passkeys nejsou: když o&nbsp;passkey přijdete, přihlásíte se heslem s&nbsp;kódem z&nbsp;aplikace nebo záložním kódem. Reset 2FA a&nbsp;nové heslo nastavené administrátorem passkeys účtu smažou. Passkey funguje jen na adrese s&nbsp;doménovým jménem přes HTTPS. Když AllStat běží v&nbsp;podsložce webu (například <code>example.org/allstat</code>), patří passkey celé doméně a&nbsp;bezpečnější je volba „Passkey a&nbsp;kód z&nbsp;aplikace“.</p>
+<p>Od verze 1.5.9 se můžete přihlašovat <strong>passkey</strong>: otiskem prstu, obličejem nebo PINem zařízení, bez hesla. Passkey zůstává ve vašem zařízení nebo správci hesel a na podvržené stránce nefunguje. Přidáte ho na stejné stránce Dvoufaktorové ověření v&nbsp;části „Passkeys“ tlačítkem „Přidat passkey“ po zadání hesla a&nbsp;kódu z&nbsp;aplikace, nejvýš 10 na účet. Pod seznamem zvolíte, jestli passkey stačí, nebo jestli po něm AllStat chce ještě kód z&nbsp;aplikace. Přidejte si raději dva passkeys (třeba telefon a&nbsp;počítač). Záložní kódy pro passkeys nejsou: když o&nbsp;passkey přijdete, přihlásíte se heslem s&nbsp;kódem z&nbsp;aplikace nebo záložním kódem. Reset 2FA a&nbsp;nové heslo nastavené administrátorem passkeys účtu smažou. Passkey funguje jen na adrese s&nbsp;doménovým jménem přes HTTPS. Když AllStat běží v&nbsp;podsložce webu (například <code>example.org/allstat</code>), patří passkey celé doméně a&nbsp;bezpečnější je volba „Passkey a&nbsp;kód z&nbsp;aplikace“. Nejlepší je instalovat AllStat na vlastní subdoménu (například <code>stats.example.org</code>): passkey pak platí jen pro&nbsp;ni.</p>
 <figure class="narrow"><a class="zoom" href="img/13-2fa.webp" title="Otevřít v plné velikosti"><img src="img/13-2fa.webp" alt="Nastavení dvoufázového ověření" width="1100" height="900" loading="lazy" decoding="async"></a><figcaption>Stránka Dvoufaktorové ověření z uživatelské nabídky.</figcaption></figure>
 
 <h3 id="pravni-stranky">4. Zkontrolujte právní stránky</h3>
@@ -874,7 +876,15 @@ return ['keys' =&gt; [
 <p>Soubor <code>.htaccess</code> se v nginx nepoužívá, takže je nutné zakázat přímé stahování citlivých souborů v konfiguraci serveru (většinou to udělá poskytovatel na požádání). Jako předlohu mu dejte:</p>
 <pre><code>location ~* \.(sql|md|log|bak)$ { deny all; }
 location ~ ^/allstat/(config|config-keys)\.php$ { deny all; }
-location ~ ^/allstat/(lib|views|docs)/ { deny all; }</code></pre>
+location ~ ^/allstat/(lib|views|docs|tests|_update)/ { deny all; }</code></pre>
+
+<h3>AllStat běží za Cloudflare nebo jinou proxy</h3>
+<p>Za proxy vidí AllStat jako adresu návštěvníka adresu proxy. Limity přihlášení by pak platily pro všechny návštěvníky dohromady a&nbsp;AllStat by nepoznal HTTPS. Do <code>config.php</code> v&nbsp;části <code>security</code> doplňte, odkud požadavky chodí:</p>
+<pre><code>'security' =&gt; [
+    // ...
+    'trusted_proxies' =&gt; ['cloudflare'],   // nebo vlastní rozsahy, například ['10.0.0.0/8']
+],</code></pre>
+<p>Hlavičkám <code>CF-Connecting-IP</code>, <code>X-Forwarded-For</code> a&nbsp;<code>X-Forwarded-Proto</code> pak AllStat věří jen u&nbsp;požadavků z&nbsp;těchto adres. Bez nastavení je ignoruje, takže je nikdo nepodvrhne. Když web za proxy neběží, nic nenastavujte.</p>
 
 </div>
 
