@@ -199,6 +199,7 @@ return [
     'Noví sledující' => 'New followers',
     'Noví sledující za období (Facebook page_daily_follows). Nahrazuje zrušené page_fan_adds.' => 'New followers for the period (Facebook page_daily_follows). Replaces the discontinued page_fan_adds.',
     'social|Odhlášení' => 'Unfollows',
+    'email|Odhlášení' => 'Unsubscribes',
     'Kolik lidí přestalo sledovat stránku (Facebook page_daily_unfollows). Noví − odhlášení = čistý přírůstek.' => 'How many people stopped following the Page (Facebook page_daily_unfollows). New − unfollows = net gain.',
     'Celkový počet sledujících profilu (Instagram followers_count), aktuální stav k poslednímu syncu. Ukládá se denně, takže postupně vznikne graf vývoje; zpětnou historii API nedává.' => 'Total number of profile followers (Instagram followers_count), current state as of the last sync. It is saved daily, so a trend chart builds up over time; the API does not provide past history.',
     'Unikátní účty, které viděly obsah (Instagram reach). Součet denního dosahu za období.' => 'Unique accounts that saw the content (Instagram reach). Sum of daily reach for the period.',

@@ -976,7 +976,10 @@ function allstat_migrate(PDO $pdo): void
         require_once __DIR__ . '/crypto.php';
         allstat_crypto_encrypt_plaintext($pdo, allstat_crypto_file_config());
     } catch (Throwable $exception) {
+        // Verze schématu se nezapíše: migrace se zopakuje, jinak by nešifrovaná tajemství (i TOTP) zůstala nečitelná.
         error_log('AllStat: zašifrování starých tajemství selhalo: ' . $exception->getMessage());
+
+        return;
     }
 
     // Až po úspěšném doběhnutí VŠECH kroků – kdyby cokoli výše selhalo, verze se nezapíše

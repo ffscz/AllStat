@@ -2168,7 +2168,7 @@ function allstat_provider_metric_meta(string $providerKey): array
             'delivered' => ['label' => t('Doručené'), 'icon' => 'check-circle-2', 'color' => 'green', 'tooltip' => t('Kolik e-mailů z kampaní v období bylo doručeno.')],
             'unique_opens' => ['label' => t('Otevření'), 'icon' => 'eye', 'color' => 'cyan', 'tooltip' => t('Kolik příjemců e-mail otevřelo (každý jednou). Otevření je jen orientační, Apple a některé schránky obrázky načítají samy.')],
             'unique_clicks' => ['label' => t('Prokliky'), 'icon' => 'mouse-pointer-click', 'color' => 'violet', 'tooltip' => t('Kolik příjemců kliklo na odkaz v e-mailu (každý jednou).')],
-            'unsubscribes' => ['label' => t('Odhlášení'), 'icon' => 'user-minus', 'color' => 'rose', 'tooltip' => t('Kolik příjemců se z kampaní v období odhlásilo.')],
+            'unsubscribes' => ['label' => tc('email', 'Odhlášení'), 'icon' => 'user-minus', 'color' => 'rose', 'tooltip' => t('Kolik příjemců se z kampaní v období odhlásilo.')],
             'bounces' => ['label' => t('Nedoručené'), 'icon' => 'alert-triangle', 'color' => 'orange', 'tooltip' => t('Odmítnuté e-maily (neexistující nebo plná schránka).')],
             'spam_complaints' => ['label' => t('Stížnosti na spam'), 'icon' => 'alert-triangle', 'color' => 'rose', 'tooltip' => t('Kolik příjemců označilo e-mail jako spam.')],
             'orders' => ['label' => t('Objednávky z e-mailů'), 'icon' => 'shopping-cart', 'color' => 'teal', 'tooltip' => t('Objednávky, které e-mailový nástroj připsal kampaním a automatizacím, každá jednou.')],

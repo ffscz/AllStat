@@ -200,6 +200,9 @@ function allstat_tiktok_ads_refresh(PDO $pdo, array $config, array $connection):
     if (!$refreshToken || !$secret || empty($connection['client_id'])) {
         return ['ok' => false, 'message' => t('TikTok Ads: přístup vypršel a nejde obnovit, spusť OAuth znovu.')];
     }
+    if (($keyError = allstat_crypto_key_missing_message($config)) !== null) {
+        return ['ok' => false, 'message' => $keyError];
+    }
     $base = (string) ($connection['api_base_url'] ?: ALLSTAT_TIKTOK_ADS_BASE);
     $resp = allstat_http_request('POST', rtrim($base, '/') . '/open_api/v1.3/oauth2/refresh_token/', ['Content-Type' => 'application/json', 'Accept' => 'application/json'],
         (string) json_encode(['app_id' => (string) $connection['client_id'], 'secret' => $secret, 'refresh_token' => $refreshToken, 'grant_type' => 'refresh_token']), 30);

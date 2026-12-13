@@ -81,7 +81,7 @@ $emailRows = static function (string $title, array $items, bool $links = false):
             <?= $emailStat(t('Proklik z otevření'), $emailPct($d['click_to_open']), t('Kolik z těch, kdo e-mail otevřeli, také kliklo (CTOR). Ukazuje, jak zaujal obsah.')) ?>
             <?php endif; ?>
             <?= $emailStat(t('Prokliků na klikajícího'), $d['clicks_per_clicker'] !== null ? allstat_number($d['clicks_per_clicker'], 1) : '–', t('Všechny prokliky ÷ příjemci, kteří klikli. Nad 1,5 znamená, že lidé procházeli víc odkazů.')) ?>
-            <?= $emailStat(t('Odhlášení'), $emailPct($d['unsubscribe_rate']), t('{n} odhlášení z doručených.', ['n' => $emailNum($d['unsubscribes'])])) ?>
+            <?= $emailStat(tc('email', 'Odhlášení'), $emailPct($d['unsubscribe_rate']), t('{n} odhlášení z doručených.', ['n' => $emailNum($d['unsubscribes'])])) ?>
             <?= $emailStat(t('Nedoručené'), $emailNum($d['bounces']), $d['hard_bounces'] !== null ? t('Trvale nedoručitelné (neexistující adresa) {hard}, dočasně (plná schránka) {soft}.', ['hard' => $emailNum($d['hard_bounces']), 'soft' => $emailNum($d['soft_bounces'])]) : '') ?>
             <?= $emailStat(t('Stížnosti na spam'), $emailNum($d['spam_complaints'])) ?>
             <?php if (!$isSmsDetail && $d['machine_open_share'] !== null && (int) $d['machine_opens'] > 0): ?>
@@ -179,7 +179,7 @@ $emailRows = static function (string $title, array $items, bool $links = false):
     <div class="card-body grid">
         <div class="stats">
             <div><span class="stat-label"><?= h(t('Noví')) ?></span><span class="stat-value num is-up"><?= h(allstat_ui_signed($emailFlow['new_contacts'])) ?></span></div>
-            <div><span class="stat-label"><?= h(t('Odhlášení')) ?></span><span class="stat-value num is-down"><?= h($emailFlow['unsubscribed'] > 0 ? '−' . allstat_number($emailFlow['unsubscribed'], 0) : '0') ?></span></div>
+            <div><span class="stat-label"><?= h(tc('email', 'Odhlášení')) ?></span><span class="stat-value num is-down"><?= h($emailFlow['unsubscribed'] > 0 ? '−' . allstat_number($emailFlow['unsubscribed'], 0) : '0') ?></span></div>
             <div><span class="stat-label"><?= h(t('Čistý přírůstek')) ?></span><span class="stat-value num<?= $emailFlow['net'] > 0 ? ' is-up' : ($emailFlow['net'] < 0 ? ' is-down' : '') ?>"><?= h(allstat_ui_signed($emailFlow['net'])) ?></span></div>
         </div>
         <?php if ($emailSources !== []): ?>

@@ -166,7 +166,7 @@ $spendCurrencies = array_keys($spendBy);
         <div class="card kpi"<?= $worst ? ' title="' . h($growthTitle($worst)) . '"' : '' ?>>
             <span class="metric-label"><?= h(t('Nejvíc klesá')) ?></span>
             <span class="metric-value <?= $worst ? 'is-down' : 'is-muted' ?>"><?= h($worst ? allstat_growth_pct($worst['growth']) : '–') ?></span>
-            <span class="metric-note ellipsis"><?= h($worst ? $worst['name'] . ', ' . $accountOf($worst) : t('Žádný kanál výrazně neklesá')) ?></span>
+            <span class="metric-note<?= $worst ? ' ellipsis' : '' ?>"><?= h($worst ? $worst['name'] . ', ' . $accountOf($worst) : t('Žádný kanál výrazně neklesá')) ?></span>
         </div>
         <div class="card kpi">
             <span class="metric-label"><?= h(t('Útrata za reklamu za {month}', ['month' => $lastMonth])) ?></span>

@@ -72,4 +72,5 @@ return [
     'Potřeba při zapnutí nebo změně adres.' => 'Potrebné pri zapnutí alebo zmene adries.',
     'Opravdu se vrátit na starší verzi {version}.' => 'Naozaj sa vrátiť na staršiu verziu {version}.',
     'Otevřít Bezpečnost' => 'Otvoriť Bezpečnosť',
+    'Rotace selhala: kontrola nového šifrování nesedí.' => 'Rotácia zlyhala: kontrola nového šifrovania nesedí.',
 ];

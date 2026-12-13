@@ -1952,12 +1952,13 @@ function allstat_mcp_oauth_grant_refresh(PDO $pdo, array $params): array
 
     // Již použitý token: do 15 s po otočení jde o souběžný duplicitní požadavek (nový pár vítěze zůstává platný,
     // připojení se neodvolává, ale každý takový případ se zapíše do auditu jako mcp_refresh_grace), později o
-    // opakované použití, které připojení odvolá. Výjimka platí jen pro stejnou síť (IPv4 /24, IPv6 /64) a stejný
-    // prohlížeč nebo klienta jako požadavek, který token otočil: ukradený token z jiného místa připojení odvolá i v okně.
+    // opakované použití, které připojení odvolá. Výjimka platí jen pro stejného klienta (User-Agent) jako požadavek,
+    // který token otočil: ukradený token v jiném programu připojení odvolá i v okně. Síť (IPv4 /24, IPv6 /64) se jen
+    // zapíše do auditu: Claude i ChatGPT odcházejí z více sítí a za proxy bez trusted_proxies se adresa mění.
     $alreadyUsed = static function (mixed $usedAt, mixed $usedNet = null, mixed $usedUa = null) use ($pdo, $row, $reuse): array {
-        $sameClient = ($usedNet === null || hash_equals((string) $usedNet, allstat_mcp_oauth_client_net()))
-            && ($usedUa === null || hash_equals((string) $usedUa, allstat_mcp_oauth_ua_hash()));
-        if ($sameClient && (string) $usedAt > allstat_mcp_oauth_now(-15)) {
+        $sameUa = $usedUa === null || hash_equals((string) $usedUa, allstat_mcp_oauth_ua_hash());
+        $sameNet = $usedNet === null || hash_equals((string) $usedNet, allstat_mcp_oauth_client_net());
+        if ($sameUa && (string) $usedAt > allstat_mcp_oauth_now(-15)) {
             try {
                 $named = allstat_fetch_one($pdo, 'SELECT client_name FROM allstat_mcp_clients WHERE client_id = ?', [(string) $row['client_id']]);
                 $clientName = allstat_mcp_oauth_clean_text($named['client_name'] ?? '', 120);
@@ -1970,6 +1971,7 @@ function allstat_mcp_oauth_grant_refresh(PDO $pdo, array $params): array
                         . ' client=' . ($clientName !== '' ? $clientName : mb_substr((string) $row['client_id'], 0, 120))
                         . ' ip=' . allstat_mcp_client_ip_full()
                         . ' ua=' . allstat_mcp_oauth_clean_text($_SERVER['HTTP_USER_AGENT'] ?? '', 120)
+                        . ($sameNet ? '' : ' net=other')
                 );
             } catch (Throwable) {
                 // audit nesmí změnit odpověď
@@ -2398,7 +2400,8 @@ function allstat_mcp_purge(PDO $pdo): void
     $run("DELETE FROM allstat_mcp_clients WHERE type = 'cimd' AND cache_until < ? LIMIT 2000", [allstat_mcp_oauth_now(-30 * 86400)]);
 
     try {
-        allstat_mcp_oauth_purge_dcr_clients($pdo, 3600, true);
+        // Nedokončené registrace po 7 dnech (autorizaci jde dokončit i druhý den); při plném stropu už po hodině.
+        allstat_mcp_oauth_purge_dcr_clients($pdo, 7 * 86400, true);
         allstat_mcp_oauth_purge_dcr_clients($pdo, 180 * 86400, false);
     } catch (Throwable $exception) {
         error_log('allstat mcp purge: ' . $exception->getMessage());

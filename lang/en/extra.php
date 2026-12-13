@@ -72,4 +72,5 @@ return [
     'Potřeba při zapnutí nebo změně adres.' => 'Needed when turning it on or changing the addresses.',
     'Opravdu se vrátit na starší verzi {version}.' => 'Really go back to the older version {version}.',
     'Otevřít Bezpečnost' => 'Open Security',
+    'Rotace selhala: kontrola nového šifrování nesedí.' => 'Rotation failed: the check of the new encryption does not match.',
 ];

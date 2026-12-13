@@ -27,7 +27,7 @@ $fAsOf = !empty($fTotal['lastDay']) ? allstat_date_label((string) $fTotal['lastD
         <?php if ($fNew !== null || $fNet !== null): ?>
         <div class="stats">
             <div><span class="stat-label"><?= h(t('Noví')) ?></span><span class="stat-value num is-up"><?= $fNew !== null ? h(allstat_ui_signed($fNew)) : '–' ?></span></div>
-            <div><span class="stat-label"><?= h(t('Odhlášení')) ?></span><span class="stat-value num is-down"><?= $fLost !== null ? h(allstat_ui_signed(-$fLost)) : '–' ?></span></div>
+            <div><span class="stat-label"><?= h(tc('social', 'Odhlášení')) ?></span><span class="stat-value num is-down"><?= $fLost !== null ? h(allstat_ui_signed(-$fLost)) : '–' ?></span></div>
             <div><span class="stat-label"><?= h(t('Čistý přírůstek')) ?></span><span class="stat-value num"><?= $fNet !== null ? h(allstat_ui_signed($fNet)) : '–' ?></span></div>
         </div>
         <?php endif; ?>

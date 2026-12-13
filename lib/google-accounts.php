@@ -358,6 +358,9 @@ function allstat_google_account_token(PDO $pdo, array $config, int $accountId): 
     if (!$refresh || !$client['configured']) {
         return ['ok' => false, 'message' => $client['configured'] ? $reconnect : t('Chybí Google OAuth klient (Google účty, Client ID a secret).')];
     }
+    if (($keyError = allstat_crypto_key_missing_message($config)) !== null) {
+        return ['ok' => false, 'message' => $keyError];
+    }
 
     $resp = allstat_http_request('POST', ALLSTAT_GOOGLE_TOKEN_URL, ['Content-Type' => 'application/x-www-form-urlencoded', 'Accept' => 'application/json'], http_build_query([
         'grant_type' => 'refresh_token',

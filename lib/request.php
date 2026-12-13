@@ -32,8 +32,11 @@ function allstat_ip_in_cidr(string $ip, string $cidr): bool
         return false;
     }
     $max = strlen($netBin) * 8;
-    $bits = $bits === null || $bits === '' ? $max : (int) $bits;
-    if ($bits < 0 || $bits > $max) {
+    if ($bits !== null && !ctype_digit((string) $bits)) {
+        return false; // překlep v masce nesmí udělat z rozsahu /0 (každá adresa)
+    }
+    $bits = $bits === null ? $max : (int) $bits;
+    if ($bits > $max) {
         return false;
     }
     $bytes = intdiv($bits, 8);
@@ -61,7 +64,6 @@ function allstat_trusted_proxies(?array $set = null): array
     static $ranges = null;
 
     if ($set !== null) {
-        $ranges = null;
         $raw = $set;
     } elseif ($ranges !== null) {
         return $ranges;
@@ -73,9 +75,11 @@ function allstat_trusted_proxies(?array $set = null): array
 
     $raw = is_string($raw) ? preg_split('/[\s,]+/', $raw) : (is_array($raw) ? $raw : []);
     $ranges = [];
+    $GLOBALS['allstat_trust_cloudflare'] = false;
     foreach ($raw as $item) {
         $item = strtolower(trim((string) $item));
         if ($item === 'cloudflare') {
+            $GLOBALS['allstat_trust_cloudflare'] = true;
             array_push($ranges, ...ALLSTAT_CLOUDFLARE_RANGES);
         } elseif ($item !== '') {
             $ranges[] = $item;
@@ -94,6 +98,36 @@ function allstat_ip_is_trusted_proxy(string $ip): bool
     }
 
     return false;
+}
+
+/** Požadavek přišel přímo od Cloudflare a 'cloudflare' je v trusted_proxies: jen pak platí CF-Connecting-IP a CF-Visitor. */
+function allstat_request_via_cloudflare(): bool
+{
+    allstat_trusted_proxies();
+    if (empty($GLOBALS['allstat_trust_cloudflare'])) {
+        return false;
+    }
+    $remote = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    foreach (ALLSTAT_CLOUDFLARE_RANGES as $range) {
+        if (allstat_ip_in_cidr($remote, $range)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/** Adresa z hlavičky bez portu a hranatých závorek ("198.51.100.30:51234", "[2001:db8::1]:443"); '' když není platná. */
+function allstat_forwarded_ip(string $hop): string
+{
+    $hop = trim($hop);
+    if (preg_match('/^\[([^\]]+)\](?::\d+)?$/', $hop, $m) === 1) {
+        $hop = $m[1];
+    } elseif (substr_count($hop, ':') === 1) {
+        $hop = explode(':', $hop)[0];
+    }
+
+    return filter_var($hop, FILTER_VALIDATE_IP) !== false ? $hop : '';
 }
 
 /** Požadavek přišel přímo od důvěryhodné proxy (REMOTE_ADDR je v seznamu). */
@@ -116,14 +150,18 @@ function allstat_request_ip(): string
         return $remote;
     }
 
-    $cf = trim((string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
-    if ($cf !== '' && filter_var($cf, FILTER_VALIDATE_IP) !== false) {
-        return $cf;
+    // CF-Connecting-IP jen od Cloudflare: jiná proxy (nginx) by hlavičku od klienta předala beze změny.
+    if (allstat_request_via_cloudflare()) {
+        $cf = allstat_forwarded_ip((string) ($_SERVER['HTTP_CF_CONNECTING_IP'] ?? ''));
+        if ($cf !== '') {
+            return $cf;
+        }
     }
 
     $chain = array_reverse(array_filter(array_map('trim', explode(',', (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? ''))), 'strlen'));
     foreach ($chain as $hop) {
-        if (filter_var($hop, FILTER_VALIDATE_IP) === false) {
+        $hop = allstat_forwarded_ip($hop);
+        if ($hop === '') {
             break;
         }
         if (!allstat_ip_is_trusted_proxy($hop)) {
@@ -150,7 +188,7 @@ function allstat_is_https(): bool
         return true;
     }
 
-    return str_contains(strtolower((string) ($_SERVER['HTTP_CF_VISITOR'] ?? '')), '"scheme":"https"');
+    return allstat_request_via_cloudflare() && str_contains(strtolower((string) ($_SERVER['HTTP_CF_VISITOR'] ?? '')), '"scheme":"https"');
 }
 
 function allstat_request_scheme(): string

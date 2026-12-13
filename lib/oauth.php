@@ -127,7 +127,7 @@ function allstat_refresh_access_token(PDO $pdo, array $config, array $connection
         return ['ok' => false, 'message' => t('Pro refresh tokenu chybí refresh_token, client_id, client_secret nebo token_url.')];
     }
 
-    $urlError = allstat_connection_urls_error($connection);
+    $urlError = allstat_connection_urls_error($connection) ?? allstat_crypto_key_missing_message($config);
     if ($urlError !== null) {
         return ['ok' => false, 'message' => $urlError];
     }

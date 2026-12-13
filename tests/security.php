@@ -48,6 +48,13 @@ $_SERVER['HTTP_X_FORWARDED_FOR'] = '1.2.3.4, 198.51.100.30, 10.0.0.7';
 check(allstat_request_ip() === '198.51.100.30', 'X-Forwarded-For se čte zprava, podvržená levá adresa se nepoužije');
 $_SERVER['HTTP_X_FORWARDED_FOR'] = 'nesmysl';
 check(allstat_request_ip() === '10.0.0.5', 'neplatná X-Forwarded-For: adresa proxy');
+$_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.30:51234, [2001:db8::1]:443';
+check(allstat_request_ip() === '2001:db8::1', 'X-Forwarded-For s portem a závorkami');
+$_SERVER['HTTP_X_FORWARDED_FOR'] = '198.51.100.31';
+$_SERVER['HTTP_CF_CONNECTING_IP'] = '6.6.6.6';
+check(allstat_request_ip() === '198.51.100.31', 'CF-Connecting-IP od jiné proxy než Cloudflare se nepoužije');
+unset($_SERVER['HTTP_CF_CONNECTING_IP']);
+check(!allstat_ip_in_cidr('8.8.8.8', '10.0.0.0/x') && !allstat_ip_in_cidr('8.8.8.8', '10.0.0.0/'), 'překlep v masce není rozsah /0');
 unset($_SERVER['HTTP_X_FORWARDED_FOR'], $_SERVER['HTTP_X_FORWARDED_PROTO']);
 allstat_trusted_proxies([]);
 $_SERVER['REMOTE_ADDR'] = '203.0.113.7';
@@ -143,11 +150,15 @@ try {
     }
     check(allstat_totp_recent_failures($pdo, $adminId) === ALLSTAT_TOTP_MAX_FAILURES
         && str_contains((string) allstat_confirm_totp($pdo, $config, $adminRow, $good, 'test'), '15'), 'po vyčerpání limitu neprojde ani platný kód');
+    // Zámek drží jiné spojení (souběžný požadavek): ověření počká a pak vrátí hlášku, nic nezapíše.
     $lock = new PDO($dsn, getenv('ALLSTAT_TEST_USER') ?: 'root', getenv('ALLSTAT_TEST_PASS') ?: '');
     $lock->query("SELECT GET_LOCK('allstat_totp_$adminId', 0)");
-    $released = $pdo->query("SELECT IS_FREE_LOCK('allstat_totp_$adminId')")->fetchColumn();
+    $failuresBefore = allstat_totp_recent_failures($pdo, $adminId);
+    $busy = allstat_confirm_totp($pdo, $config, $adminRow, $bad, 'test');
+    $lock->query("SELECT RELEASE_LOCK('allstat_totp_$adminId')");
     $lock = null;
-    check((int) $released === 0 && (int) $pdo->query("SELECT IS_FREE_LOCK('allstat_totp_$adminId')")->fetchColumn() === 1, 'zámek účtu drží jiné spojení a po jeho konci se uvolní');
+    check(str_contains((string) $busy, 'jiného okna') && allstat_totp_recent_failures($pdo, $adminId) === $failuresBefore
+        && (int) $pdo->query("SELECT IS_FREE_LOCK('allstat_totp_$adminId')")->fetchColumn() === 1, 'při drženém zámku účtu ověření nic nezapíše a vrátí hlášku');
 
     echo "AI konektor (MCP)\n";
     require_once __DIR__ . '/../lib/mcp-oauth.php';
@@ -168,12 +179,13 @@ try {
     $refresh = static fn(string $t): array => allstat_mcp_oauth_token_request($pdo, ['grant_type' => 'refresh_token', 'refresh_token' => $t, 'client_id' => $clientId]);
     $first = $refresh((string) $pair['refresh_token']);
     check($first['status'] === 200, 'obnovení tokenu projde');
-    $_SERVER['REMOTE_ADDR'] = '198.51.100.21';
-    $dup = $refresh((string) $pair['refresh_token']);
-    check($dup['status'] !== 200 && !$grantRevoked(), 'souběžné obnovení ze stejné sítě a klienta připojení neodvolá');
     $_SERVER['REMOTE_ADDR'] = '203.0.113.50';
+    $dup = $refresh((string) $pair['refresh_token']);
+    check($dup['status'] !== 200 && !$grantRevoked(), 'souběžné obnovení stejného klienta (i z jiné sítě) připojení neodvolá');
+    $_SERVER['HTTP_USER_AGENT'] = 'curl/8.0';
     $stolen = $refresh((string) $pair['refresh_token']);
-    check($stolen['status'] !== 200 && $grantRevoked(), 'stejný token z jiné sítě i v okně 15 s připojení odvolá');
+    check($stolen['status'] !== 200 && $grantRevoked(), 'stejný token v jiném programu i v okně 15 s připojení odvolá');
+    $_SERVER['HTTP_USER_AGENT'] = 'Claude-Test/1.0';
 
     // Bez 2FA připojení neplatí: přístupový token se odmítne a připojení odvolá.
     $pdo->prepare('UPDATE allstat_mcp_grants SET revoked_at = NULL WHERE grant_id = ?')->execute([$grantId]);
@@ -194,6 +206,15 @@ try {
     }
     $reg = allstat_mcp_oauth_register_client($pdo, ['client_name' => 'Claude', 'redirect_uris' => ['https://claude.ai/api/mcp/auth_callback'], 'grant_types' => ['authorization_code', 'refresh_token'], 'response_types' => ['code'], 'token_endpoint_auth_method' => 'none']);
     check(in_array($reg["status"], [200, 201], true) && (int) $pdo->query("SELECT COUNT(*) FROM allstat_mcp_clients WHERE type = 'dcr'")->fetchColumn() <= 501, 'při plném stropu se smaže nejstarší nedokončený klient a registrace projde');
+
+    echo "SMTP\n";
+    require_once __DIR__ . '/../lib/delivery.php';
+    $GLOBALS['allstat_dns_mock'] = static fn (string $h): array => ['mail.local-hosts.cz' => ['127.0.0.1'], 'mail.nat.cz' => ['10.1.2.3'], 'smtp.example.org' => ['93.184.216.34']][$h] ?? [];
+    check(allstat_delivery_smtp_host_error('localhost', true) === null && allstat_delivery_smtp_host_error('mail.local-hosts.cz', true) === null, 'localhost i název přeložený jen na 127.0.0.1 projdou');
+    check(allstat_delivery_smtp_host_error('mail.nat.cz', true) !== null && allstat_delivery_smtp_host_error('192.168.1.5') !== null && allstat_delivery_smtp_host_error('smtp.example.org', true) === null, 'soukromá adresa neprojde, veřejná ano');
+    unset($GLOBALS['allstat_dns_mock']);
+    $smtpBase = ['kind' => 'smtp', 'name' => 'T', 'smtp_host' => 'smtp.example.org', 'smtp_security' => 'starttls', 'from_email' => 'a@example.org'];
+    check(!allstat_delivery_save_profile($pdo, $config, $adminId, ['smtp_port' => 8080] + $smtpBase)['ok'], 'port mimo 25, 465, 587, 2525 se neuloží');
 
     echo "Šifrovací klíč\n";
     $default = ['security' => []];

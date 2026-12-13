@@ -16,6 +16,8 @@ allstat_locale('cs');
 require_once __DIR__ . '/lib/database.php';
 require_once __DIR__ . '/lib/providers.php';
 require_once __DIR__ . '/lib/repository.php';
+require_once __DIR__ . '/lib/migrations.php';
+require_once __DIR__ . '/lib/auth.php';
 require_once __DIR__ . '/lib/feed.php';
 
 header('X-Robots-Tag: noindex, nofollow');
@@ -29,6 +31,8 @@ if (!$pdo || !allstat_tables_ready($pdo)) {
     echo 'Databáze není připravená.';
     exit;
 }
+// Po aktualizaci může feed přijít dřív než první otevření administrace: schéma (otisky tokenů) musí být hotové.
+allstat_migrate($pdo);
 
 $feed = allstat_feed_lookup($pdo, (string) ($_GET['key'] ?? ''));
 if (!$feed) {

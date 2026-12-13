@@ -60,6 +60,17 @@ function allstat_crypto_uses_default_key(array $config): bool
     return $primary === '' || $primary === ALLSTAT_DEFAULT_ENCRYPTION_KEY;
 }
 
+/**
+ * Hláška, když nejde ukládat tajemství (platí jen výchozí klíč), jinak null. Obnovení tokenu u poskytovatele ji
+ * kontroluje PŘED voláním: rotující refresh token by se jinak spotřeboval a nový by nešel uložit.
+ */
+function allstat_crypto_key_missing_message(array $config): ?string
+{
+    return allstat_crypto_uses_default_key($config)
+        ? t('Tajemství nejde uložit: AllStat nemá vlastní šifrovací klíč. Nastavte ho v Nastavení, Bezpečnost (admin/security.php).')
+        : null;
+}
+
 function allstat_encrypt_secret(?string $value, array $config): ?string
 {
     $value = trim((string) $value);
@@ -73,7 +84,12 @@ function allstat_encrypt_secret(?string $value, array $config): ?string
         throw new AllstatCryptoKeyException(t('Tajemství nejde uložit: AllStat nemá vlastní šifrovací klíč. Nastavte ho v Nastavení, Bezpečnost (admin/security.php).'));
     }
 
-    $primaryKey = allstat_crypto_keys($config)[0];
+    return allstat_crypto_encrypt_with_key($value, allstat_crypto_keys($config)[0]);
+}
+
+/** Zašifruje hodnotu zadaným klíčem (32 bajtů, sha256 klíče z keystore). */
+function allstat_crypto_encrypt_with_key(string $value, string $primaryKey): string
+{
     $iv = random_bytes(12);
     $tag = '';
     $ciphertext = openssl_encrypt($value, 'aes-256-gcm', $primaryKey, OPENSSL_RAW_DATA, $iv, $tag);
@@ -98,7 +114,13 @@ function allstat_decrypt_secret(?string $value, array $config): ?string
         return allstat_crypto_uses_default_key($config) ? $value : null;
     }
 
-    $raw = base64_decode(substr($value, 7), true);
+    return allstat_crypto_decrypt_with_keys($value, allstat_crypto_keys($config));
+}
+
+/** Dešifruje enc:v1: hodnotu kterýmkoli z klíčů (32 bajtů každý); null, když žádný nesedí. */
+function allstat_crypto_decrypt_with_keys(string $value, array $keys): ?string
+{
+    $raw = str_starts_with($value, 'enc:v1:') ? base64_decode(substr($value, 7), true) : false;
 
     if ($raw === false || strlen($raw) < 29) {
         return null;
@@ -108,7 +130,7 @@ function allstat_decrypt_secret(?string $value, array $config): ?string
     $tag = substr($raw, 12, 16);
     $ciphertext = substr($raw, 28);
 
-    foreach (allstat_crypto_keys($config) as $key) {
+    foreach ($keys as $key) {
         $plain = @openssl_decrypt($ciphertext, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag);
         if ($plain !== false) {
             return $plain;
@@ -156,8 +178,13 @@ function allstat_crypto_stored_values(PDO $pdo, bool $plaintextOnly = false): ar
             try {
                 $rows = $pdo->query("SELECT id, $column AS v FROM $table WHERE $column IS NOT NULL AND $column <> ''"
                     . ($plaintextOnly ? " AND $column NOT LIKE 'enc:%'" : ''))->fetchAll(PDO::FETCH_ASSOC);
-            } catch (PDOException) {
-                continue; // tabulka nebo sloupec ještě neexistuje
+            } catch (PDOException $exception) {
+                // Přeskočit jen chybějící tabulku nebo sloupec (starší schéma); jiná chyba nesmí tiše vynechat
+                // tajemství, které by rotace pak nechala starým klíčem.
+                if (!in_array((string) $exception->getCode(), ['42S02', '42S22'], true)) {
+                    throw $exception;
+                }
+                continue;
             }
             foreach ($rows as $row) {
                 $out[] = ['table' => $table, 'column' => $column, 'id' => $row['id'], 'value' => (string) $row['v']];
@@ -254,11 +281,18 @@ function allstat_crypto_rotate(PDO $pdo, array $config, string $newKey, string $
 
     allstat_crypto_write_keystore($keystorePath, array_values(array_unique(array_merge([$newKey], $currentKeys))), $orderSalt);
 
-    $newConfig = ['security' => ['encryption_keys' => [$newKey]]];
+    // Šifruje se přímo novým klíčem (ne přes keystore načtený z disku, který může opcache držet starý) a každá
+    // hodnota se před uložením zkusí dešifrovat jen novým klíčem.
+    $newBin = hash('sha256', $newKey, true);
     $pdo->beginTransaction();
     try {
         foreach ($buffer as $item) {
-            allstat_crypto_store_value($pdo, $item, allstat_encrypt_secret($item['plain'], $newConfig));
+            $plain = trim((string) $item['plain']);
+            $enc = allstat_crypto_encrypt_with_key($plain, $newBin);
+            if (allstat_crypto_decrypt_with_keys($enc, [$newBin]) !== $plain) {
+                throw new RuntimeException(t('Rotace selhala: kontrola nového šifrování nesedí.'));
+            }
+            allstat_crypto_store_value($pdo, $item, $enc);
         }
         $pdo->commit();
     } catch (Throwable $exception) {

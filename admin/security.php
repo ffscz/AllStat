@@ -6,7 +6,8 @@ require_once __DIR__ . '/../lib/crypto.php';
 require_once __DIR__ . '/../lib/email.php';
 
 $pdo = allstat_admin_require_database($pdo, $config);
-$user = allstat_require_user($pdo, $config);
+// S výchozím klíčem musí jít klíč nastavit i bez 2FA: zapnutí 2FA ukládá tajemství, a to výchozím klíčem nejde.
+$user = allstat_require_user($pdo, $config, allstat_crypto_uses_default_key($config));
 allstat_require_admin($user);
 
 $messages = [];

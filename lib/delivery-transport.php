@@ -333,7 +333,13 @@ function allstat_delivery_smtp_host_error(string $host, bool $resolve = false): 
         return $error;
     }
     if ($resolve && !$isIp) {
-        foreach (allstat_delivery_resolve($host) as $ip) {
+        $ips = allstat_delivery_resolve($host);
+        $loopback = static fn (string $ip): bool => str_starts_with($ip, '127.') || $ip === '::1';
+        // Název, který server překládá jen na sebe (mail.domena.cz v /etc/hosts), je totéž co localhost.
+        if ($ips !== [] && count(array_filter($ips, $loopback)) === count($ips)) {
+            return null;
+        }
+        foreach ($ips as $ip) {
             if (!allstat_delivery_ip_is_public($ip)) {
                 return $error;
             }

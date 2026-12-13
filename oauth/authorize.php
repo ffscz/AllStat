@@ -380,7 +380,8 @@ if ($method === 'POST') {
 
     $name = mb_substr($client['client_name'] !== '' ? $client['client_name'] : allstat_mcp_oauth_uri_host_label($request['redirect_uri']), 0, 120);
     $host = allstat_mcp_oauth_uri_host_only($request['redirect_uri']);
-    $isAdmin = allstat_mcp_oauth_active_admin($pdo, (int) $user['id']) !== null;
+    // Role a aktivní účet; 2FA se kontroluje zvlášť (stránka „zapněte 2FA“), active_admin by bez 2FA vrátil null.
+    $isAdmin = ($user['role'] ?? '') === 'admin' && (int) ($user['is_active'] ?? 0) === 1;
     $decision = $_POST['decision'] ?? '';
 
     // Bez platné volby se nic nerozhodlo: nezamítat za uživatele, ale ukázat stránku souhlasu znovu.

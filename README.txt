@@ -87,6 +87,21 @@ Změny ve verzi 1.6.0
    rozběhnutý měsíc dál nepočítá.
  * AI konektor (MCP): nový nástroj get_goals, detect_changes vrací i události v okně
    změny.
+ * Bezpečnost: změna hesla, 2FA nebo režimu passkey a vypnutí účtu odhlásí ostatní
+   přihlášení, přihlášení platí nejdéle 12 hodin. Limity přihlášení a kódů 2FA platí
+   i pro souběžné pokusy a pro účet (z obvyklé adresy se majitel přihlásí dál).
+ * Bezpečnost: za Cloudflare nebo jinou proxy nastavte v config.php
+   security.trusted_proxies, AllStat pak pozná skutečnou adresu návštěvníka a HTTPS.
+ * Bezpečnost: rotace šifrovacího klíče nepřijde o dosavadní klíč ani při chybě,
+   veřejným výchozím klíčem už nejde nic uložit a stará nešifrovaná tajemství se po
+   aktualizaci zašifrují.
+ * Bezpečnost: připojení AI platí jen s 2FA, změna adres a zapnutí připojení AI chce
+   heslo a kód z aplikace, ukradený obnovovací token z jiného místa připojení odvolá.
+ * Bezpečnost: odkaz datového feedu se ukáže jen při vytvoření (ukládá se jen jeho
+   otisk) a může mít platnost; SMTP jen na veřejné servery nebo localhost a porty
+   25, 465, 587, 2525; aktualizace ověřuje a rozbaluje tatáž data a návrat na starší
+   verzi chce potvrzení.
+   Po návratu na verzi 1.5.x je potřeba datové feedy vytvořit znovu.
  * Databáze: 7 nových tabulek (události, cíle, profily odesílání, přiřazení k webům,
    webhooky webů, odběry a fronta zpráv), vytvoří se samy po aktualizaci.
 
