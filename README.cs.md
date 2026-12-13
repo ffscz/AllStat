@@ -8,6 +8,10 @@
 
 ![AllStat: statistiky webu a sociálních sítí na jednom místě, ve vaší vlastní databázi](.github/social-preview.png)
 
+[![AllStat 1.6.0: plnění cílů a přehled kanálů na ukázkových datech](.github/tour-preview.webp)](https://ffscz.github.io/AllStat/#video)
+
+[**Video prohlídka za 80 sekund (ukázková data, anglicky): přehled kanálů, cíle, události, reklama, trychtýř, sociální sítě, upozornění a AI konektor.**](https://ffscz.github.io/AllStat/#video)
+
 Unifikovaný analytický dashboard: na jednom místě sbírá statistiky webu a sociálních sítí
 a ukládá je do **vaší vlastní databáze**. Běží na běžném webhostingu s PHP a MySQL.
 

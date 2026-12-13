@@ -8,6 +8,10 @@
 
 ![AllStat: website and social media statistics in one place, in your own database](.github/social-preview.en.png)
 
+[![AllStat 1.6.0: goal progress and channel overview on demo data](.github/tour-preview.webp)](https://ffscz.github.io/AllStat/en/#video)
+
+[**80-second video tour (demo data): channel overview, goals, events, ads, funnels, social networks, alerts and the AI connector.**](https://ffscz.github.io/AllStat/en/#video)
+
 A self-hosted analytics dashboard (PHP + MySQL) that collects the statistics of your website and social
 networks in one place and stores them in **your own database**. It runs on ordinary web hosting with PHP and
 MySQL, and it includes a read-only AI connector (MCP) for Claude and ChatGPT. The interface is available in
