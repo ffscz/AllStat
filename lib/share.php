@@ -2531,8 +2531,8 @@ function allstat_share_section_growth(PDO $pdo, int $domainId, string $start, st
         $valRows[] = $vals;
         $momRows[] = $moms;
     }
-    $payload['sections'][] = ['title' => 'Měsíc po měsíci (měsíční součty hlavní metriky; * = data jen za část dní)', 'cols' => array_merge(['Kanál'], $monthCols, ['Růst']), 'rows' => $valRows];
-    $payload['sections'][] = ['title' => 'Změna m/m (z průměru na den s daty, srovnatelné i u neúplných měsíců)', 'cols' => array_merge(['Kanál'], $monthCols), 'rows' => $momRows];
+    $payload['sections'][] = ['title' => 'Měsíc po měsíci (měsíční součty hlavní metriky, u Seznam Webmaster stav ke konci měsíce; * = data jen za část dní)', 'cols' => array_merge(['Kanál'], $monthCols, ['Růst']), 'rows' => $valRows];
+    $payload['sections'][] = ['title' => 'Změna m/m (z průměru na den s daty, srovnatelné i u neúplných měsíců; u Seznam Webmaster ze stavu ke konci měsíce)', 'cols' => array_merge(['Kanál'], $monthCols), 'rows' => $momRows];
     if ($coverage) {
         $payload['sections'][] = ['title' => 'Pokrytí dat (měsíce, kdy zdroj nesbíral data každý den)', 'cols' => ['Kanál', 'Měsíc', 'Dní s daty'], 'rows' => $coverage];
     }
@@ -2545,7 +2545,7 @@ function allstat_share_section_growth(PDO $pdo, int $domainId, string $start, st
     if ($g['worst']) {
         $payload['recommendations'][] = ['level' => 'bad', 'title' => 'Nejvíc klesá ' . $name($g['worst']), 'detail' => 'růst ' . allstat_growth_pct($g['worst']['growth']) . ' (' . $how . ')' . $yoyNote($g['worst']) . '.'];
     }
-    $payload['recommendations'][] = ['level' => 'info', 'title' => 'Metodika', 'detail' => 'Počítají se jen uzavřené měsíce. Růst = typický měsíc (medián průměrů na den), jeden mimořádný měsíc (kampaň, výpadek) ho neotočí; u reklamy a e-mailu průměr (dny bez kampaně jsou skutečné nuly). Změna do ±10 % = stabilní. „Kolísá" = průměr a medián ukazují opačný směr a změna typického měsíce je pod 50 %, trend z dat nelze spolehlivě určit. Meziročně = typický měsíc posledních 3 uzavřených měsíců proti stejným měsícům loni (stejná sezóna, bez vlivu léta); jen kde jsou loňská data, měsíce s nulou před startem kanálu se nepočítají. Při hodnocení vývoje dávej meziročnímu srovnání přednost před srovnáním různých sezón. Dosah na Facebooku a Instagramu je součet denního dosahu (ne unikátní lidé za měsíc). Meta Ads = kliknutí na placené reklamy, jejich vývoj řídí rozpočet. E-mail = odeslané e-maily jednorázových kampaní podle dne odeslání (bez automatizací a SMS), jejich vývoj řídí počet kampaní a velikost seznamu; vedle je tržba z e-mailů za poslední uzavřený měsíc.'];
+    $payload['recommendations'][] = ['level' => 'info', 'title' => 'Metodika', 'detail' => 'Počítají se jen uzavřené měsíce. Růst = typický měsíc (medián průměrů na den), jeden mimořádný měsíc (kampaň, výpadek) ho neotočí; u reklamy a e-mailu průměr (dny bez kampaně jsou skutečné nuly). Změna do ±10 % = stabilní. „Kolísá" = průměr a medián ukazují opačný směr a změna typického měsíce je pod 50 %, trend z dat nelze spolehlivě určit. Meziročně = typický měsíc posledních 3 uzavřených měsíců proti stejným měsícům loni (stejná sezóna, bez vlivu léta); jen kde jsou loňská data, měsíce s nulou před startem kanálu se nepočítají. Při hodnocení vývoje dávej meziročnímu srovnání přednost před srovnáním různých sezón. Dosah na Facebooku a Instagramu je součet denního dosahu (ne unikátní lidé za měsíc). Meta Ads = kliknutí na placené reklamy, jejich vývoj řídí rozpočet. E-mail = odeslané e-maily jednorázových kampaní podle dne odeslání (bez automatizací a SMS), jejich vývoj řídí počet kampaní a velikost seznamu; vedle je tržba z e-mailů za poslední uzavřený měsíc. Seznam Webmaster = počet stránek v indexu Seznamu ke konci měsíce (stav, ne návštěvnost ani součet; růst porovnává stavy bez přepočtu na den a do nejrychleji rostoucích/klesajících kanálů nevstupuje).'];
 }
 
 function allstat_share_to_md(array $payload): string

@@ -67,7 +67,8 @@ function allstat_changes_series(PDO $pdo, int $domainId, string $from, string $t
     foreach ($connections as $c) {
         $pk = (string) $c['provider_key'];
         $def = $defs[$pk] ?? null;
-        if ($def === null || empty($def['key'])) {
+        // Stavové metriky (Seznam: stránky v indexu) nejsou denní provoz, výkyvy se u nich takhle nehledají.
+        if ($def === null || empty($def['key']) || !empty($def['state'])) {
             continue;
         }
         $keys = [(string) $def['key'] => [(string) $def['metric'], true]];

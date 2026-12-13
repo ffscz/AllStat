@@ -619,4 +619,7 @@ return [
     'Cíl byl uložen.' => 'Cieľ bol uložený.',
     'Cíl byl vytvořen.' => 'Cieľ bol vytvorený.',
     'Cíl se nepodařilo uložit.' => 'Cieľ sa nepodarilo uložiť.',
+    // 1.6.0: Seznam Webmaster v Přehledu
+    'Stránky v indexu Seznamu' => 'Stránky v indexe Seznamu',
+    'stránek' => 'stránok',
 ];

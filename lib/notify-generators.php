@@ -702,7 +702,8 @@ function allstat_notify_weekly_data(PDO $pdo, int $domainId, string $weekStart, 
         WHERE ds.domain_id = ? AND ds.is_enabled = 1 ORDER BY s.name, ds.id', [$domainId]) as $c) {
         $pk = (string) $c['provider_key'];
         $def = $defs[$pk] ?? null;
-        if ($def === null || empty($def['key']) || count($sources) >= 8) {
+        // Stavové metriky (Seznam: stránky v indexu) se za týden nesčítají, v souhrnu nejsou.
+        if ($def === null || empty($def['key']) || !empty($def['state']) || count($sources) >= 8) {
             continue;
         }
         $keys = array_values(array_unique(array_filter([(string) $def['key'], (string) ($def['spend'] ?? '')])));

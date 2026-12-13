@@ -96,7 +96,7 @@ $partialTitle = static fn (array $e): string => t('Data jen za {days} z {expecte
 
 // Skupiny karet a řádků tabulky podle typu kanálu (pořadí kanálů uvnitř skupiny drží allstat_get_channel_growth).
 $groupOf = [
-    'ga4' => 'web', 'gsc' => 'web', 'clarity' => 'web', 'bing_wmt' => 'web', 'google_business' => 'web',
+    'ga4' => 'web', 'gsc' => 'web', 'clarity' => 'web', 'bing_wmt' => 'web', 'google_business' => 'web', 'seznam_wmt' => 'web',
     'facebook_pages' => 'social', 'instagram_business' => 'social', 'linkedin_company' => 'social', 'youtube' => 'social',
     'meta_ads' => 'ads', 'google_ads' => 'ads', 'microsoft_ads' => 'ads', 'openai_ads' => 'ads', 'tiktok_ads' => 'ads',
     'leadhub' => 'email', 'ecomail' => 'email',
@@ -115,7 +115,7 @@ $groups = array_filter($groups, static fn (array $g): bool => $g['items'] !== []
 // Barva čáry kanálu v grafu Vývoj v čase: barva popředí dlaždice služby (--src-*-fg), stejně ji bere assets/js/growth.js.
 $lineToken = static fn (string $color): string => '--src-' . match ($color) {
     'ga4' => 'ga', 'gsc' => 'sc', 'clarity' => 'cl', 'youtube' => 'yt', 'facebook' => 'fb',
-    'linkedin' => 'li', 'instagram' => 'ig', 'bing' => 'bw', 'gbp' => 'gb', 'leadhub' => 'lh', 'ecomail' => 'ec', default => 'ma',
+    'linkedin' => 'li', 'instagram' => 'ig', 'bing' => 'bw', 'gbp' => 'gb', 'seznam' => 'sz', 'leadhub' => 'lh', 'ecomail' => 'ec', default => 'ma',
 } . '-fg';
 
 // Souhrnné dlaždice.
@@ -203,6 +203,13 @@ $spendCurrencies = array_keys($spendBy);
                     $max = max(1.0, (float) $c['max']);
                     [$yText, $yClass] = $yoyView($c['yoy']);
                     $first = $c['months'][0];
+                    // Nově napojený kanál ještě nemá uzavřený měsíc: místo „–“ ukázat rozběhnutý měsíc (do růstu nevstupuje).
+                    $onlyCurrent = !array_filter(array_column($c['months'], 'value'), static fn ($v): bool => $v !== null) && $c['current']['value'] !== null && $currentHasDays;
+                    $shownValue = $onlyCurrent ? $c['current']['value'] : $last['value'];
+                    $metaText = $onlyCurrent
+                        ? t('{metric} za {month} zatím', ['metric' => $c['metric'], 'month' => $currentMonth])
+                        : t('{metric} za {month}', ['metric' => $c['metric'], 'month' => $lastMonth]);
+                    $metaTitle = trim(($c['state'] ? t('Stav k poslednímu dni měsíce s daty, ne součet za měsíc.') : '') . ' ' . ($onlyCurrent ? t('Rozběhnutý měsíc, data do {until}', ['until' => $currentUntil]) : ''));
                 ?>
                     <article class="card channel">
                         <div class="channel-head">
@@ -213,9 +220,9 @@ $spendCurrencies = array_keys($spendBy);
                             </div>
                             <?= allstat_icon('chevron-right', 'channel-chev') ?>
                         </div>
-                        <div class="channel-meta"><span class="ellipsis"><?= h(t('{metric} za {month}', ['metric' => $c['metric'], 'month' => $lastMonth])) ?></span><span><?= h(t('Růst · {period}', ['period' => $periodWord])) ?></span></div>
+                        <div class="channel-meta"><span class="ellipsis"<?= $metaTitle !== '' ? ' title="' . h($metaTitle) . '"' : '' ?>><?= h($metaText) ?></span><span><?= h(t('Růst · {period}', ['period' => $periodWord])) ?></span></div>
                         <div class="channel-value">
-                            <span class="metric-value"><?= $last['value'] === null ? '–' : h(allstat_number($last['value'])) ?></span>
+                            <span class="metric-value"><?= $shownValue === null ? '–' : h(allstat_number($shownValue)) ?></span>
                             <span class="badge <?= $bTone ?>" title="<?= h($growthTitle($c)) ?>"><?= $bDir !== '' ? $tri($bDir) : '' ?><?php if ($bSr !== ''): ?><span class="sr-only"><?= h($bSr) ?></span><?php endif; ?><span><?= h($bText) ?></span></span>
                         </div>
                         <div class="bars" role="img" aria-label="<?= h(t('{metric}, {from} až {to}. Za {month} {value}.', ['metric' => $c['metric'], 'from' => $first['longLabel'], 'to' => $last['longLabel'], 'month' => $lastMonth, 'value' => $last['value'] === null ? t('bez dat') : allstat_number($last['value'])])) ?>">
@@ -246,6 +253,11 @@ $spendCurrencies = array_keys($spendBy);
                                 <div title="<?= h($fTitle) ?>">
                                     <span class="stat-label ellipsis"><?= h($f['label']) ?></span>
                                     <span class="stat-value"><?= h(allstat_number($f['current'])) ?><small class="<?= $f['diff'] > 0 ? 'is-up' : ($f['diff'] < 0 ? 'is-down' : 'is-muted') ?>"><?= h($fPct) ?></small></span>
+                                </div>
+                            <?php elseif ($onlyCurrent): ?>
+                                <div title="<?= h(t('Kanál je napojený od tohoto měsíce. Růst se ukáže po prvním uzavřeném měsíci.')) ?>">
+                                    <span class="stat-label ellipsis"><?= h(t('Dny s daty za {month}', ['month' => $currentMonth])) ?></span>
+                                    <span class="stat-value"><?= h(t('{days} z {expected}', ['days' => (int) $c['current']['days'], 'expected' => (int) $c['current']['expected']])) ?></span>
                                 </div>
                             <?php elseif ($c['spend'] !== null): ?>
                                 <div>
@@ -284,7 +296,7 @@ $spendCurrencies = array_keys($spendBy);
         <div class="card-head">
             <div>
                 <h2 class="card-title" id="growth-table"><?= h(t('Měsíc po měsíci')) ?></h2>
-                <p class="card-desc"><?= h(t('Součet hlavní metriky v měsíci, pod ním změna proti předchozímu měsíci přepočtená na den. Hvězdička značí měsíc s daty jen za část dní.')) ?></p>
+                <p class="card-desc"><?= h(t('Součet hlavní metriky v měsíci, pod ním změna proti předchozímu měsíci přepočtená na den. Hvězdička značí měsíc s daty jen za část dní.')) ?><?php if (array_filter($growth['channels'], static fn (array $c): bool => $c['state'])): ?> <?= h(t('U Seznam Webmaster je to počet stránek v indexu ke konci měsíce, ne součet.')) ?><?php endif; ?></p>
             </div>
             <div class="legend"><span class="legend-item"><span class="swatch swatch-current" aria-hidden="true"></span><?= h(t('Poslední uzavřený měsíc')) ?></span></div>
         </div>
@@ -351,6 +363,9 @@ $spendCurrencies = array_keys($spendBy);
         <div class="note-body">
             <p><strong><?= h(t('Růst')) ?></strong> <?= h($growthHow) ?><?php if ($gw['k'] > 1): ?> <?= h(t('Medián znamená, že jeden mimořádný měsíc (kampaň, výpadek) výsledek neotočí; u reklamy se počítá průměr, protože dny bez kampaně jsou skutečné nuly.')) ?><?php endif; ?><?php if (isset($groups['email'])): ?> <?= h(t('U e-mailu je hlavní metrikou počet odeslaných e-mailů z jednorázových kampaní (bez automatizací a SMS); dny bez kampaně jsou skutečné nuly.')) ?><?php endif; ?></p>
             <p><?= h(t('Změnu do ±10 % ukazujeme jako „stabilní". Když jeden mimořádný měsíc otočí směr (průměr by ukázal opak) a změna typického měsíce není výrazná (pod 50 %), kanál je „kolísá" a směr se z dat nedá spolehlivě určit.')) ?> <?= t('<strong>Meziročně</strong> = typický měsíc {label}, tedy stejná sezóna bez vlivu léta nebo Vánoc; ukazuje se jen tam, kde máme data i za loňské měsíce (měsíce s nulovými daty před startem kanálu se nepočítají).', ['label' => h($gw['yoyLabel'])]) ?></p>
+            <?php if (array_filter($growth['channels'], static fn (array $c): bool => $c['state'])): ?>
+                <p><?= h(t('Seznam Webmaster dává jen stav indexace: hlavní metrikou je počet stránek v indexu ke konci měsíce. Růst a změna měsíc/měsíc porovnávají tyto stavy (bez přepočtu na den) a do žebříčku nejrychleji rostoucích kanálů nevstupuje.')) ?></p>
+            <?php endif; ?>
             <?php foreach (array_unique(array_filter(array_merge(array_column($growth['channels'], 'breakNote'), array_column($growth['channels'], 'yoyNote')))) as $note): ?>
                 <p><?= h($note) ?></p>
             <?php endforeach; ?>

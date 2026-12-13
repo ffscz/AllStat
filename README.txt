@@ -79,6 +79,12 @@ Změny ve verzi 1.6.0
  * Cron: zprávy odcházejí po stažení dat. Volitelně druhá úloha jen pro frontu zpráv
    (outbox=1, z příkazové řádky --outbox) třeba každých 15 minut, aby opakované pokusy
    přišly včas. Návod je v kapitole 5 příručky.
+ * Přehled: Seznam Webmaster má vlastní kartu a řádek v tabulce Měsíc po měsíci. Hlavní
+   metrikou je počet stránek v indexu ke konci měsíce (stav, ne součet). Do žebříčku
+   nejrychleji rostoucích kanálů, týdenního souhrnu ani neobvyklých změn nevstupuje.
+ * Přehled: kanál napojený v rozběhnutém měsíci (třeba Clarity nebo Bing Webmaster)
+   ukáže na kartě hodnotu tohoto měsíce a dny s daty místo pomlčky. Do růstu se
+   rozběhnutý měsíc dál nepočítá.
  * AI konektor (MCP): nový nástroj get_goals, detect_changes vrací i události v okně
    změny.
  * Databáze: 7 nových tabulek (události, cíle, profily odesílání, přiřazení k webům,

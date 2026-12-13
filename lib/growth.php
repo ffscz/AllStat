@@ -51,18 +51,25 @@ function allstat_growth_median(array $values): ?float
  * skutečné nuly a medián by je zahodil. Průměr se počítá vždy – jako kontrola stavu „kolísá".
  * Stavy: up | down | stable (do ±10 %) | volatile (průměr ukazuje opačný směr a změna je pod 50 %) | new | none.
  * $spikeYms = měsíce, ve kterých se u „kolísá" hledá mimořádný měsíc (nejvzdálenější poměrem od mediánu).
+ * $state = stavová metrika (stránky v indexu): rate je stav ke konci měsíce, průměr skupiny = průměr stavů.
  */
-function allstat_growth_compare(array $entries, array $baseYms, array $recentYms, bool $zeroFill, array $spikeYms): array
+function allstat_growth_compare(array $entries, array $baseYms, array $recentYms, bool $zeroFill, array $spikeYms, bool $state = false): array
 {
     // Celý měsíc s nulou (dosah, zobrazení, návštěvy) = kanál ještě nefungoval nebo API data nevracelo
     // (např. Žijeme kreativitou před startem v 7/2025), ne skutečná nula → do srovnání nevstupuje.
     // U reklamy jsou nuly skutečné (měsíc bez kampaně), tam se počítají.
     $rateOf = static fn (string $ym): ?float => (($r = $entries[$ym]['rate'] ?? null) !== null && ($zeroFill || $r > 0)) ? $r : null;
-    $mean = static function (array $yms) use ($entries, $rateOf): ?float {
+    $mean = static function (array $yms) use ($entries, $rateOf, $state): ?float {
         $v = 0.0;
         $d = 0;
         foreach ($yms as $ym) {
             if ($rateOf($ym) === null) {
+                continue;
+            }
+            // Stavová metrika (stránky v indexu): průměr stavů ke konci měsíců, ne součet dělený dny.
+            if ($state) {
+                $v += (float) $rateOf($ym);
+                $d++;
                 continue;
             }
             $v += (float) $entries[$ym]['value'];
@@ -119,6 +126,9 @@ function allstat_growth_defs(): array
         'gsc' => ['name' => 'Search Console', 'metric' => t('Kliknutí z Google hledání'), 'short' => t('kliknutí'), 'color' => 'gsc', 'web' => 'clicks'],
         'bing_wmt' => ['name' => 'Bing Webmaster', 'metric' => t('Kliknutí z Bing hledání'), 'short' => t('kliknutí'), 'color' => 'bing', 'key' => 'clicks'],
         'google_business' => ['name' => 'Google Business Profile', 'metric' => t('Zobrazení firemního profilu'), 'short' => t('zobrazení'), 'color' => 'gbp', 'key' => 'impressions'],
+        // Seznam Webmaster dává jen stav indexace, žádná kliknutí. Měsíc = stav k poslednímu dni s daty ('state'),
+        // ne součet dní; souhrny po dnech a týdnech (insights, týdenní souhrn) stavové kanály vynechávají.
+        'seznam_wmt' => ['name' => 'Seznam Webmaster', 'metric' => t('Stránky v indexu Seznamu'), 'short' => t('stránek'), 'color' => 'seznam', 'key' => 'indexed', 'state' => true],
         'clarity' => ['name' => 'MS Clarity', 'metric' => t('Relace na webu'), 'short' => t('relace'), 'color' => 'clarity', 'key' => 'sessions'],
         'youtube' => ['name' => 'YouTube', 'metric' => t('Zhlédnutí videí'), 'short' => t('zhlédnutí'), 'color' => 'youtube', 'key' => 'views', 'followers' => t('Odběratelé')],
         'facebook_pages' => ['name' => 'Facebook', 'metric' => t('Dosah stránky'), 'short' => t('dosah'), 'color' => 'facebook', 'key' => 'reach', 'followers' => t('Sledující')],
@@ -374,6 +384,25 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
             $byConn[(int) $r['connection_id']][(string) $r['metric_key']][(string) $r['ym']] = [(float) $r['v'], (int) $r['days']];
         }
 
+        // Stavové metriky (Seznam: stránky v indexu): hodnota měsíce = stav k poslednímu dni s daty, ne součet.
+        foreach ($provConns as $o) {
+            $d = $defs[$o['provider_key']];
+            if (empty($d['state'])) {
+                continue;
+            }
+            $cid = (int) $o['connection_id'];
+            $byConn[$cid][$d['key']] = [];
+            foreach (allstat_fetch_all($pdo, "SELECT DATE_FORMAT(metric_date, '%Y-%m') AS ym, metric_value FROM provider_metrics_daily
+                WHERE domain_id = ? AND connection_id = ? AND metric_key = ? AND dimension = '' AND metric_date BETWEEN ? AND ?
+                ORDER BY metric_date",
+                [$domainId, $cid, $d['key'], $w['queryStart'], $w['dataEnd']]) as $r) {
+                [$prev, $days] = $byConn[$cid][$d['key']][(string) $r['ym']] ?? [0.0, 0];
+                // Nula uprostřed řady bývá den, kdy API údaj nevrátilo (sync pak zapíše 0): platí poslední nenulový stav.
+                $value = (float) $r['metric_value'];
+                $byConn[$cid][$d['key']][(string) $r['ym']] = [$value > 0 || $days === 0 ? $value : $prev, $days + 1];
+            }
+        }
+
         // Facebook a Instagram: dosah za měsíc = různí lidé (reach_month_unique, jako Business Suite a detail zdroje),
         // ne součet denních dosahů, který stejného člověka počítá každý den znovu (u běžné stránky zhruba 1,5× víc).
         // Použije se jen u napojení, které má unikátní číslo pro každý uzavřený měsíc s daty, jinak by se v řadě
@@ -466,6 +495,7 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
             $raw = $byConn[$cid][$def['key']] ?? [];
         }
         $zeroFill = !empty($def['zeroFill']);
+        $isState = !empty($def['state']);
         $fd = $firstDate[$cid] ?? null;
 
         $entries = [];
@@ -482,7 +512,8 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
                     $days = max(0, $expected - $fromDay + 1);
                 }
             }
-            $rate = $days >= ALLSTAT_GROWTH_MIN_DAYS ? $value / $days : null;
+            // Stav (stránky v indexu) se nedělí dny: srovnává se stav ke konci měsíce, stačí jeden den s daty.
+            $rate = $isState ? ($days > 0 ? $value : null) : ($days >= ALLSTAT_GROWTH_MIN_DAYS ? $value / $days : null);
             $entries[$ym] = [
                 'ym' => $ym,
                 'label' => allstat_growth_month_label($ym),
@@ -493,7 +524,7 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
                 'rate' => $rate,
                 // Označit až výpadek nad 10 % dnů: den bez návštěv/řádku se občas stane i bez chyby syncu
                 // a hvězdička u skoro každého měsíce by přestala nést informaci. Rozběhnutý měsíc je „zatím" sám o sobě.
-                'partial' => $ym !== $w['current'] && $days > 0 && $days < $expected * 0.9,
+                'partial' => !$isState && $ym !== $w['current'] && $days > 0 && $days < $expected * 0.9,
                 'mom' => ($rate !== null && $prevRate !== null && $prevRate > 0) ? $rate / $prevRate - 1 : null,
                 'isCurrent' => $ym === $w['current'],
             ];
@@ -501,7 +532,7 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
         }
 
         // Růst za období: typický měsíc prvních k proti posledním k měsícům okna (viz allstat_growth_compare).
-        $main = allstat_growth_compare($entries, array_slice($w['months'], 0, $w['k']), array_slice($w['months'], -$w['k']), $zeroFill, $w['months']);
+        $main = allstat_growth_compare($entries, array_slice($w['months'], 0, $w['k']), array_slice($w['months'], -$w['k']), $zeroFill, $w['months'], $isState);
         $growth = $main['growth'];
         $state = $main['state'];
         $meanGrowth = $main['mean'];
@@ -519,7 +550,7 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
         if ($break !== null && $w['yoyBase'][0] . '-01' < $break['date'] && end($w['yoyRecent']) . '-31' >= $break['date']) {
             $yoyNote = $break['note'];
         } elseif ($zeroFill || ($positive($w['yoyBase']) >= 2 && $positive($w['yoyRecent']) >= 2)) {
-            $yoy = allstat_growth_compare($entries, $w['yoyBase'], $w['yoyRecent'], $zeroFill, array_merge($w['yoyBase'], $w['yoyRecent']));
+            $yoy = allstat_growth_compare($entries, $w['yoyBase'], $w['yoyRecent'], $zeroFill, array_merge($w['yoyBase'], $w['yoyRecent']), $isState);
             if (in_array($yoy['state'], ['none', 'new'], true)) {
                 $yoy = null;
             }
@@ -592,6 +623,8 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
             'metric' => isset($uniqueReachConns[$cid]) ? $def['metric'] . ' ' . t('(různí lidé)') : $def['metric'],
             'short' => $def['short'],
             'color' => $def['color'],
+            // true = hodnota měsíce je stav k poslednímu dni s daty (Seznam: stránky v indexu), ne součet.
+            'state' => $isState,
             'dashed' => $countByProvider[$pk] > 1,
             'href' => '?' . http_build_query(isset($def['web'])
                 ? ['view' => 'overview', 'domain_id' => $domainId]
@@ -634,7 +667,8 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
     }
 
     // Žebříček: kanály s jednoznačným číslem (roste / stabilní / klesá) podle růstu; „kolísá", nové a bez dat na konec.
-    $ranked = array_values(array_filter($channels, static fn (array $c): bool => in_array($c['growthState'], ['up', 'stable', 'down'], true)));
+    // Stavové kanály (stránky v indexu) nejsou návštěvnost ani dosah: do žebříčku a souhrnných dlaždic nevstupují.
+    $ranked = array_values(array_filter($channels, static fn (array $c): bool => !$c['state'] && in_array($c['growthState'], ['up', 'stable', 'down'], true)));
     usort($ranked, static fn (array $a, array $b): int => $b['growth'] <=> $a['growth']);
     $ups = array_values(array_filter($ranked, static fn (array $c): bool => $c['growthState'] === 'up'));
     $downs = array_values(array_filter($ranked, static fn (array $c): bool => $c['growthState'] === 'down'));

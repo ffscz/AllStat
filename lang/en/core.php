@@ -619,4 +619,7 @@ return [
     'Cíl byl uložen.' => 'The goal has been saved.',
     'Cíl byl vytvořen.' => 'The goal has been created.',
     'Cíl se nepodařilo uložit.' => 'The goal could not be saved.',
+    // 1.6.0: Seznam Webmaster v Přehledu
+    'Stránky v indexu Seznamu' => 'Pages in the Seznam index',
+    'stránek' => 'pages',
 ];

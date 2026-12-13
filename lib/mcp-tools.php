@@ -1670,6 +1670,8 @@ function allstat_mcp_tool_get_channel_growth(PDO $pdo, array $config, array $a):
             'provider' => $c['provider'],
             'metric' => $c['metric'],
             'unit' => $c['short'],
+            // state = hodnota měsíce je stav k poslednímu dni s daty (stránky v indexu), sum = součet za měsíc.
+            'value_kind' => $c['state'] ? 'state' : 'sum',
             'months' => array_map(static fn (array $e): array => [
                 'ym' => $e['ym'],
                 'value' => allstat_mcp_tool_round($e['value'], 2),
@@ -1723,7 +1725,7 @@ function allstat_mcp_tool_get_channel_growth(PDO $pdo, array $config, array $a):
         'channels' => $channels,
         'best' => $brief($g['best']),
         'worst' => $brief($g['worst']),
-        'method' => 'Počítají se jen uzavřené měsíce; rozběhnutý měsíc je zvlášť (running_month). Růst = typický měsíc (medián průměrů na den s daty) posledních ' . $w['k'] . ($w['k'] === 1 ? ' měsíce' : ' měsíců') . ' proti prvním; u reklamy a e-mailu průměr (den bez kampaně je nula). Změna do 10 % je stabilní. E-mail (Leadhub, Ecomail) má jako hlavní metriku odeslané e-maily jednorázových kampaní podle dne odeslání; revenue_note jsou tržby z e-mailů za poslední uzavřený měsíc. Meziročně = poslední 3 uzavřené měsíce proti stejným měsícům loni. growth_pct a mom_pct jsou v procentech; partial = měsíc s daty jen za část dní.',
+        'method' => 'Počítají se jen uzavřené měsíce; rozběhnutý měsíc je zvlášť (running_month). Růst = typický měsíc (medián průměrů na den s daty) posledních ' . $w['k'] . ($w['k'] === 1 ? ' měsíce' : ' měsíců') . ' proti prvním; u reklamy a e-mailu průměr (den bez kampaně je nula). Změna do 10 % je stabilní. Seznam Webmaster má jako hlavní metriku počet stránek v indexu Seznamu ke konci měsíce (value_kind state: stav, ne součet; růst porovnává stavy). E-mail (Leadhub, Ecomail) má jako hlavní metriku odeslané e-maily jednorázových kampaní podle dne odeslání; revenue_note jsou tržby z e-mailů za poslední uzavřený měsíc. Meziročně = poslední 3 uzavřené měsíce proti stejným měsícům loni. growth_pct a mom_pct jsou v procentech; partial = měsíc s daty jen za část dní.',
     ]);
 }
 
