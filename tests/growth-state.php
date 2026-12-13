@@ -94,10 +94,10 @@ try {
     ob_start();
     include __DIR__ . '/../views/growth.php';
     $html = ob_get_clean();
-    check(str_contains($html, 'Relace na webu za prosinec zatím'), 'karta Clarity: popisek rozběhnutého měsíce');
-    check((bool) preg_match('~Relace na webu za prosinec zatím</span>.*?<span class="metric-value">92</span>~s', $html), 'karta Clarity ukazuje 92 místo „–“');
-    check(str_contains($html, 'Dny s daty za prosinec') && str_contains($html, '4 z 12'), 'karta Clarity: dny s daty za rozběhnutý měsíc');
-    check(str_contains($html, 'Kliknutí z Bing hledání za listopad') && !str_contains($html, 'Kliknutí z Bing hledání za prosinec zatím'), 'karta Bingu s výpadkem v listopadu zůstává na listopadu (není nově napojený)');
+    check(str_contains($html, 'Prosinec zatím: relace na webu'), 'karta Clarity: popisek rozběhnutého měsíce');
+    check((bool) preg_match('~Prosinec zatím: relace na webu</span>.*?<span class="metric-value">92</span>~s', $html), 'karta Clarity ukazuje 92 místo „–“');
+    check(str_contains($html, '>Dny s daty</span>') && str_contains($html, '4 z 12'), 'karta Clarity: dny s daty za rozběhnutý měsíc');
+    check(str_contains($html, 'Kliknutí z Bing hledání za listopad') && !str_contains($html, 'Prosinec zatím: kliknutí z Bing hledání'), 'karta Bingu s výpadkem v listopadu zůstává na listopadu (není nově napojený)');
     check(str_contains($html, 'Seznam Webmaster dává jen stav indexace'), 'Jak se počítá růst: vysvětlení stavového kanálu');
     check((bool) preg_match('~Stránky v indexu Seznamu za listopad</span>.*?<span class="metric-value">480</span>~s', $html), 'karta Seznamu ukazuje stav ke konci listopadu');
     check(str_contains($html, 'U Seznam Webmaster je to počet stránek v indexu ke konci měsíce'), 'tabulka Měsíc po měsíci vysvětluje stavovou hodnotu');

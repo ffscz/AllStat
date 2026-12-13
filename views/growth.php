@@ -207,7 +207,7 @@ $spendCurrencies = array_keys($spendBy);
                     $onlyCurrent = !array_filter(array_column($c['months'], 'value'), static fn ($v): bool => $v !== null) && $c['current']['value'] !== null && $currentHasDays;
                     $shownValue = $onlyCurrent ? $c['current']['value'] : $last['value'];
                     $metaText = $onlyCurrent
-                        ? t('{metric} za {month} zatím', ['metric' => $c['metric'], 'month' => $currentMonth])
+                        ? t('{month} zatím: {metric}', ['month' => $ucfirst($currentMonth), 'metric' => mb_strtolower(mb_substr($c['metric'], 0, 1)) . mb_substr($c['metric'], 1)])
                         : t('{metric} za {month}', ['metric' => $c['metric'], 'month' => $lastMonth]);
                     $metaTitle = trim(($c['state'] ? t('Stav k poslednímu dni měsíce s daty, ne součet za měsíc.') : '') . ' ' . ($onlyCurrent ? t('Rozběhnutý měsíc, data do {until}', ['until' => $currentUntil]) : ''));
                 ?>
@@ -220,7 +220,7 @@ $spendCurrencies = array_keys($spendBy);
                             </div>
                             <?= allstat_icon('chevron-right', 'channel-chev') ?>
                         </div>
-                        <div class="channel-meta"><span class="ellipsis"<?= $metaTitle !== '' ? ' title="' . h($metaTitle) . '"' : '' ?>><?= h($metaText) ?></span><span><?= h(t('Růst · {period}', ['period' => $periodWord])) ?></span></div>
+                        <div class="channel-meta"><span class="ellipsis" title="<?= h(trim($metaText . '. ' . $metaTitle, ' .')) ?>"><?= h($metaText) ?></span><span><?= h(t('Růst · {period}', ['period' => $periodWord])) ?></span></div>
                         <div class="channel-value">
                             <span class="metric-value"><?= $shownValue === null ? '–' : h(allstat_number($shownValue)) ?></span>
                             <span class="badge <?= $bTone ?>" title="<?= h($growthTitle($c)) ?>"><?= $bDir !== '' ? $tri($bDir) : '' ?><?php if ($bSr !== ''): ?><span class="sr-only"><?= h($bSr) ?></span><?php endif; ?><span><?= h($bText) ?></span></span>
@@ -255,8 +255,8 @@ $spendCurrencies = array_keys($spendBy);
                                     <span class="stat-value"><?= h(allstat_number($f['current'])) ?><small class="<?= $f['diff'] > 0 ? 'is-up' : ($f['diff'] < 0 ? 'is-down' : 'is-muted') ?>"><?= h($fPct) ?></small></span>
                                 </div>
                             <?php elseif ($onlyCurrent): ?>
-                                <div title="<?= h(t('Kanál je napojený od tohoto měsíce. Růst se ukáže po prvním uzavřeném měsíci.')) ?>">
-                                    <span class="stat-label ellipsis"><?= h(t('Dny s daty za {month}', ['month' => $currentMonth])) ?></span>
+                                <div title="<?= h(t('Dny s daty za {month}', ['month' => $currentMonth]) . '. ' . t('Kanál je napojený od tohoto měsíce. Růst se ukáže po prvním uzavřeném měsíci.')) ?>">
+                                    <span class="stat-label ellipsis"><?= h(t('Dny s daty')) ?></span>
                                     <span class="stat-value"><?= h(t('{days} z {expected}', ['days' => (int) $c['current']['days'], 'expected' => (int) $c['current']['expected']])) ?></span>
                                 </div>
                             <?php elseif ($c['spend'] !== null): ?>

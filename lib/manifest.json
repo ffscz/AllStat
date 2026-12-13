@@ -322,8 +322,8 @@
             "h": "0465a64b3aa42d5ffeb76fad0970966c8eb6a5fc1a521dd7f531694f7ebcc7e0"
         },
         "lang/en/dashboard.php": {
-            "s": 92043,
-            "h": "070ddb6a1ecc2e826b90f360f982c0a4e82ff93a260e8d77343a0dfd1ba4ccd0"
+            "s": 92076,
+            "h": "6b724d6d140e44ee3ae1ae8b49d633725e30b321bc51b2bd778f2f112a8203f8"
         },
         "lang/en/delivery.php": {
             "s": 49012,
@@ -362,8 +362,8 @@
             "h": "eb3d16f37964ee055aec45137aa0eeae66497e7acd1445fc3056d032cfd8c5c0"
         },
         "lang/sk/dashboard.php": {
-            "s": 94092,
-            "h": "feb3b1503ec26c49e8fca93ce8d5a63d7dff48cf2a8516e21c809d872e6fcc70"
+            "s": 94125,
+            "h": "c80c6279ae86ab0126d36d0425663fbe9e5820dc0b81b98909d1f1fd63f1e7bb"
         },
         "lang/sk/delivery.php": {
             "s": 49200,
@@ -738,8 +738,8 @@
             "h": "bd8a269f6b9163cbaa4c8322041ce2814d4a7757f33322010e7c9826b3307562"
         },
         "views/growth.php": {
-            "s": 30198,
-            "h": "69c48dc8f1e9d0b9c51fdbe6edf2cf8ac53bd22b9973c035a2c43ae5f8638a11"
+            "s": 30288,
+            "h": "1191e10558fd2e35b6b1f858d1b2f2de2601e6badb1c2d0faad15fffae99a38b"
         },
         "views/no-access.php": {
             "s": 1990,

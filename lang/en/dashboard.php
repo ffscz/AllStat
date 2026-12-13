@@ -753,7 +753,8 @@ return [
     'Očekáváno' => 'Expected',
     'Strop' => 'Cap',
     // 1.6.0: nově napojené kanály a Seznam Webmaster v Přehledu
-    '{metric} za {month} zatím' => '{metric} for {month} so far',
+    '{month} zatím: {metric}' => '{month} so far: {metric}',
+    'Dny s daty' => 'Days with data',
     'Stav k poslednímu dni měsíce s daty, ne součet za měsíc.' => 'Value on the last day of the month with data, not a monthly total.',
     'Kanál je napojený od tohoto měsíce. Růst se ukáže po prvním uzavřeném měsíci.' => 'The channel was connected this month. Growth will show after the first closed month.',
     'U Seznam Webmaster je to počet stránek v indexu ke konci měsíce, ne součet.' => 'For Seznam Webmaster it is the number of indexed pages at the end of the month, not a total.',

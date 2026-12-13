@@ -753,7 +753,8 @@ return [
     'Očekáváno' => 'Očakávané',
     'Strop' => 'Strop',
     // 1.6.0: nově napojené kanály a Seznam Webmaster v Přehledu
-    '{metric} za {month} zatím' => '{metric} za {month} zatiaľ',
+    '{month} zatím: {metric}' => '{month} zatiaľ: {metric}',
+    'Dny s daty' => 'Dni s dátami',
     'Stav k poslednímu dni měsíce s daty, ne součet za měsíc.' => 'Stav k poslednému dňu mesiaca s dátami, nie súčet za mesiac.',
     'Kanál je napojený od tohoto měsíce. Růst se ukáže po prvním uzavřeném měsíci.' => 'Kanál je napojený od tohto mesiaca. Rast sa ukáže po prvom uzavretom mesiaci.',
     'U Seznam Webmaster je to počet stránek v indexu ke konci měsíce, ne součet.' => 'Pri Seznam Webmaster je to počet stránok v indexe ku koncu mesiaca, nie súčet.',
