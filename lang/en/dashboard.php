@@ -759,4 +759,9 @@ return [
     'Kanál je napojený od tohoto měsíce. Růst se ukáže po prvním uzavřeném měsíci.' => 'The channel was connected this month. Growth will show after the first closed month.',
     'U Seznam Webmaster je to počet stránek v indexu ke konci měsíce, ne součet.' => 'For Seznam Webmaster it is the number of indexed pages at the end of the month, not a total.',
     'Seznam Webmaster dává jen stav indexace: hlavní metrikou je počet stránek v indexu ke konci měsíce. Růst a změna měsíc/měsíc porovnávají tyto stavy (bez přepočtu na den) a do žebříčku nejrychleji rostoucích kanálů nevstupuje.' => 'Seznam Webmaster only reports indexing status: the main metric is the number of indexed pages at the end of the month. Growth and month-over-month change compare these values (not per day) and the channel is left out of the fastest growing ranking.',
+    'z {target}' => 'of {target}',
+    'cíl {target}' => 'target {target}',
+    'strop {target}' => 'cap {target}',
+    'Plnění cíle' => 'Goal progress',
+    'Prognóza na konec' => 'Forecast for the end',
 ];

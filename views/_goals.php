@@ -29,6 +29,9 @@ $gNbsp = static fn (string $text): string => str_replace(' ', "\u{00A0}", $text)
 // Zkratky právní formy v názvu účtu (p. o., s. r. o., a. s.) se nerozdělí na dva řádky.
 $gAbbr = static fn (string $text): string => (string) preg_replace('/\b(\p{Ll}\.) (?=\p{Ll}\.)/u', "\$1\u{00A0}", $text);
 $gDay = static fn (?string $day): string => $day ? $gNbsp(allstat_short_date_label(new DateTimeImmutable($day))) : '';
+// Poznámka cíle (text uživatele): pevné mezery jako jinde v aplikaci; tisíce (1 315), slovo a číslo za ním (prosinec 713)
+// a poslední slovo odstavce se nerozdělí.
+$gNote = static fn (string $text): string => (string) preg_replace('/[ \t]+(?=\S+$)/u', "\u{00A0}", (string) preg_replace('/(?<=\d)[ \t]+(?=\d{3}(?!\d))|(?<=\p{L})[ \t]+(?=\d)/u', "\u{00A0}", allstat_nbsp(trim($text))));
 $gClamp = static fn (float $share): float => max(0.0, min(100.0, round($share * 100, 1)));
 $gFormat = static fn (?float $value, array $g): string => $gNbsp(allstat_goal_format($value, $g['unit'], $g['currency']));
 $gHelp = static fn (array $g): string => (string) (allstat_goal_metrics()[$g['goal']['metric']]['help'] ?? '');
@@ -47,7 +50,7 @@ $gAside = $gIsAdmin ? '<a class="btn btn-secondary btn-sm" href="' . h($gAdminUr
 <section class="card goals-card" aria-labelledby="goals-card-title">
     <?= str_replace('<h2 class="card-title">', '<h2 class="card-title" id="goals-card-title">', allstat_ui_card_head(t('Plnění cílů'), implode(', ', $gPeriods), h(t('Skutečnost proti cíli k poslednímu dni s daty. Značka na pruhu ukazuje, kde by stav měl být při plnění podle plánu.')), $gAside)) ?>
     <div class="card-body">
-        <ul class="meters goals-list">
+        <ul class="goals-list">
             <?php foreach ($goalsDashboard['items'] as $g):
                 $down = $g['direction'] === 'down';
                 $isState = $g['kind'] === 'state';
@@ -70,25 +73,36 @@ $gAside = $gIsAdmin ? '<a class="btn btn-secondary btn-sm" href="' . h($gAdminUr
                 $sub = array_filter([($goalsShowSource ?? true) ? $gAbbr((string) $g['source']) : '', allstat_goal_period_label($g['goal']['period_type'], $g['goal']['period_start'])]);
                 $through = $gDay($g['dataThrough']);
                 $change = $isState && $g['actual'] !== null && $g['base'] !== null ? $g['actual'] - $g['base'] : null;
+                $targetText = $gFormat($g['target'], $g);
+                $of = $down ? t('strop {target}', ['target' => $targetText]) : ($isState || $isRatio ? t('cíl {target}', ['target' => $targetText]) : t('z {target}', ['target' => $targetText]));
+                $note = (string) ($g['goal']['note'] ?? '');
                 ?>
-                <li class="meter goal">
-                    <div class="meter-top">
+                <li class="goal">
+                    <div class="goal-head">
                         <span class="name-stack">
                             <span class="name-main"<?= $gHelp($g) !== '' ? ' title="' . h(t($gHelp($g))) . '"' : '' ?>><?= h(t($g['label'])) ?></span>
                             <span class="name-sub"><?= h(implode(', ', $sub)) ?></span>
-                            <?php if (($g['goal']['note'] ?? '') !== ''): ?><span class="name-sub"><?= h($g['goal']['note']) ?></span><?php endif; ?>
                         </span>
                         <span class="status <?= h(allstat_goal_status_tone($g['status'])) ?>"><span class="dot"></span><?= h($statusLabel) ?></span>
                     </div>
+                    <p class="goal-figure">
+                        <?php if ($g['zeroBase']): ?>
+                            <span class="goal-figure-text"><?= h(t(allstat_goal_zero_base_label($g['goal']['metric']))) ?></span>
+                        <?php else: ?>
+                            <span class="goal-actual num"><?= h($gFormat($g['actual'], $g)) ?></span>
+                            <span class="goal-of"><?= h($gNbsp($of)) ?></span>
+                            <?php if ($change !== null): ?>
+                                <span class="goal-pct num" title="<?= h(t('Změna od {date}', ['date' => $gDay($g['baseDate'])])) ?>"><?= h(($change > 0 ? '+' : ($change < 0 ? '−' : '')) . $gFormat(abs($change), $g)) ?></span>
+                            <?php elseif (!$isState && !$isRatio && $g['progress'] !== null): ?>
+                                <span class="goal-pct num" title="<?= h(t('Plnění cíle')) ?>"><?= h($gNbsp(allstat_goal_progress_label($g['progress']))) ?></span>
+                            <?php endif; ?>
+                        <?php endif; ?>
+                    </p>
                     <div class="track goal-track" aria-hidden="true">
                         <?php if ($fill !== null): ?><div class="track-fill<?= $gFill[$g['status']] ?? '' ?>" style="width: <?= $fill ?>%"></div><?php endif; ?>
                         <?php if ($mark !== null): ?><span class="goal-mark" style="left: <?= $mark ?>%"></span><?php endif; ?>
                     </div>
-                    <dl class="stats goal-stats">
-                        <div>
-                            <dt class="stat-label"><?= h(t('Skutečnost')) ?></dt>
-                            <?php if ($g['zeroBase']): ?><dd class="stat-value goal-stat-text"><?= h(t(allstat_goal_zero_base_label($g['goal']['metric']))) ?></dd><?php else: ?><dd class="stat-value num"><?= h($gFormat($g['actual'], $g)) ?><?php if ($change !== null): ?><small title="<?= h(t('Změna od {date}', ['date' => $gDay($g['baseDate'])])) ?>"><?= h(($change > 0 ? '+' : ($change < 0 ? '−' : '')) . $gFormat(abs($change), $g)) ?></small><?php elseif (!$isState && !$isRatio && $g['progress'] !== null): ?><small><?= h($gNbsp(allstat_goal_progress_label($g['progress']))) ?></small><?php endif; ?></dd><?php endif; ?>
-                        </div>
+                    <dl class="goal-stats">
                         <?php if ($isRatio): ?>
                             <div>
                                 <dt class="stat-label"><?= h(t('Data do')) ?></dt>
@@ -96,19 +110,16 @@ $gAside = $gIsAdmin ? '<a class="btn btn-secondary btn-sm" href="' . h($gAdminUr
                             </div>
                         <?php else: ?>
                             <div>
-                                <dt class="stat-label"><?= $through !== '' && !$g['final'] ? h(t('Očekáváno k {date}', ['date' => $through])) : h(t('Očekáváno')) ?></dt>
+                                <dt class="stat-label"><?= $through !== '' && !$g['final'] ? h($gNbsp(t('Očekáváno k {date}', ['date' => $through]))) : h(t('Očekáváno')) ?></dt>
                                 <dd class="stat-value num"><?= h($g['final'] ? '–' : $gFormat($g['expected'], $g)) ?></dd>
                             </div>
                             <div>
-                                <dt class="stat-label"><?= h(t('Prognóza')) ?></dt>
+                                <dt class="stat-label"><?= h(t('Prognóza na konec')) ?></dt>
                                 <dd class="stat-value num"<?= isset($gMethodTitle[$g['method'] ?? '']) ? ' title="' . h($gMethodTitle[$g['method']]) . '"' : '' ?>><?= h($gFormat($g['forecast'], $g)) ?></dd>
                             </div>
                         <?php endif; ?>
-                        <div>
-                            <dt class="stat-label"><?= h($down ? t('Strop') : t('Cíl')) ?></dt>
-                            <dd class="stat-value num"><?= h($gFormat($g['target'], $g)) ?></dd>
-                        </div>
                     </dl>
+                    <?php if ($note !== ''): ?><p class="goal-note"><?= h($gNote($note)) ?></p><?php endif; ?>
                 </li>
             <?php endforeach; ?>
         </ul>

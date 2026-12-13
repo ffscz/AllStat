@@ -34,8 +34,8 @@
             "h": "52e9cc2370280b5011b66afa07ced47099349c7809ab55253a93004fad968207"
         },
         "admin/delivery.php": {
-            "s": 43360,
-            "h": "a3ca2951183810d0802e069081a6e4651bee23ea2a80862f17ebc08b0ab18130"
+            "s": 43449,
+            "h": "fda70b20f48525e377d345c17e79972db07bcf83472e20bee15584dcdb4069e0"
         },
         "admin/domains.php": {
             "s": 9645,
@@ -178,8 +178,8 @@
             "h": "79949d8468b77692012aa7542c2274ca80428ab0d451649027a72266fb9705ff"
         },
         "assets/css/components.css": {
-            "s": 64329,
-            "h": "25b850e89ae454d3392f60eac1edc56e1dbc3bdb68e67b9fadb655eb834dbf47"
+            "s": 65440,
+            "h": "596e27e07069e5aa76342f5b0e4c5aacff121a19702809fa909ae82bd68fb100"
         },
         "assets/css/layout.css": {
             "s": 9184,
@@ -322,12 +322,12 @@
             "h": "0465a64b3aa42d5ffeb76fad0970966c8eb6a5fc1a521dd7f531694f7ebcc7e0"
         },
         "lang/en/dashboard.php": {
-            "s": 92076,
-            "h": "6b724d6d140e44ee3ae1ae8b49d633725e30b321bc51b2bd778f2f112a8203f8"
+            "s": 92286,
+            "h": "5c7933db33c011c7616fb21182b68e0295757f47e68d07cf484e03ae644eaebb"
         },
         "lang/en/delivery.php": {
-            "s": 49012,
-            "h": "329e996d89d8a790e3e1624fc32203f923f0b1b22f80073c295b32c1e9dcfece"
+            "s": 49186,
+            "h": "d596e47172a1d68cc5fe9511110559290d25cbce978f670234d63910ee46dd46"
         },
         "lang/en/email.php": {
             "s": 23530,
@@ -362,12 +362,12 @@
             "h": "eb3d16f37964ee055aec45137aa0eeae66497e7acd1445fc3056d032cfd8c5c0"
         },
         "lang/sk/dashboard.php": {
-            "s": 94125,
-            "h": "c80c6279ae86ab0126d36d0425663fbe9e5820dc0b81b98909d1f1fd63f1e7bb"
+            "s": 94335,
+            "h": "917de27f3dd8625f8950e84b6f279c0968b95abe8e0b130e0cdf3bbe64b22d65"
         },
         "lang/sk/delivery.php": {
-            "s": 49200,
-            "h": "3ee79831e043da3be8cbb05dd9bdb193d4a22eb335ffb41a8fa4de4303357eed"
+            "s": 49384,
+            "h": "37e964f6892f6e61358b675a44cf6fbd6ab68f212a5e9e24cb4db91fbe22e97f"
         },
         "lang/sk/email.php": {
             "s": 23691,
@@ -722,8 +722,8 @@
             "h": "41ca8a884dcbce83323bbee2f440b10bd1546590e026634e6059b1340ba75c75"
         },
         "views/_goals.php": {
-            "s": 8189,
-            "h": "a2c99b1f6e9174f5302da6d2e37f6f5452c0ad19449e03c2121d94000ff8ff39"
+            "s": 8942,
+            "h": "22cf12a56db3cd9e5f93fd8c3ba8c4aba03cf1ee2e2fbf4223526b6ea32f00e3"
         },
         "views/_ui.php": {
             "s": 10140,

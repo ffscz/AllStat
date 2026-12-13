@@ -2,9 +2,9 @@
  * AllStat – komponenty. Každý prvek je tu jednou a používá se napříč celou aplikací; varianty jsou
  * modifikátory (.btn-primary, .table-matrix …) nebo tóny (.tone-up …), ne kopie pravidel.
  * Barvy jen z tokens.css. Obsah:
- *   tlačítka · segmenty · nabídka · dlaždice · štítky · karta · metriky · karta kanálu
- *   sloupcové grafy · grafy · tabulka · řádky · měřáky · legenda · záložky · heatmapa · příspěvek
- *   rozbalovací poznámka · výzva · formuláře · prázdný stav · služba
+ *   tlačítka, segmenty, nabídka, dlaždice, štítky, karta, metriky, karta kanálu
+ *   sloupcové grafy, grafy, tabulka, řádky, měřáky, legenda, záložky, heatmapa, příspěvek
+ *   rozbalovací poznámka, výzva, formuláře, prázdný stav, služba
  */
 
 /* ===================== Tlačítka ===================== */
@@ -1323,30 +1323,84 @@ td.ellipsis > .post-thumb {
     border-top: 0;
 }
 
-/* Plnění cílů (views/_goals.php): na širokém displeji dva sloupce, pruh se značkou očekávaného stavu */
+/* Plnění cílů (views/_goals.php): každý cíl jako dlaždice; nahoře název a stav, pak skutečnost proti cíli, pruh se
+   značkou očekávaného stavu, očekávaný stav a prognóza, poznámka vždy dole */
 .goals-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+    gap: 16px;
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
 .goal {
-    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    padding: 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
 }
 
-.goal .status {
+.goal-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.goal-head .name-stack {
+    gap: 2px;
+    text-wrap: pretty;
+}
+
+.goal-head .status {
     flex: none;
 }
 
-.goal .name-stack {
+.goal-figure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+    margin-top: 16px;
+}
+
+.goal-actual {
+    font-size: 24px;
+    line-height: 30px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.goal-of {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+.goal-pct {
+    margin-left: auto;
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.goal-figure-text {
+    font-size: 13px;
+    line-height: 20px;
+    font-weight: 600;
     text-wrap: pretty;
 }
 
 .goal-track {
     position: relative;
     height: 8px;
+    margin-top: 8px;
     overflow: visible;
     border-radius: 4px;
 }
@@ -1362,18 +1416,24 @@ td.ellipsis > .post-thumb {
 }
 
 .goal-stats {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 16px;
+    margin-bottom: auto;
 }
 
-.goal-stat-text {
-    white-space: normal;
+.goal-note {
+    padding-top: 12px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 16px;
     text-wrap: pretty;
 }
 
-@container (max-width: 460px) {
-    .goal-stats {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+.goal-stats + .goal-note {
+    margin-top: 16px;
+    border-top: 1px solid var(--border);
 }
 
 .goals-setup {

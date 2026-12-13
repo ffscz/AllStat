@@ -183,7 +183,7 @@ allstat_admin_header(t('Odesílání'), 'delivery', $user, $config, null, [
     <div class="card-head">
         <div>
             <h2 class="card-title" id="profiles-title"><?= h(allstat_nbsp(t('Profily odesílání'))) ?> <small class="num"><?= count($profiles) ?></small></h2>
-            <p class="card-desc"><?= h(allstat_nbsp(t('E-mailový profil určuje server a odesílatele, webhook posílá zprávy do kanálu v Teams, Slacku nebo Discordu. Výchozí profil platí pro systémové zprávy a weby bez vlastního profilu.'))) ?></p>
+            <p class="card-desc"><?= h(allstat_nbsp(t('E-mailový profil určuje server a odesílatele; zprávy dostanou uživatelé, kteří si je zapnou. Webhook do kanálu v Teams, Slacku nebo Discordu je volitelný doplněk. Výchozí profil platí pro systémové zprávy a weby bez vlastního profilu.'))) ?></p>
         </div>
     </div>
     <?php if ($test): ?>
@@ -432,7 +432,7 @@ allstat_admin_header(t('Odesílání'), 'delivery', $user, $config, null, [
                     <button class="btn btn-secondary btn-sm" type="submit" name="action" value="webhook_remove"><?= h(allstat_nbsp(t('Odebrat z vybraných'))) ?></button>
                 </div>
                 <?php else: ?>
-                <p class="field-help"><?= h(allstat_nbsp(t('Zatím žádný webhook. Založ profil typu Teams, Slack, Discord nebo obecný webhook.'))) ?></p>
+                <p class="field-help"><?= h(allstat_nbsp(t('Webhook je volitelný. Kdo chce zprávy i do kanálu, založí profil typu Teams, Slack, Discord nebo obecný webhook.'))) ?></p>
                 <?php endif; ?>
             </div>
         </div>
