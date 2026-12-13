@@ -55,10 +55,10 @@ Změny ve verzi 1.6.0
    povolit i uživatelům.
  * Nové: Cíle s tempem plnění. Měsíční a roční cíle webu z katalogu metrik (návštěvy,
    konverze, tržby, hledání, útrata a výkon reklam, sociální sítě, e-maily a další), cíl
-   k dosažení nebo strop, rovnoměrné nebo sezónní tempo podle loňska, prognóza konce
-   období a stav. Karta Plnění cílů je na Přehledu, v detailu zdroje a v Reklamě napříč
-   platformami. Cíle jsou i v reportu Analyzovat s AI a v novém nástroji AI konektoru
-   get_goals. Měsíční cíle jde zkopírovat na další měsíc.
+   k dosažení nebo strop, rovnoměrné nebo sezónní tempo podle loňska (jen z dostatečně
+   hustých loňských dat), prognóza konce období a stav. Karta Plnění cílů je na Přehledu,
+   v detailu zdroje a v Reklamě napříč platformami. Cíle jsou i v reportu Analyzovat s AI
+   a v novém nástroji AI konektoru get_goals. Měsíční cíle jde zkopírovat na další měsíc.
  * Nové: Odesílání zpráv. Profily e-mailu (SMTP, PHP mail()) a webhooků (Microsoft Teams
    přes Workflows, Slack, Discord, obecný JSON), výchozí profil instalace a vlastní
    e-mailový profil nebo webhooky pro vybrané weby. Hesla a adresy webhooků se ukládají

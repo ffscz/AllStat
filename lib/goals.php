@@ -726,7 +726,9 @@ function allstat_goal_last_year_day(string $day): string
 
 /**
  * Váhy dnů období podle tvaru stejného období loni: [Y-m-d => podíl], součet 1. Null, když loňská data za celé
- * období nejsou (zdroj tehdy nesbíral každý den, nebo součet je nulový či obsahuje záporné dny).
+ * období nejsou (zdroj tehdy nesbíral každý den, nebo součet je nulový či obsahuje záporné dny), nebo jsou tak řídká,
+ * že tvar nic neříká: nenulová musí být aspoň polovina dní (jediný loňský klik 3. 12. by jinak čekal splnění
+ * celého cíle už 3. 12.), jinak se počítá rovnoměrně.
  */
 function allstat_goal_seasonal_weights(PDO $pdo, int $domainId, array $ctx, string $metric, DateTimeImmutable $ps, DateTimeImmutable $pe): ?array
 {
@@ -750,6 +752,7 @@ function allstat_goal_seasonal_weights(PDO $pdo, int $domainId, array $ctx, stri
     $ly = allstat_goal_daily_values($pdo, $domainId, $ctx, $metric, $lyFrom, $lyTo);
     $weights = [];
     $total = 0.0;
+    $nonZero = 0;
     foreach (allstat_goal_days($ps->format('Y-m-d'), $pe->format('Y-m-d')) as $day) {
         $v = $ly[allstat_goal_last_year_day($day)] ?? 0.0;
         if ($v < 0) {
@@ -757,8 +760,9 @@ function allstat_goal_seasonal_weights(PDO $pdo, int $domainId, array $ctx, stri
         }
         $weights[$day] = $v;
         $total += $v;
+        $nonZero += $v > 0 ? 1 : 0;
     }
-    if ($total <= 0) {
+    if ($total <= 0 || $nonZero * 2 < count($weights)) {
         return null;
     }
     foreach ($weights as $day => $v) {

@@ -158,6 +158,15 @@ try {
     $ev = $eval($visits['id']);
     check($ev['method'] === 'linear' && $ev['forecastSeasonal'] === null, 'loni chybí den: sezónnost se nepoužije (jen celé loňské období)');
     $md->execute([1, '2025-12-20', 150, 10, 5, 100, 1, 100]);
+    // Řídká loňská data (jediný den s hodnotou, zbytek nuly): tvar nic neříká, počítá se rovnoměrně.
+    for ($d = 1; $d <= 31; $d++) {
+        $md->execute([1, sprintf('2025-12-%02d', $d), $d === 3 ? 5 : 0, 10, 5, 100, 1, 100]);
+    }
+    $ev = $eval($visits['id']);
+    check($ev['method'] === 'linear' && $ev['forecastSeasonal'] === null && near($ev['forecast'], 3100.0), 'loni nenulový jediný den: sezónnost se nepoužije, prognóza rovnoměrně 3 100');
+    for ($d = 1; $d <= 31; $d++) {
+        $md->execute([1, sprintf('2025-12-%02d', $d), $d <= 15 ? 50 : 150, 10, 5, 100, 1, 100]);
+    }
 
     echo "Poměry\n";
     $cr = $save(1, 'conversion_rate', 0, 'month:2026-12', '4');
