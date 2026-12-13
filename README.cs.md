@@ -10,7 +10,8 @@
 
 [![AllStat 1.6.0: plnění cílů a přehled kanálů na ukázkových datech](.github/tour-preview.webp)](https://ffscz.github.io/AllStat/#video)
 
-[**Video prohlídka za 80 sekund (ukázková data, anglicky): přehled kanálů, cíle, události, reklama, trychtýř, sociální sítě, upozornění a AI konektor.**](https://ffscz.github.io/AllStat/#video)
+[**Video prohlídka za 83 sekund (ukázková data, anglicky): přehled kanálů, cíle, události, reklama, trychtýř, sociální sítě, upozornění a AI konektor.**](https://ffscz.github.io/AllStat/#video)
+Hudba: [Hero Immortal](https://opengameart.org/content/hero-immortal), autor Trevor Lentz, licence [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
 
 Unifikovaný analytický dashboard: na jednom místě sbírá statistiky webu a sociálních sítí
 a ukládá je do **vaší vlastní databáze**. Běží na běžném webhostingu s PHP a MySQL.
