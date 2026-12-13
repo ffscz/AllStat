@@ -68,7 +68,7 @@ $legal = legal_config();
 $cronSecret = allstat_setting($pdo, 'sync.cron_secret', '');
 $lastCronRun = allstat_setting($pdo, 'sync.last_cron_run', '');
 $lastCronSummary = allstat_setting($pdo, 'sync.last_cron_summary', '');
-$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+$scheme = allstat_request_scheme();
 $cronUrl = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . allstat_url($config, 'cron/sync.php') . '?secret=' . $cronSecret;
 $cronMaxConnections = (int) allstat_setting($pdo, 'sync.cron_max_connections', '0');
 $cronMaxSeconds = (int) allstat_setting($pdo, 'sync.cron_max_seconds', '0');

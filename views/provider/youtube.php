@@ -10,7 +10,8 @@ $ytV = is_array($youtubeVideos ?? null) ? $youtubeVideos : [];
 $ytA = is_array($youtubeAudience ?? null) ? $youtubeAudience : [];
 $ytC = is_array($youtubeCatalog ?? null) ? $youtubeCatalog : [];
 $ytRow = static function (array $v): string {
-    $title = ($v['permalink'] ?? '') !== ''
+    $v['permalink'] = allstat_http_url($v['permalink'] ?? '');
+    $title = $v['permalink'] !== ''
         ? '<a class="post-text" href="' . h($v['permalink']) . '" target="_blank" rel="noopener" title="' . h($v['title']) . '">' . h(mb_strimwidth($v['title'], 0, 80, '…')) . '</a>'
         : '<span class="post-text">' . h($v['title']) . '</span>';
 

@@ -157,9 +157,8 @@ try {
         && (int) $pdo->query('SELECT COUNT(*) FROM allstat_delivery_profiles WHERE is_default = 1')->fetchColumn() === 1, 'výchozí profil jde přepnout a je vždy jen jeden');
     allstat_delivery_set_default($pdo, $annaId, $aId);
 
-    // Rotace klíče: admin/security.php musí nové sloupce znát, jinak by po zahození starého klíče tajemství nešla přečíst.
-    $securitySource = (string) file_get_contents(__DIR__ . '/../admin/security.php');
-    check(preg_match("/'allstat_delivery_profiles'\s*=>\s*\['smtp_password_enc',\s*'webhook_url_enc'\]/", $securitySource) === 1, 'rotace klíče (admin/security.php) zahrnuje heslo SMTP i adresu webhooku');
+    // Rotace klíče musí nové sloupce znát, jinak by po zahození starého klíče tajemství nešla přečíst.
+    check((allstat_crypto_encrypted_fields()['columns']['allstat_delivery_profiles'] ?? []) === ['smtp_password_enc', 'webhook_url_enc'], 'rotace klíče (allstat_crypto_encrypted_fields) zahrnuje heslo SMTP i adresu webhooku');
     if (is_file(allstat_crypto_keystore_path())) {
         echo "  --  config-keys.php existuje, simulace rotace přeskočena\n";
     } else {

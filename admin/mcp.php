@@ -303,7 +303,7 @@ function allstat_mcp_admin_detect_app_url(array $config): string
     if (preg_match('/^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::\d{1,5})?$/', $hostHeader) !== 1) {
         return '';
     }
-    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $scheme = allstat_request_scheme();
 
     return strtolower($scheme . '://' . $hostHeader) . allstat_base_path($config);
 }
@@ -881,6 +881,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = t('Vypnutí odpojí všechny připojené aplikace. Potvrďte ho zaškrtnutím políčka „Opravdu odpojit všechny aplikace“.');
         }
 
+        // Adresy rozhodují, kam AllStat posílá autorizační kódy, a zapnutí otevírá přístup k datům: otevřená session
+        // nestačí, potvrdit heslem a kódem z aplikace (stejně jako změny uživatelů).
+        $sensitive = $newHost !== $oldHost || $newApp !== $oldApp || $newExtra !== $oldExtra || (!$wasEnabled && $wantEnabled);
+        if (!$errors && $sensitive) {
+            $confirmError = allstat_confirm_password($pdo, $user, $_POST['confirm_password'] ?? null, 'mcp_settings')
+                ?? (allstat_user_has_totp($user) ? allstat_confirm_totp($pdo, $config, $user, $_POST['confirm_totp'] ?? null, 'mcp_settings') : null);
+            if ($confirmError !== null) {
+                $errors[] = $confirmError;
+            }
+        }
+
         // Vypnutí: nejdřív odpojit aplikace. Když to selže, zůstává zapnuto a nic se neuloží (stav zůstane konzistentní).
         if (!$errors && $wasEnabled && !$wantEnabled && function_exists('allstat_mcp_revoke_all')) {
             try {
@@ -1203,6 +1214,17 @@ allstat_admin_header(t('AI konektory (MCP)'), 'mcp', $user, $config, null, [
                     <textarea class="input" name="mcp_extra_redirect_uris" rows="4" placeholder="https://app.example.com/oauth/callback" spellcheck="false" autocomplete="off"><?= h($form['extra']) ?></textarea>
                     <span class="field-help"><?= h(t('Jedna přesná adresa na řádek ve tvaru https://server/cesta (bez parametrů, server malými písmeny, http:// jen pro localhost a 127.0.0.1). Claude, ChatGPT a Claude Code jsou povolené automaticky, sem patří jen výjimky pro jiné aplikace.')) ?></span>
                 </label>
+                <label class="field">
+                    <span class="field-label"><?= h(t('Vaše heslo')) ?></span>
+                    <input class="input" type="password" name="confirm_password" autocomplete="current-password">
+                    <span class="field-help"><?= h(t('Potřeba při zapnutí nebo změně adres.')) ?></span>
+                </label>
+                <?php if (allstat_user_has_totp($user)): ?>
+                    <label class="field">
+                        <span class="field-label"><?= h(t('Kód z aplikace')) ?></span>
+                        <input class="input input-code" type="text" name="confirm_totp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" spellcheck="false" data-otp>
+                    </label>
+                <?php endif; ?>
                 <?php if ($curEnabled): ?>
                     <label class="check field-full" data-mcp-confirm-off>
                         <input type="checkbox" name="mcp_confirm_disable" value="1"<?= !empty($form['confirm']) ? ' checked' : '' ?>>

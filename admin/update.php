@@ -23,7 +23,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (empty($_POST['backup_ok'])) {
             allstat_flash('error', t('Potvrď, že máš zálohu databáze.'));
         } else {
-            $result = allstat_update_install($pdo, (int) $user['id'], $action === 'reinstall', $selfTestUrl);
+            $result = allstat_update_install($pdo, (int) $user['id'], $action === 'reinstall', $selfTestUrl, $action === 'reinstall' && !empty($_POST['downgrade_ok']));
             allstat_flash($result['ok'] ? 'ok' : 'error', $result['message']);
             foreach ($result['warnings'] as $warning) {
                 allstat_flash('warn', $warning);
@@ -177,6 +177,9 @@ allstat_admin_header(t('Aktualizace'), 'update', $user, $config);
                 <?= allstat_csrf_field() ?>
                 <input type="hidden" name="action" value="reinstall">
                 <label class="check"><input type="checkbox" name="backup_ok" value="1" required><span><?= h(t('Mám zálohu databáze (administrace hostingu, phpMyAdmin, Exportovat).')) ?></span></label>
+                <?php if (version_compare($latest['version'], $installed, '<')): ?>
+                    <label class="check"><input type="checkbox" name="downgrade_ok" value="1" required><span><?= h(t('Opravdu se vrátit na starší verzi {version}.', ['version' => $latest['version']])) ?></span></label>
+                <?php endif; ?>
                 <div class="form-actions"><button class="btn btn-secondary" type="submit"><?= h(t('Přeinstalovat {version} z GitHubu', ['version' => $latest['version']])) ?></button></div>
             </form>
         <?php else: ?>

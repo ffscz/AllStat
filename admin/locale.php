@@ -22,7 +22,7 @@ if ($user) {
 setcookie('allstat_lang', $locale, [
     'expires' => time() + 365 * 86400,
     'path' => allstat_base_path($config) !== '' ? allstat_base_path($config) : '/', // instalace v kořeni webu (base_path „/“)
-    'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+    'secure' => allstat_is_https(),
     'httponly' => true,
     'samesite' => 'Lax',
 ]);

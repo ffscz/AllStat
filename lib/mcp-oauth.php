@@ -550,10 +550,10 @@ function allstat_mcp_oauth_add_query(string $uri, array $params): string
 // Omezení počtu požadavků
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Přesná adresa klienta (REMOTE_ADDR) pro audit; do omezení počtu požadavků se používá allstat_mcp_client_ip(). */
+/** Přesná adresa klienta pro audit (za důvěryhodnou proxy skutečný klient, viz lib/request.php); do omezení počtu požadavků se používá allstat_mcp_client_ip(). */
 function allstat_mcp_client_ip_full(): string
 {
-    $ip = (string) ($_SERVER['REMOTE_ADDR'] ?? '');
+    $ip = function_exists('allstat_request_ip') ? allstat_request_ip() : (string) ($_SERVER['REMOTE_ADDR'] ?? '');
 
     return $ip !== '' ? substr($ip, 0, 45) : '0.0.0.0';
 }
@@ -580,6 +580,24 @@ function allstat_mcp_ip_bucket(string $ip): string
     $prefix = inet_ntop(substr($binary, 0, 8) . str_repeat("\0", 8));
 
     return $prefix === false ? $ip : $prefix . '/64';
+}
+
+/** Síť klienta pro porovnání u obnovení tokenu: IPv4 jako /24, IPv6 jako /64. */
+function allstat_mcp_oauth_client_net(): string
+{
+    $ip = allstat_mcp_client_ip_full();
+    $bucket = allstat_mcp_ip_bucket($ip);
+    if (filter_var($bucket, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) !== false) {
+        return preg_replace('/\.\d+$/', '.0/24', $bucket) ?? $bucket;
+    }
+
+    return substr($bucket, 0, 64);
+}
+
+/** Otisk User-Agent klienta (SHA-256), ukládá se místo celé hlavičky. */
+function allstat_mcp_oauth_ua_hash(): string
+{
+    return hash('sha256', (string) ($_SERVER['HTTP_USER_AGENT'] ?? ''));
 }
 
 /** Klíč aktuálního klienta pro omezení počtu požadavků (viz allstat_mcp_ip_bucket()). */
@@ -826,9 +844,10 @@ function allstat_mcp_oauth_parse_scope(string $scope): ?array
 /** Aktivní administrátor (jen bezpečné sloupce) nebo null. */
 function allstat_mcp_oauth_active_admin(PDO $pdo, int $userId): ?array
 {
-    $user = allstat_fetch_one($pdo, 'SELECT id, email, name, role, is_active FROM allstat_users WHERE id = ?', [$userId]);
+    $user = allstat_fetch_one($pdo, 'SELECT id, email, name, role, is_active, totp_secret_enc FROM allstat_users WHERE id = ?', [$userId]);
 
-    if (!$user || (int) $user['is_active'] !== 1 || (string) $user['role'] !== 'admin') {
+    // Bez 2FA (vypnuté nebo resetované) připojení AI neplatí: odvolání při resetu tak nemůže selhat otevřeně.
+    if (!$user || (int) $user['is_active'] !== 1 || (string) $user['role'] !== 'admin' || empty($user['totp_secret_enc'])) {
         return null;
     }
 
@@ -1353,8 +1372,13 @@ function allstat_mcp_oauth_register_client(PDO $pdo, array $meta): array
 
     $count = static fn (): int => (int) $pdo->query("SELECT COUNT(*) FROM allstat_mcp_clients WHERE type = 'dcr'")->fetchColumn();
     if ($count() >= 500) {
-        // Nejdřív se uvolní místo po klientech, kteří nikdy nedokončili autorizaci a jsou starší než 24 hodin.
-        allstat_mcp_oauth_purge_dcr_clients($pdo, 1, true);
+        // Nejdřív se uvolní místo po klientech, kteří nikdy nedokončili autorizaci a jsou starší než hodina, pak
+        // po nejstarším nedokončeném vůbec: zahlcení registracemi tak nezablokuje připojení nových aplikací.
+        allstat_mcp_oauth_purge_dcr_clients($pdo, 3600, true);
+        $over = $count() - 499;
+        if ($over > 0) {
+            $pdo->exec("DELETE FROM allstat_mcp_clients WHERE type = 'dcr' AND last_used_at IS NULL ORDER BY created_at ASC, id ASC LIMIT " . (int) $over);
+        }
 
         if ($count() >= 500) {
             return [
@@ -1397,9 +1421,10 @@ function allstat_mcp_oauth_register_client(PDO $pdo, array $meta): array
  * Úklid DCR klientů. $onlyNeverUsed: jen ti, kdo nikdy nedokončili autorizaci a jsou starší než $days dní;
  * jinak i staří klienti bez jediného připojení (podle posledního použití nebo vzniku).
  */
-function allstat_mcp_oauth_purge_dcr_clients(PDO $pdo, int $days, bool $onlyNeverUsed): void
+/** Smaže klienty DCR starší než $maxAgeSeconds: jen nedokončené ($onlyNeverUsed), nebo nepoužívané bez připojení. */
+function allstat_mcp_oauth_purge_dcr_clients(PDO $pdo, int $maxAgeSeconds, bool $onlyNeverUsed): void
 {
-    $cutoff = allstat_mcp_oauth_now(-$days * 86400);
+    $cutoff = allstat_mcp_oauth_now(-$maxAgeSeconds);
 
     if ($onlyNeverUsed) {
         $pdo->prepare("DELETE FROM allstat_mcp_clients WHERE type = 'dcr' AND last_used_at IS NULL AND created_at < ? LIMIT 2000")->execute([$cutoff]);
@@ -1905,7 +1930,7 @@ function allstat_mcp_oauth_grant_refresh(PDO $pdo, array $params): array
     $hash = allstat_mcp_oauth_hash($token);
     $row = allstat_fetch_one(
         $pdo,
-        "SELECT id, grant_id, client_id, user_id, scope, resource, expires_at, used_at FROM allstat_mcp_tokens WHERE token_hash = ? AND kind = 'refresh'",
+        "SELECT id, grant_id, client_id, user_id, scope, resource, expires_at, used_at, used_net, used_ua FROM allstat_mcp_tokens WHERE token_hash = ? AND kind = 'refresh'",
         [$hash]
     );
 
@@ -1927,9 +1952,12 @@ function allstat_mcp_oauth_grant_refresh(PDO $pdo, array $params): array
 
     // Již použitý token: do 15 s po otočení jde o souběžný duplicitní požadavek (nový pár vítěze zůstává platný,
     // připojení se neodvolává, ale každý takový případ se zapíše do auditu jako mcp_refresh_grace), později o
-    // opakované použití, které připojení odvolá.
-    $alreadyUsed = static function (mixed $usedAt) use ($pdo, $row, $reuse): array {
-        if ((string) $usedAt > allstat_mcp_oauth_now(-15)) {
+    // opakované použití, které připojení odvolá. Výjimka platí jen pro stejnou síť (IPv4 /24, IPv6 /64) a stejný
+    // prohlížeč nebo klienta jako požadavek, který token otočil: ukradený token z jiného místa připojení odvolá i v okně.
+    $alreadyUsed = static function (mixed $usedAt, mixed $usedNet = null, mixed $usedUa = null) use ($pdo, $row, $reuse): array {
+        $sameClient = ($usedNet === null || hash_equals((string) $usedNet, allstat_mcp_oauth_client_net()))
+            && ($usedUa === null || hash_equals((string) $usedUa, allstat_mcp_oauth_ua_hash()));
+        if ($sameClient && (string) $usedAt > allstat_mcp_oauth_now(-15)) {
             try {
                 $named = allstat_fetch_one($pdo, 'SELECT client_name FROM allstat_mcp_clients WHERE client_id = ?', [(string) $row['client_id']]);
                 $clientName = allstat_mcp_oauth_clean_text($named['client_name'] ?? '', 120);
@@ -1954,7 +1982,7 @@ function allstat_mcp_oauth_grant_refresh(PDO $pdo, array $params): array
     };
 
     if ($row['used_at'] !== null) {
-        return $alreadyUsed($row['used_at']);
+        return $alreadyUsed($row['used_at'], $row['used_net'], $row['used_ua']);
     }
 
     if ((string) $row['expires_at'] <= allstat_mcp_oauth_now()) {
@@ -1997,12 +2025,12 @@ function allstat_mcp_oauth_grant_refresh(PDO $pdo, array $params): array
     }
 
     // Atomické označení jako použitého: vyhrát smí jen jeden souběžný požadavek, poražený je duplicitní požadavek.
-    $mark = $pdo->prepare("UPDATE allstat_mcp_tokens SET used_at = ? WHERE token_hash = ? AND kind = 'refresh' AND used_at IS NULL AND expires_at > ?");
-    $mark->execute([allstat_mcp_oauth_now(), $hash, allstat_mcp_oauth_now()]);
+    $mark = $pdo->prepare("UPDATE allstat_mcp_tokens SET used_at = ?, used_net = ?, used_ua = ? WHERE token_hash = ? AND kind = 'refresh' AND used_at IS NULL AND expires_at > ?");
+    $mark->execute([allstat_mcp_oauth_now(), allstat_mcp_oauth_client_net(), allstat_mcp_oauth_ua_hash(), $hash, allstat_mcp_oauth_now()]);
     if ($mark->rowCount() !== 1) {
-        $again = allstat_fetch_one($pdo, "SELECT used_at FROM allstat_mcp_tokens WHERE token_hash = ? AND kind = 'refresh'", [$hash]);
+        $again = allstat_fetch_one($pdo, "SELECT used_at, used_net, used_ua FROM allstat_mcp_tokens WHERE token_hash = ? AND kind = 'refresh'", [$hash]);
 
-        return $again && $again['used_at'] !== null ? $alreadyUsed($again['used_at']) : $invalid();
+        return $again && $again['used_at'] !== null ? $alreadyUsed($again['used_at'], $again['used_net'], $again['used_ua']) : $invalid();
     }
 
     $tokens = allstat_mcp_oauth_issue_tokens($pdo, (string) $row['grant_id'], (int) $row['user_id'], (string) $row['client_id'], (string) $row['scope'], (string) $row['resource']);
@@ -2138,7 +2166,8 @@ function allstat_mcp_authenticate(PDO $pdo): array
         $pdo,
         "SELECT t.id AS token_id, t.grant_id, t.client_id, t.user_id, t.scope, t.resource, t.expires_at, t.last_used_at AS token_last_used,
                 g.client_name, g.revoked_at, g.created_at AS grant_created, g.last_used_at AS grant_last_used,
-                u.email AS user_email, u.name AS user_name, u.role AS user_role, u.is_active AS user_active
+                u.email AS user_email, u.name AS user_name, u.role AS user_role, u.is_active AS user_active,
+                (u.totp_secret_enc IS NOT NULL AND u.totp_secret_enc <> '') AS user_has_totp
          FROM allstat_mcp_tokens t
          LEFT JOIN allstat_mcp_grants g ON g.grant_id = t.grant_id
          LEFT JOIN allstat_users u ON u.id = t.user_id
@@ -2179,6 +2208,12 @@ function allstat_mcp_authenticate(PDO $pdo): array
         allstat_mcp_revoke_user($pdo, (int) $row['user_id']);
 
         return $fail(403, 'insufficient_scope', 'Účet už nemá oprávnění administrátora AllStatu, přístup byl odvolán.', true);
+    }
+
+    if ((int) $row['user_has_totp'] !== 1) {
+        allstat_mcp_revoke_user($pdo, (int) $row['user_id']);
+
+        return $fail(403, 'insufficient_scope', 'Účet nemá zapnuté dvoufázové ověření, přístup byl odvolán.', true);
     }
 
     // Poslední použití se zapisuje nejvýš jednou za 5 minut.
@@ -2363,8 +2398,8 @@ function allstat_mcp_purge(PDO $pdo): void
     $run("DELETE FROM allstat_mcp_clients WHERE type = 'cimd' AND cache_until < ? LIMIT 2000", [allstat_mcp_oauth_now(-30 * 86400)]);
 
     try {
-        allstat_mcp_oauth_purge_dcr_clients($pdo, 30, true);
-        allstat_mcp_oauth_purge_dcr_clients($pdo, 180, false);
+        allstat_mcp_oauth_purge_dcr_clients($pdo, 3600, true);
+        allstat_mcp_oauth_purge_dcr_clients($pdo, 180 * 86400, false);
     } catch (Throwable $exception) {
         error_log('allstat mcp purge: ' . $exception->getMessage());
     }
@@ -2504,7 +2539,10 @@ function allstat_mcp_recent_log(PDO $pdo, int $limit = 50): array
 // Dokumenty s metadaty a obsluha tras MCP hostu
 // ---------------------------------------------------------------------------------------------------------------
 
-/** Metadata autorizačního serveru (RFC 8414 i OIDC discovery, stejné tělo). */
+/**
+ * Metadata autorizačního serveru (RFC 8414). Stejné tělo dostane i adresa openid-configuration, kterou se někteří
+ * klienti ptají jako první; ID tokeny AllStat nevydává, proto v metadatech nejsou pole OpenID Connect.
+ */
 function allstat_mcp_oauth_as_metadata(PDO $pdo): array
 {
     $host = allstat_mcp_host_url($pdo);
@@ -2524,8 +2562,6 @@ function allstat_mcp_oauth_as_metadata(PDO $pdo): array
         'token_endpoint_auth_methods_supported' => ['none'],
         'revocation_endpoint_auth_methods_supported' => ['none'],
         'scopes_supported' => [allstat_mcp_oauth_scope()],
-        'subject_types_supported' => ['public'],
-        'id_token_signing_alg_values_supported' => ['RS256'],
         // CIMD potřebuje cURL (bezpečné stažení dokumentu klienta); bez něj se klienti registrují přes DCR.
         'client_id_metadata_document_supported' => function_exists('curl_init'),
         'authorization_response_iss_parameter_supported' => true,

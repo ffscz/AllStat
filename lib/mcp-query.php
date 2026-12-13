@@ -1046,9 +1046,11 @@ function allstat_mcp_query_email(PDO $pdo, array $q, bool $automations): array
     $totalMetrics = array_values(array_filter($metricKeys, static fn (string $m): bool => !in_array($m, ['orders', 'revenue', 'revenue_per_email'], true)));
     $countKey = $automations ? 'automations' : 'campaigns';
     $isRate = static fn (string $m): bool => str_ends_with($m, '_rate') || in_array($m, ['click_to_open', 'revenue_per_email'], true);
-    $totals = static function (string $tw, array $tp) use ($pdo, $totalKinds, $totalMetrics, $sumExpr, $countKey): array {
+    // Druhy jsou z pevného seznamu, přesto jdou do SQL escapované (PDO::quote), ne vlepené.
+    $kindsSql = implode(', ', array_map(static fn (string $k): string => (string) $pdo->quote($k), $totalKinds));
+    $totals = static function (string $tw, array $tp) use ($pdo, $kindsSql, $totalMetrics, $sumExpr, $countKey): array {
         $sel = 'COUNT(*) AS n' . ($totalMetrics ? ', ' . implode(', ', array_map(static fn (string $m): string => $sumExpr[$m] . " AS `$m`", $totalMetrics)) : '');
-        $row = allstat_fetch_one($pdo, "SELECT $sel FROM email_campaigns WHERE $tw AND kind IN ('" . implode("','", $totalKinds) . "')", $tp) ?? [];
+        $row = allstat_fetch_one($pdo, "SELECT $sel FROM email_campaigns WHERE $tw AND kind IN (" . $kindsSql . ")", $tp) ?? [];
         $t = [$countKey => (int) ($row['n'] ?? 0)];
         foreach ($totalMetrics as $m) {
             $t[$m] = allstat_mcp_query_num($row[$m] ?? null);
@@ -1089,7 +1091,7 @@ function allstat_mcp_query_email(PDO $pdo, array $q, bool $automations): array
         $sel = implode(', ', array_map(static fn (string $m): string => $sumExpr[$m] . " AS `$m`", $totalMetrics));
         $byP = [];
         foreach (allstat_fetch_all($pdo, "SELECT $pkSql AS pk, COUNT(*) AS n" . ($sel !== '' ? ', ' . $sel : '') . " FROM email_campaigns
-            WHERE $w AND kind IN ('" . implode("','", $totalKinds) . "') GROUP BY pk", $p) as $r) {
+            WHERE $w AND kind IN (" . $kindsSql . ") GROUP BY pk", $p) as $r) {
             $byP[(string) $r['pk']] = $r;
         }
         $result['by_period'] = [];

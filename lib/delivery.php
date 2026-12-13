@@ -378,8 +378,11 @@ function allstat_delivery_save_profile(PDO $pdo, array $config, ?int $actorId, a
             if ($port <= 0) {
                 $port = ['ssl' => 465, 'starttls' => 587, 'none' => 25][$security];
             }
-            if ($port > 65535) {
-                return ['ok' => false, 'message' => t('Port musí být číslo 1 až 65535.')];
+            if (!in_array($port, ALLSTAT_SMTP_PORTS, true)) {
+                return ['ok' => false, 'message' => t('Port SMTP musí být 25, 465, 587 nebo 2525.')];
+            }
+            if (($hostError = allstat_delivery_smtp_host_error($host)) !== null) {
+                return ['ok' => false, 'message' => $hostError];
             }
             $smtpUser = allstat_delivery_one_line((string) ($data['smtp_user'] ?? ''), 255);
             $row['smtp_host'] = $host;
@@ -715,7 +718,7 @@ function allstat_notify_detect_app_url(array $config): string
     if (PHP_SAPI === 'cli' || $host === '' || preg_match('/^[a-z0-9.\-:\[\]]+$/i', $host) !== 1) {
         return '';
     }
-    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $scheme = allstat_request_scheme();
 
     return $scheme . '://' . strtolower($host) . rtrim(allstat_base_path($config), '/');
 }

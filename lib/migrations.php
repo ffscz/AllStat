@@ -11,7 +11,7 @@ require_once __DIR__ . '/providers.php';
  * v allstat_default_providers, nové výchozí settings) ZVEDNI tuhle konstantu – jinak se změna na
  * produkci neprovede. Formát: YYYY-MM-DD.N.
  */
-const ALLSTAT_SCHEMA_VERSION = '2026-12-11.1';
+const ALLSTAT_SCHEMA_VERSION = '2026-12-13.1';
 
 function allstat_schema_is_current(PDO $pdo): bool
 {
@@ -79,7 +79,7 @@ function allstat_drop_index(PDO $pdo, string $table, string $index): void
  * Marker migrace tabulek MCP konektoru: nezávislý na schema.version. Dokud sedí, DDL MCP se přeskakuje; zapisuje se až
  * po úspěšném doběhnutí, takže selhání se zkouší znovu při dalších požadavcích.
  */
-const ALLSTAT_MCP_SCHEMA_VERSION = '2026-09-30.1';
+const ALLSTAT_MCP_SCHEMA_VERSION = '2026-12-13.1';
 
 function allstat_mcp_schema_is_current(PDO $pdo): bool
 {
@@ -155,6 +155,10 @@ function allstat_migrate_mcp(PDO $pdo): bool
             KEY idx_mcp_token_grant (grant_id),
             KEY idx_mcp_token_exp (expires_at)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+
+        // 1.6.0: síť a otisk klienta, který obnovovací token otočil (výjimka 15 s jen pro stejného klienta).
+        allstat_add_column($pdo, 'allstat_mcp_tokens', 'used_net', 'used_net VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER used_at');
+        allstat_add_column($pdo, 'allstat_mcp_tokens', 'used_ua', 'used_ua CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER used_net');
 
         $pdo->exec("CREATE TABLE IF NOT EXISTS allstat_mcp_log (
             id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -717,6 +721,12 @@ function allstat_migrate(PDO $pdo): void
         UNIQUE KEY feed_tokens_token (token),
         KEY feed_tokens_domain (domain_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+    // 1.6.0: token se ukládá jen jako SHA-256 (únik databáze nedá funkční odkazy), volitelná platnost.
+    allstat_add_column($pdo, 'feed_tokens', 'token_hash', 'token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER token');
+    allstat_add_column($pdo, 'feed_tokens', 'expires_at', 'expires_at DATETIME NULL AFTER revoked_at');
+    allstat_add_index($pdo, 'feed_tokens', 'feed_tokens_hash', 'UNIQUE KEY feed_tokens_hash (token_hash)');
+    $pdo->exec('ALTER TABLE feed_tokens MODIFY token CHAR(48) NULL');
+    $pdo->exec('UPDATE feed_tokens SET token_hash = SHA2(token, 256), token = NULL WHERE token IS NOT NULL');
 
     // E-commerce items (GA4 itemName report) → top products. Only populated on e-commerce properties.
     $pdo->exec("CREATE TABLE IF NOT EXISTS items_daily (
@@ -856,6 +866,8 @@ function allstat_migrate(PDO $pdo): void
     // SHA-256; na účtu náhodný identifikátor pro WebAuthn a režim přihlášení (0 = passkey stačí, 1 = ještě kód z aplikace).
     allstat_add_column($pdo, 'allstat_users', 'passkey_user_handle', 'passkey_user_handle CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER totp_last_window');
     allstat_add_column($pdo, 'allstat_users', 'passkey_requires_totp', 'passkey_requires_totp TINYINT(1) NOT NULL DEFAULT 0 AFTER passkey_user_handle');
+    // 1.6.0: verze přihlašovacích údajů; změna hesla, 2FA nebo režimu passkey ji zvýší a ukončí ostatní přihlášení.
+    allstat_add_column($pdo, 'allstat_users', 'session_epoch', 'session_epoch INT UNSIGNED NOT NULL DEFAULT 0 AFTER passkey_requires_totp');
     allstat_add_index($pdo, 'allstat_users', 'allstat_users_passkey_handle_unique', 'UNIQUE KEY allstat_users_passkey_handle_unique (passkey_user_handle)');
     $pdo->exec("CREATE TABLE IF NOT EXISTS allstat_passkeys (
         id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
@@ -957,6 +969,15 @@ function allstat_migrate(PDO $pdo): void
                 api_base_url = REPLACE(api_base_url, '/v20.0', '/v25.0')
             WHERE api_base_url LIKE '%facebook.com/v20.0%' OR token_url LIKE '%facebook.com/v20.0%' OR auth_url LIKE '%facebook.com/v20.0%'");
     } catch (Throwable) { /* stará instalace bez těch sloupců */ }
+
+    // 1.6.0: tajemství uložená starou verzí bez šifry zašifrovat (dešifrování je už nepřijme). S výchozím klíčem
+    // se nic nemění; rotace klíče v admin/security.php je zašifruje také.
+    try {
+        require_once __DIR__ . '/crypto.php';
+        allstat_crypto_encrypt_plaintext($pdo, allstat_crypto_file_config());
+    } catch (Throwable $exception) {
+        error_log('AllStat: zašifrování starých tajemství selhalo: ' . $exception->getMessage());
+    }
 
     // Až po úspěšném doběhnutí VŠECH kroků – kdyby cokoli výše selhalo, verze se nezapíše
     // a příští request migraci zopakuje (všechny kroky jsou idempotentní).

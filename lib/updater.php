@@ -169,13 +169,14 @@ function allstat_update_notice(PDO $pdo, array $user, ?array $config = null): ?a
 }
 
 /** Ověří stažený balíček: SHA-256 z feedu a ECDSA podpis (P-256, SHA-256) veřejným klíčem aplikace. */
-function allstat_update_verify_package(string $zipPath, array $latest): ?string
+/** Ověří stažený balíček v paměti; rozbaluje se pak z TÝCHŽ bajtů, ne znovu z disku (soubor jde mezitím podměnit). */
+function allstat_update_verify_package(string $data, array $latest): ?string
 {
-    if (!hash_equals($latest['sha256'], hash_file('sha256', $zipPath))) {
+    if (!hash_equals($latest['sha256'], hash('sha256', $data))) {
         return t('Kontrolní součet staženého balíčku nesedí (poškozené nebo nedokončené stažení).');
     }
     $signature = base64_decode($latest['signature'], true);
-    if ($signature === false || openssl_verify((string) file_get_contents($zipPath), $signature, ALLSTAT_UPDATE_PUBLIC_KEY, OPENSSL_ALGO_SHA256) !== 1) {
+    if ($signature === false || openssl_verify($data, $signature, ALLSTAT_UPDATE_PUBLIC_KEY, OPENSSL_ALGO_SHA256) !== 1) {
         return t('Podpis balíčku není platný. Aktualizace byla zastavena, nic se nezměnilo.');
     }
 
@@ -186,9 +187,8 @@ function allstat_update_verify_package(string $zipPath, array $latest): ?string
  * Rozbalí ZIP (vlastní čtečka, rozšíření zip na hostingu být nemusí; metody stored a deflate) do $dest.
  * Bere jen soubory pod horní složkou $top, kontroluje cesty i CRC. Vrací seznam relativních cest.
  */
-function allstat_update_zip_extract(string $zipPath, string $dest, string $top = 'allstat'): array
+function allstat_update_zip_extract(string $data, string $dest, string $top = 'allstat'): array
 {
-    $data = (string) file_get_contents($zipPath);
     $eocd = strrpos($data, "PK\x05\x06");
     if ($eocd === false) {
         throw new RuntimeException(t('Balíček není platný ZIP.'));
@@ -479,7 +479,7 @@ function allstat_update_opcache_invalidate(string $root, array $files): void
 /** Adresa, na které updater po změně .htaccess ověří, že AllStat odpovídá (stránka přihlášení této instalace). */
 function allstat_update_selftest_url(array $config): string
 {
-    $https = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
+    $https = allstat_is_https();
 
     return ($https ? 'https' : 'http') . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . allstat_url($config, 'admin/login.php');
 }
@@ -528,7 +528,7 @@ function allstat_update_history(PDO $pdo): array
  * $selfTestUrl = adresa přihlášení AllStatu: s ní se pravidla doplní i do upraveného .htaccess (jen blok BEGIN/END AllStat)
  * a po výměně se ověří, že AllStat odpovídá; bez ní nebo když ověření nevyjde, zůstane nová verze vedle jako .new.
  */
-function allstat_update_install(PDO $pdo, int $actorId, bool $reinstall = false, ?string $selfTestUrl = null): array
+function allstat_update_install(PDO $pdo, int $actorId, bool $reinstall = false, ?string $selfTestUrl = null, bool $allowDowngrade = false): array
 {
     $installed = allstat_installed_version();
     if ($installed === null) {
@@ -550,27 +550,28 @@ function allstat_update_install(PDO $pdo, int $actorId, bool $reinstall = false,
         if ($latest === null || (!$reinstall && !$status['available'])) {
             throw new RuntimeException($latest === null ? t('Nepodařilo se zjistit vydání na GitHubu.') : t('Není k dispozici novější verze.'));
         }
+        // Návrat na starší verzi (i podepsanou, se známými chybami) jen s výslovným potvrzením správce.
+        if (version_compare($latest['version'], $installed, '<') && !$allowDowngrade) {
+            throw new RuntimeException(t('Vydání {version} je starší než nainstalovaná verze {installed}. Návrat na starší verzi je potřeba výslovně potvrdit.', ['version' => $latest['version'], 'installed' => $installed]));
+        }
         $preflight = allstat_update_preflight($latest);
         if (!$preflight['ok']) {
             throw new RuntimeException(t('Kontrola serveru neprošla, podrobnosti jsou na stránce Aktualizace.'));
         }
 
         // 1) Stažení a ověření (SHA-256 + podpis).
-        $zipPath = $work . '/allstat-' . $latest['version'] . '.zip';
         $download = allstat_update_fetch($latest['zip_url'], 120);
         if ($download['status'] !== 200 || $download['body'] === '' || strlen($download['body']) > ALLSTAT_UPDATE_MAX_BYTES) {
             throw new RuntimeException(t('Balíček se nepodařilo stáhnout (HTTP {status}).', ['status' => $download['status']]));
         }
-        file_put_contents($zipPath, $download['body']);
-        if ($error = allstat_update_verify_package($zipPath, $latest)) {
-            @unlink($zipPath);
+        if ($error = allstat_update_verify_package($download['body'], $latest)) {
             throw new RuntimeException($error);
         }
 
         // 2) Rozbalení a kontrola obsahu.
         allstat_update_rrmdir($stage);
         mkdir($stage, 0755, true);
-        $packageFiles = allstat_update_zip_extract($zipPath, $stage);
+        $packageFiles = allstat_update_zip_extract($download['body'], $stage);
         $packageVersion = trim((string) @file_get_contents($stage . '/VERSION'));
         if ($packageVersion !== $latest['version']) {
             throw new RuntimeException(t('Verze v balíčku ({package}) nesedí s vydáním {release}.', ['package' => $packageVersion, 'release' => $latest['version']]));
@@ -725,7 +726,6 @@ function allstat_update_install(PDO $pdo, int $actorId, bool $reinstall = false,
         allstat_set_setting($pdo, 'update.history', json_encode(array_slice($history, 0, 20), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         allstat_audit($pdo, $actorId, null, $reinstall ? 'app_reinstalled' : 'app_updated', $installed . ' → ' . $latest['version']);
         allstat_update_rrmdir($stage);
-        @unlink($zipPath);
         $backups = glob($work . '/backup-*', GLOB_ONLYDIR) ?: [];
         rsort($backups);
         foreach (array_slice($backups, ALLSTAT_UPDATE_KEEP_BACKUPS) as $old) {

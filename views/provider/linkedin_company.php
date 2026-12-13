@@ -28,7 +28,8 @@ $liFacet = static fn (string $title, array $rows): string => $rows ? '<div class
 // Řádek tabulky příspěvků (top i všechny).
 $liPostRow = static function (array $post, int $maxLen = 0): string {
     $msg = $maxLen > 0 ? mb_strimwidth((string) $post['message'], 0, $maxLen, '…') : (string) $post['message'];
-    $text = ($post['permalink'] ?? '') !== ''
+    $post['permalink'] = allstat_http_url($post['permalink'] ?? '');
+    $text = $post['permalink'] !== ''
         ? '<a class="post-text" href="' . h($post['permalink']) . '" target="_blank" rel="noopener">' . h($msg) . '</a>'
         : '<span class="post-text">' . h($msg) . '</span>';
 

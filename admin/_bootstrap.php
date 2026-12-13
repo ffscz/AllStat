@@ -17,6 +17,20 @@ require_once __DIR__ . '/../lib/users.php';
 require_once __DIR__ . '/../lib/admin-repository.php';
 require_once __DIR__ . '/../lib/annotations.php';
 
+// Uložení tajemství bez vlastního šifrovacího klíče (lib/crypto.php) skončí srozumitelnou stránkou místo chyby 500.
+set_exception_handler(static function (Throwable $exception) use ($config): void {
+    if (!$exception instanceof AllstatCryptoKeyException) {
+        restore_exception_handler();
+        throw $exception;
+    }
+    if (!headers_sent()) {
+        http_response_code(409);
+        header('Content-Type: text/html; charset=utf-8');
+    }
+    echo '<!DOCTYPE html><meta charset="utf-8"><title>AllStat</title><p>' . h($exception->getMessage()) . '</p><p><a href="'
+        . h(allstat_url($config, 'admin/security.php')) . '">' . h(t('Otevřít Bezpečnost')) . '</a></p>';
+});
+
 allstat_session_start($config); // posílá i bezpečnostní hlavičky + CSP (allstat_send_security_headers)
 
 $pdo = allstat_db($config);

@@ -11,31 +11,7 @@ allstat_require_admin($user);
 
 $messages = [];
 $errors = [];
-$encColumns = [
-    'domain_sources' => ['client_secret_enc', 'access_token_enc', 'refresh_token_enc', 'config_json_enc'],
-    'allstat_users' => ['totp_secret_enc'],
-    'allstat_oauth_accounts' => ['access_token_enc', 'refresh_token_enc'],
-    // Profily odesílání zpráv (lib/delivery.php): heslo SMTP a adresa webhooku (obsahuje podpis, je to tajemství).
-    'allstat_delivery_profiles' => ['smtp_password_enc', 'webhook_url_enc'],
-];
-// Šifrovaná tajemství v nastavení (Meta App Secret, Google OAuth klient). Bez nich by je rotace nechala
-// zašifrovaná starým klíčem a po jeho zahození by nešla přečíst.
-$encSettings = ['meta.app_secret_enc', 'google.client_secret_enc'];
-$keyFilePath = dirname(__DIR__) . '/config-keys.php';
-
-function allstat_write_keystore(string $path, array $keys, string $orderSalt): void
-{
-    $exported = "<?php\n\nreturn ['keys' => [\n";
-    foreach ($keys as $key) {
-        $exported .= "    " . var_export((string) $key, true) . ",\n";
-    }
-    $exported .= "], 'order_salt' => " . var_export(bin2hex($orderSalt), true) . "];\n";
-
-    if (file_put_contents($path, $exported, LOCK_EX) === false) {
-        throw new RuntimeException(t('Nepodařilo se zapsat {path}. Zkontroluj práva zápisu na server.', ['path' => $path]));
-    }
-    @chmod($path, 0640);
-}
+$keyFilePath = allstat_crypto_keystore_path();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     allstat_csrf_check();
@@ -52,54 +28,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif ($confirm !== 'ROTUJ') {
             $errors[] = t('Pro potvrzení napiš velkými písmeny: ROTUJ.');
         } else {
-            $currentKeyPlain = (string) ($config['security']['encryption_keys'][0] ?? $config['security']['encryption_key'] ?? ALLSTAT_DEFAULT_ENCRYPTION_KEY);
-            $dualConfig = ['security' => ['encryption_keys' => [$newKey, $currentKeyPlain]]];
-            $orderSalt = allstat_email_order_salt($config);
-
-            $plaintextBuffer = [];
             try {
-                foreach ($encColumns as $table => $columns) {
-                    foreach ($columns as $column) {
-                        $rows = $pdo->query("SELECT id, $column FROM $table WHERE $column IS NOT NULL AND $column LIKE 'enc:%'")->fetchAll();
-                        foreach ($rows as $row) {
-                            $plain = allstat_decrypt_secret($row[$column], $config);
-                            if ($plain === null) {
-                                throw new RuntimeException(t('Nelze dešifrovat {table}.{column} id={id}.', ['table' => $table, 'column' => $column, 'id' => $row['id']]));
-                            }
-                            $plaintextBuffer[] = ['table' => $table, 'column' => $column, 'id' => $row['id'], 'plain' => $plain];
-                        }
-                    }
-                }
-                foreach ($encSettings as $settingKey) {
-                    $stored = (string) allstat_setting($pdo, $settingKey, '');
-                    if (!str_starts_with($stored, 'enc:')) {
-                        continue;
-                    }
-                    $plain = allstat_decrypt_secret($stored, $config);
-                    if ($plain === null) {
-                        throw new RuntimeException(t('Nelze dešifrovat nastavení {key}.', ['key' => $settingKey]));
-                    }
-                    $plaintextBuffer[] = ['setting' => $settingKey, 'plain' => $plain];
-                }
-
-                allstat_write_keystore($keyFilePath, [$newKey, $currentKeyPlain], $orderSalt);
-
-                $pdo->beginTransaction();
-                $rotated = 0;
-                foreach ($plaintextBuffer as $item) {
-                    $newEnc = allstat_encrypt_secret($item['plain'], $dualConfig);
-                    if (isset($item['setting'])) {
-                        allstat_set_setting($pdo, $item['setting'], (string) $newEnc);
-                    } else {
-                        $stmt = $pdo->prepare("UPDATE {$item['table']} SET {$item['column']} = ? WHERE id = ?");
-                        $stmt->execute([$newEnc, $item['id']]);
-                    }
-                    $rotated++;
-                }
-                $pdo->commit();
-
-                allstat_write_keystore($keyFilePath, [$newKey], $orderSalt);
-
+                $rotated = allstat_crypto_rotate($pdo, $config, $newKey, allstat_email_order_salt($config), $keyFilePath);
                 allstat_audit($pdo, (int) $user['id'], null, 'encryption_key_rotated', sprintf('rows=%d', $rotated));
                 $messages[] = t('✓ Rotováno {count} záznamů. Nový klíč je zapsaný v config-keys.php a aktivní. Banner zmizí po reloadu.', ['count' => $rotated]);
             } catch (Throwable $exception) {

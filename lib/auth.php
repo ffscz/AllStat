@@ -8,6 +8,9 @@ require_once __DIR__ . '/backup-codes.php';
 /** Kolik chybných 2FA kódů smí účet zadat za 15 minut, než se ověření zablokuje. */
 const ALLSTAT_TOTP_MAX_FAILURES = 5;
 
+/** Nejdelší život přihlášení od zadání hesla nebo passkey (s); pak se přihlašuje znovu, i když je uživatel aktivní. */
+const ALLSTAT_SESSION_MAX_AGE = 43200;
+
 function allstat_session_start(array $config): void
 {
     // Před kontrolou session: při session.auto_start=1 je session aktivní hned a funkce by skončila dřív.
@@ -24,11 +27,13 @@ function allstat_session_start(array $config): void
     // (1440 s = 24 min) a PHP smaže session soubor dřív, než vyprší idle_timeout → uživatel je
     // odhlášen předčasně bez ohledu na nastavení výše. Musí se nastavit PŘED session_start().
     ini_set('session.gc_maxlifetime', (string) $timeout);
+    // Neznámé id session z cookie PHP nepřijme a vytvoří nové (ochrana proti podstrčení session).
+    ini_set('session.use_strict_mode', '1');
     session_name((string) ($security['session_name'] ?? 'allstat_admin_sid'));
     session_set_cookie_params([
         'lifetime' => 0,
         'path' => (string) ($config['app']['base_path'] ?? '/allstat'),
-        'secure' => (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
+        'secure' => allstat_is_https(),
         'httponly' => true,
         'samesite' => 'Lax',
     ]);
@@ -102,6 +107,11 @@ function allstat_send_security_headers(): void
     header('X-Content-Type-Options: nosniff');
     header('X-Frame-Options: DENY');
     header('Referrer-Policy: strict-origin-when-cross-origin');
+
+    // HSTS jen přes HTTPS a zatím s krátkou platností (1 den): při chybě certifikátu se web dá rychle vrátit na HTTP.
+    if (allstat_is_https()) {
+        header('Strict-Transport-Security: max-age=86400');
+    }
 }
 
 /**
@@ -164,11 +174,6 @@ function allstat_redirect(array $config, string $path): never
     exit;
 }
 
-function allstat_request_ip(): string
-{
-    return (string) ($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1');
-}
-
 function allstat_user_count(PDO $pdo): int
 {
     return (int) $pdo->query('SELECT COUNT(*) FROM allstat_users')->fetchColumn();
@@ -185,6 +190,11 @@ function allstat_current_user(PDO $pdo): ?array
     $user = allstat_fetch_one($pdo, 'SELECT * FROM allstat_users WHERE id = ? AND is_active = 1', [(int) $userId]);
 
     if (!$user) {
+        allstat_logout(false);
+        return null;
+    }
+
+    if (!allstat_session_epoch_ok($user)) {
         allstat_logout(false);
         return null;
     }
@@ -246,6 +256,51 @@ function allstat_domain_in_scope(int $domainId): bool
     $scope = allstat_domain_scope();
 
     return $domainId > 0 && ($scope === null || in_array($domainId, $scope, true));
+}
+
+/**
+ * Naváže session na verzi přihlašovacích údajů účtu (allstat_users.session_epoch) a začne počítat její život.
+ * Volá se po přihlášení heslem a passkey.
+ */
+function allstat_session_bind(array $user): void
+{
+    $_SESSION['session_epoch'] = (int) ($user['session_epoch'] ?? 0);
+    $_SESSION['session_started_at'] = time();
+}
+
+/**
+ * Platí session pro tento účet? Ne, když se mezitím změnilo heslo, 2FA nebo režim passkey (vyšší session_epoch),
+ * nebo když od přihlášení uběhlo víc než ALLSTAT_SESSION_MAX_AGE. Session z verze bez epochy se převezme jednou.
+ */
+function allstat_session_epoch_ok(array $user): bool
+{
+    if (!array_key_exists('session_epoch', $_SESSION)) {
+        allstat_session_bind($user);
+
+        return true;
+    }
+
+    if ((int) $_SESSION['session_epoch'] !== (int) ($user['session_epoch'] ?? 0)) {
+        return false;
+    }
+
+    $started = (int) ($_SESSION['session_started_at'] ?? 0);
+
+    return $started > 0 && time() - $started <= ALLSTAT_SESSION_MAX_AGE;
+}
+
+/**
+ * Ukončí všechna přihlášení účtu (změna hesla, 2FA, režimu passkey, deaktivace). Když jde o vlastní účet, aktuální
+ * session si novou hodnotu převezme, takže se správce sám neodhlásí.
+ */
+function allstat_user_bump_session_epoch(PDO $pdo, int $userId): void
+{
+    $pdo->prepare('UPDATE allstat_users SET session_epoch = session_epoch + 1 WHERE id = ?')->execute([$userId]);
+
+    if (isset($_SESSION) && (int) ($_SESSION['user_id'] ?? 0) === $userId) {
+        $row = allstat_fetch_one($pdo, 'SELECT session_epoch FROM allstat_users WHERE id = ?', [$userId]);
+        $_SESSION['session_epoch'] = (int) ($row['session_epoch'] ?? 0);
+    }
 }
 
 function allstat_user_has_totp(array $user): bool
@@ -315,6 +370,27 @@ function allstat_login_is_throttled(PDO $pdo, string $ip): bool
     return (int) ($row['attempts'] ?? 0) >= 5;
 }
 
+/**
+ * Měkký limit na účet: po 10 chybných heslech za 15 minut (z jakýchkoli adres) se účet dál zkouší jen z adresy,
+ * ze které se do něj někdo za posledních 30 dní úspěšně přihlásil. Útok rozložený na mnoho IP se tím zastaví,
+ * ale cizí účet nejde zamknout: majitel se ze své obvyklé adresy přihlásí dál.
+ */
+function allstat_login_account_throttled(PDO $pdo, string $email, string $ip): bool
+{
+    if ($email === '') {
+        return false;
+    }
+
+    $row = allstat_fetch_one($pdo, 'SELECT COUNT(*) AS attempts FROM allstat_login_attempts WHERE email = ? AND was_success = 0 AND created_at >= DATE_SUB(NOW(), INTERVAL 15 MINUTE)', [$email]);
+    if ((int) ($row['attempts'] ?? 0) < 10) {
+        return false;
+    }
+
+    $known = allstat_fetch_one($pdo, 'SELECT 1 AS ok FROM allstat_login_attempts WHERE email = ? AND ip_address = ? AND was_success = 1 AND created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) LIMIT 1', [$email, $ip]);
+
+    return !$known;
+}
+
 function allstat_record_login_attempt(PDO $pdo, string $ip, ?string $email, bool $success): void
 {
     $statement = $pdo->prepare('INSERT INTO allstat_login_attempts (ip_address, email, was_success) VALUES (?, ?, ?)');
@@ -330,7 +406,7 @@ function allstat_login(PDO $pdo, array $config, string $email, string $password)
     $email = allstat_normalize_email($email);
     $ip = allstat_request_ip();
 
-    if (allstat_login_is_throttled($pdo, $ip)) {
+    if (allstat_login_is_throttled($pdo, $ip) || allstat_login_account_throttled($pdo, $email, $ip)) {
         return ['ok' => false, 'message' => t('Příliš mnoho pokusů. Zkuste to znovu za 15 minut.')];
     }
 
@@ -347,6 +423,7 @@ function allstat_login(PDO $pdo, array $config, string $email, string $password)
 
     session_regenerate_id(true);
     $_SESSION['user_id'] = (int) $user['id'];
+    allstat_session_bind($user);
     $_SESSION['user_authed_at'] = time();
     $_SESSION['totp_verified'] = empty($user['totp_secret_enc']);
     $_SESSION['totp_action_verified_at'] = 0;
@@ -388,6 +465,27 @@ function allstat_totp_recent_failures(PDO $pdo, int $userId): int
  * Druhý krok přihlášení kódem z aplikace, nebo ($backup = true) jednorázovým záložním kódem. Oba způsoby sdílejí
  * limit chybných pokusů a stejnou chybovou hlášku, takže z odpovědi nejde poznat, jestli účet záložní kódy má.
  */
+/**
+ * Zámek účtu pro ověření kódu 2FA (MySQL GET_LOCK). Kontrola počtu chyb, ověření a zápis chyby tak proběhnou
+ * pro jeden účet postupně: souběžné požadavky nepřekročí ALLSTAT_TOTP_MAX_FAILURES. Vrací výsledek $callback,
+ * nebo false, když se zámek do 10 s nepodařilo získat ($callback sám false nevrací).
+ */
+function allstat_with_totp_lock(PDO $pdo, int $userId, callable $callback): mixed
+{
+    $name = 'allstat_totp_' . $userId;
+    $statement = $pdo->prepare('SELECT GET_LOCK(?, 10)');
+    $statement->execute([$name]);
+    if ((int) $statement->fetchColumn() !== 1) {
+        return false;
+    }
+
+    try {
+        return $callback();
+    } finally {
+        $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$name]);
+    }
+}
+
 function allstat_complete_totp_login(PDO $pdo, array $config, string $code, bool $backup = false): array
 {
     $user = allstat_current_user($pdo);
@@ -396,7 +494,16 @@ function allstat_complete_totp_login(PDO $pdo, array $config, string $code, bool
         return ['ok' => false, 'message' => t('2FA ověření teď není dostupné.')];
     }
 
+    $result = allstat_with_totp_lock($pdo, (int) $user['id'], static fn() => allstat_complete_totp_login_locked($pdo, $config, $user, $code, $backup));
+
+    return $result === false ? ['ok' => false, 'message' => t('Ověření teď probíhá z jiného okna. Zkuste to znovu.')] : $result;
+}
+
+function allstat_complete_totp_login_locked(PDO $pdo, array $config, array $user, string $code, bool $backup): array
+{
     $userId = (int) $user['id'];
+    // Okno posledního kódu znovu z databáze: mohl ho mezitím zabrat souběžný požadavek.
+    $user['totp_last_window'] = allstat_fetch_one($pdo, 'SELECT totp_last_window FROM allstat_users WHERE id = ?', [$userId])['totp_last_window'] ?? null;
 
     // Limit platí pro účet, ne pro session ani IP: nové přihlášení heslem ho nevynuluje. Po vyčerpání se
     // session odhlásí, takže další pokus znamená znovu heslo (a to hlídá allstat_login_is_throttled).
@@ -496,6 +603,14 @@ function allstat_confirm_totp(PDO $pdo, array $config, array $user, mixed $code,
         return $allowBackup ? t('Zadejte kód z aplikace nebo záložní kód.') : t('Zadejte kód z autentizační aplikace.');
     }
 
+    $result = allstat_with_totp_lock($pdo, $userId, static fn() => allstat_confirm_totp_locked($pdo, $config, $userId, $code, $action, $allowBackup));
+
+    return $result === false ? t('Ověření teď probíhá z jiného okna. Zkuste to znovu.') : $result;
+}
+
+/** @return string|null chybová hláška, null = kód platí */
+function allstat_confirm_totp_locked(PDO $pdo, array $config, int $userId, string $code, string $action, bool $allowBackup): ?string
+{
     if (allstat_totp_recent_failures($pdo, $userId) >= ALLSTAT_TOTP_MAX_FAILURES) {
         return t('Příliš mnoho chybných kódů. Zkuste to znovu za 15 minut.');
     }

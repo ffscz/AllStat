@@ -313,6 +313,36 @@ function allstat_delivery_ip_is_public(string $ip): bool
     return true;
 }
 
+/** Porty, na které AllStat posílá e-maily přes SMTP (25, 465 SSL, 587 STARTTLS, 2525 náhradní). */
+const ALLSTAT_SMTP_PORTS = [25, 465, 587, 2525];
+
+/**
+ * Smí AllStat na tento server SMTP? Mailserver na stejném stroji (localhost, 127.0.0.1, ::1) ano, jinak jen veřejné
+ * adresy: profil SMTP nesmí sloužit k sondování vnitřní sítě hostingu. S $resolve se kontrolují i adresy z DNS
+ * (při odeslání); při uložení jen literál IP a místní názvy. Vrací chybovou hlášku, nebo null.
+ */
+function allstat_delivery_smtp_host_error(string $host, bool $resolve = false): ?string
+{
+    $host = strtolower(trim($host, '[] '));
+    if (in_array($host, ['localhost', '127.0.0.1', '::1'], true)) {
+        return null;
+    }
+    $error = t('Server SMTP vede do soukromé nebo místní sítě. AllStat se k němu z bezpečnostních důvodů nepřipojí (výjimka je jen localhost).');
+    $isIp = filter_var($host, FILTER_VALIDATE_IP) !== false;
+    if (($isIp && !allstat_delivery_ip_is_public($host)) || (!$isIp && allstat_delivery_local_name($host))) {
+        return $error;
+    }
+    if ($resolve && !$isIp) {
+        foreach (allstat_delivery_resolve($host) as $ip) {
+            if (!allstat_delivery_ip_is_public($ip)) {
+                return $error;
+            }
+        }
+    }
+
+    return null;
+}
+
 /** IP adresy názvu (A i AAAA). Literál IP vrátí sám sebe. */
 function allstat_delivery_resolve(string $host): array
 {
@@ -645,6 +675,10 @@ function allstat_delivery_send_email(array $config, array $profile, string $to, 
                 if ($password === '') {
                     return ['ok' => false, 'error' => t('Heslo SMTP nejde dešifrovat (změnil se šifrovací klíč?). Zadej ho v profilu znovu.'), 'retry' => false, 'code' => 'auth'];
                 }
+            }
+            $hostError = allstat_delivery_smtp_host_error((string) $profile['smtp_host'], true);
+            if ($hostError !== null) {
+                return ['ok' => false, 'error' => $hostError, 'retry' => false, 'code' => 'connect'];
             }
             $mail->isSMTP();
             $mail->Host = str_contains((string) $profile['smtp_host'], ':') ? '[' . $profile['smtp_host'] . ']' : (string) $profile['smtp_host'];

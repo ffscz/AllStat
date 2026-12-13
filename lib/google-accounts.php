@@ -96,7 +96,7 @@ function allstat_google_client_from_connection(PDO $pdo, int $connectionId): arr
 /** Callback je stejná adresa jako u napojení se svým Client ID, takže už zapsaná v Google Cloud stačí. */
 function allstat_google_redirect_uri(array $config): string
 {
-    $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+    $scheme = allstat_request_scheme();
 
     return $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . allstat_url($config, 'admin/oauth-callback.php');
 }

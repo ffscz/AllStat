@@ -34,7 +34,7 @@ if (!allstat_provider_url_allowed((string) $connection['provider_key'], (string)
     allstat_redirect($config, 'admin/source-edit.php?id=' . $id);
 }
 
-$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+$scheme = allstat_request_scheme();
 $redirectUri = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . allstat_url($config, 'admin/oauth-callback.php');
 $state = bin2hex(random_bytes(24));
 $_SESSION['oauth_state'][$state] = [

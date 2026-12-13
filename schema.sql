@@ -337,6 +337,7 @@ CREATE TABLE IF NOT EXISTS allstat_users (
     totp_last_window BIGINT NULL,
     passkey_user_handle CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
     passkey_requires_totp TINYINT(1) NOT NULL DEFAULT 0,
+    session_epoch INT UNSIGNED NOT NULL DEFAULT 0,
     is_active TINYINT(1) NOT NULL DEFAULT 1,
     last_login_at DATETIME NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,

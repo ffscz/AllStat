@@ -28,6 +28,13 @@ if (!allstat_is_authenticated($pdo)) {
 	exit;
 }
 
+// Vynucené 2FA platí i pro API (stejně jako allstat_require_user): účet bez 2FA dostane data až po jeho zapnutí.
+if (allstat_setting($pdo, 'security.enforce_2fa', '0') === '1' && !allstat_user_has_totp(allstat_current_user($pdo) ?? [])) {
+	http_response_code(403);
+	echo allstat_json(['ok' => false, 'message' => 'Nejdřív zapněte dvoufázové ověření.']);
+	exit;
+}
+
 $defaultEnd = (new DateTimeImmutable('today'))->format('Y-m-d');
 $defaultStart = (new DateTimeImmutable('today'))->modify('-6 days')->format('Y-m-d');
 $start = allstat_normalize_date($_GET['start'] ?? null, $defaultStart);

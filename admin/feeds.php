@@ -29,7 +29,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         allstat_redirect($config, 'admin/feeds.php');
     }
 
-    allstat_feed_create(
+    $validDays = (int) ($_POST['valid_days'] ?? 0);
+    $created = allstat_feed_create(
         $pdo,
         $domainId,
         0, // 0 = Přehled (GA4 + GSC). Feedy dalších pohledů přidáme později.
@@ -37,10 +38,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         (string) ($_POST['granularity'] ?? 'month'),
         (string) ($_POST['range_key'] ?? 'last_12_months'),
         (string) ($_POST['format'] ?? 'csv'),
-        (string) ($_POST['label'] ?? '')
+        (string) ($_POST['label'] ?? ''),
+        in_array($validDays, [0, 90, 365], true) ? $validDays : 0
     );
     allstat_audit($pdo, (int) $user['id'], null, 'feed_created', 'domain=' . $domainId);
-    allstat_flash('ok', t('Feed vytvořen. Zkopíruj vzorec =IMPORTDATA z tabulky níže do svého Google Sheetu.'));
+    // Odkaz se ukáže jen teď: v databázi je jen otisk tokenu.
+    $_SESSION['feed_new'] = ['token' => $created['token'], 'format' => $created['format']];
+    allstat_flash('ok', t('Feed vytvořen. Zkopíruj vzorec =IMPORTDATA níže do svého Google Sheetu, později už ho AllStat znovu neukáže.'));
     allstat_redirect($config, 'admin/feeds.php');
 }
 
@@ -48,15 +52,29 @@ $domains = allstat_admin_domains($pdo, false);
 $preselect = allstat_current_domain_id($pdo, $domains, filter_input(INPUT_GET, 'domain_id', FILTER_VALIDATE_INT) ?: null);
 $feeds = allstat_feed_list($pdo);
 
-$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+$scheme = allstat_request_scheme();
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
 $feedBase = $scheme . '://' . $host . allstat_url($config, 'feed.php');
 
 $shapes = allstat_feed_shapes();
 $ranges = allstat_feed_ranges();
+$feedUrl = static function (string $token, string $format) use ($feedBase): string {
+    return $feedBase . '?key=' . rawurlencode($token) . ($format !== 'csv' ? '&format=' . rawurlencode($format) : '');
+};
+$newFeed = is_array($_SESSION['feed_new'] ?? null) ? $_SESSION['feed_new'] : null;
+unset($_SESSION['feed_new']);
 
 allstat_admin_header(t('Datový feed'), 'feeds', $user, $config);
 ?>
+<?php if ($newFeed): ?>
+<section class="card">
+    <div class="card-head"><h2 class="card-title"><?= h(t('Nový feed')) ?></h2></div>
+    <div class="card-body section">
+        <p class="field-help"><?= h(t('Zkopírujte vzorec teď. AllStat si odkaz neukládá, znovu ho neukáže; když ho ztratíte, vytvořte nový feed a starý zneplatněte.')) ?></p>
+        <input type="text" class="input mono" readonly value="<?= h('=IMPORTDATA("' . $feedUrl((string) $newFeed['token'], (string) $newFeed['format']) . '")') ?>" data-select-all title="<?= h(t('Klikni a zkopíruj (Ctrl+C)')) ?>">
+    </div>
+</section>
+<?php endif; ?>
 <section class="card">
     <div class="card-head">
         <div>
@@ -102,6 +120,13 @@ allstat_admin_header(t('Datový feed'), 'feeds', $user, $config);
                 <option value="json">JSON</option>
             </select>
         </label>
+        <label class="field"><span class="field-label"><?= h(t('Platnost')) ?></span>
+            <select class="input" name="valid_days">
+                <option value="0" selected><?= h(t('Bez omezení')) ?></option>
+                <option value="90"><?= h(t('90 dní')) ?></option>
+                <option value="365"><?= h(t('1 rok')) ?></option>
+            </select>
+        </label>
         <label class="field"><span class="field-label"><?= h(t('Popisek (volitelně)')) ?></span><input class="input" type="text" name="label" maxlength="120" placeholder="<?= h(t('např. Blend 2026')) ?>"></label>
         <div class="form-actions field-full"><button class="btn btn-primary" type="submit"><?= h(t('Vytvořit feed')) ?></button></div>
     </form>
@@ -117,14 +142,12 @@ allstat_admin_header(t('Datový feed'), 'feeds', $user, $config);
     <div class="table-wrap">
         <table class="table table-data">
             <colgroup><col class="col-lg"><col class="col-lg"><col><col class="col-md"><col class="col-md"></colgroup>
-            <thead><tr><th scope="col"><?= h(t('Web')) ?></th><th scope="col"><?= h(t('Co exportuje')) ?></th><th scope="col"><?= h(t('Vzorec do Google Sheetu')) ?></th><th scope="col"><?= h(t('Naposledy staženo')) ?></th><th scope="col" data-no-sort><span class="sr-only"><?= h(t('Akce')) ?></span></th></tr></thead>
+            <thead><tr><th scope="col"><?= h(t('Web')) ?></th><th scope="col"><?= h(t('Co exportuje')) ?></th><th scope="col"><?= h(t('Stav odkazu')) ?></th><th scope="col"><?= h(t('Naposledy staženo')) ?></th><th scope="col" data-no-sort><span class="sr-only"><?= h(t('Akce')) ?></span></th></tr></thead>
             <tbody>
                 <?php foreach ($feeds as $f): ?>
                     <?php
                         $revoked = !empty($f['revoked_at']);
-                        $url = $feedBase . '?key=' . rawurlencode((string) $f['token']);
-                        if (($f['format'] ?? 'csv') !== 'csv') { $url .= '&format=' . rawurlencode((string) $f['format']); }
-                        $formula = '=IMPORTDATA("' . $url . '")';
+                        $expired = !$revoked && !empty($f['expires_at']) && strtotime((string) $f['expires_at']) <= time();
                         $what = t($shapes[$f['shape']] ?? (string) $f['shape']) . ', ' . t($ranges[$f['range_key']] ?? (string) $f['range_key']);
                         if (($f['shape'] ?? '') === 'series') { $what .= ', ' . t((string) $f['granularity']); }
                     ?>
@@ -139,8 +162,10 @@ allstat_admin_header(t('Datový feed'), 'feeds', $user, $config);
                         <td>
                             <?php if ($revoked): ?>
                                 <?= allstat_status_pill('error', t('Zneplatněno')) ?>
+                            <?php elseif ($expired): ?>
+                                <?= allstat_status_pill('error', t('Platnost skončila')) ?>
                             <?php else: ?>
-                                <input type="text" class="input mono" readonly value="<?= h($formula) ?>" data-select-all title="<?= h(t('Klikni a zkopíruj (Ctrl+C)')) ?>">
+                                <span class="is-muted"><?= h(!empty($f['expires_at']) ? t('Platí do {date}. Odkaz se ukazuje jen při vytvoření.', ['date' => substr((string) $f['expires_at'], 0, 10)]) : t('Odkaz se ukazuje jen při vytvoření.')) ?></span>
                             <?php endif; ?>
                         </td>
                         <td class="num"><?= $f['last_access_at'] ? h(substr((string) $f['last_access_at'], 0, 16)) : '-' ?></td>

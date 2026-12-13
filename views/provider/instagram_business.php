@@ -141,7 +141,7 @@ include __DIR__ . '/_month_reach.php';
                 <tbody>
                     <?php foreach ($socialPosts['topSaved'] as $post): ?>
                         <tr>
-                            <td><div class="post<?= ($post['thumb'] ?? '') !== '' ? ' has-thumb' : '' ?>"><?= allstat_thumb_img((string) ($post['thumb'] ?? '')) ?><?php if (($post['permalink'] ?? '') !== ''): ?><a class="post-text" href="<?= h($post['permalink']) ?>" target="_blank" rel="noopener"><?= h($post['message']) ?></a><?php else: ?><span class="post-text"><?= h($post['message']) ?></span><?php endif; ?></div></td>
+                            <td><div class="post<?= ($post['thumb'] ?? '') !== '' ? ' has-thumb' : '' ?>"><?= allstat_thumb_img((string) ($post['thumb'] ?? '')) ?><?php if (allstat_http_url($post['permalink'] ?? '') !== ''): ?><a class="post-text" href="<?= h(allstat_http_url($post['permalink'])) ?>" target="_blank" rel="noopener"><?= h($post['message']) ?></a><?php else: ?><span class="post-text"><?= h($post['message']) ?></span><?php endif; ?></div></td>
                             <td class="num"><?= h($post['date']) ?></td>
                             <td class="num is-strong"><?= h($post['savedLabel'] ?? '–') ?></td>
                             <td class="num"><?= h($post['viewsLabel'] ?? '–') ?></td>

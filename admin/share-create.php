@@ -66,7 +66,7 @@ try {
     exit;
 }
 
-$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+$scheme = allstat_request_scheme();
 $url = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . allstat_url($config, 'share.php')
     . '?t=' . $res['token'] . '&f=' . $res['format'];
 

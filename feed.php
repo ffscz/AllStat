@@ -38,7 +38,7 @@ if (!$feed) {
     exit;
 }
 
-allstat_feed_touch($pdo, (string) $feed['token']);
+allstat_feed_touch($pdo, (int) $feed['id']);
 $format = strtolower((string) ($_GET['format'] ?? $_GET['f'] ?? $feed['format'] ?? 'csv'));
 
 try {

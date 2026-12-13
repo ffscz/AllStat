@@ -1,6 +1,7 @@
 <?php
 
 require_once __DIR__ . '/i18n.php';
+require_once __DIR__ . '/request.php';
 
 /**
  * Znaky, které člověk nevidí (nebo je neodliší od mezery), ale model je přečte. Všechny formátovací znaky (\p{Cf}:
@@ -10,6 +11,14 @@ require_once __DIR__ . '/i18n.php';
  * aby starší tabulka Unicode v PCRE nenechala mezeru. Používá MCP (allstat_mcp_tool_invisible_pattern) i texty
  * zapsané uživateli, které jdou do reportu pro AI (lib/annotations.php).
  */
+/** Odkaz z dat třetích stran (příspěvky sítí): jen http(s), jinak '' (javascript:, data: a podobné se nevypíšou). */
+function allstat_http_url(mixed $url): string
+{
+    $url = trim((string) $url);
+
+    return preg_match('~^https?://[^\s]+$~i', $url) === 1 ? $url : '';
+}
+
 function allstat_invisible_chars_pattern(): string
 {
     return '/[\p{Cf}'

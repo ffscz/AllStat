@@ -12,7 +12,7 @@ allstat_csp_allow_form_targets(['https://www.facebook.com', 'https://m.facebook.
 $app = allstat_meta_app($pdo, $config);
 $domains = allstat_admin_domains($pdo, false);
 $currentDomainId = allstat_current_domain_id($pdo, $domains);
-$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+$scheme = allstat_request_scheme();
 $redirectUri = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . allstat_url($config, 'admin/oauth-callback.php');
 
 // Save the app-wide Meta App ID + Secret (once).

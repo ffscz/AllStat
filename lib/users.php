@@ -132,6 +132,9 @@ function allstat_update_user(PDO $pdo, ?int $actorId, int $id, array $data): arr
 
     $statement = $pdo->prepare('UPDATE allstat_users SET email = ?, name = ?, role = ?, is_active = ? WHERE id = ?');
     $statement->execute([$email, $name, $role, !empty($data['is_active']) ? 1 : 0, $id]);
+    if ((int) ($user['is_active'] ?? 0) === 1 && empty($data['is_active'])) {
+        allstat_user_bump_session_epoch($pdo, $id);
+    }
     if (array_key_exists('domain_access', $data)) {
         allstat_save_user_domains($pdo, $actorId, $id, $data);
     }
@@ -146,6 +149,7 @@ function allstat_update_user(PDO $pdo, ?int $actorId, int $id, array $data): arr
 
         $statement = $pdo->prepare('UPDATE allstat_users SET password_hash = ? WHERE id = ?');
         $statement->execute([password_hash($password, PASSWORD_DEFAULT), $id]);
+        allstat_user_bump_session_epoch($pdo, $id);
     }
 
     allstat_audit($pdo, $actorId, $id, 'user_updated', $email);
@@ -163,6 +167,7 @@ function allstat_reset_user_totp(PDO $pdo, ?int $actorId, int $id): array
 {
     $statement = $pdo->prepare('UPDATE allstat_users SET totp_secret_enc = NULL, totp_last_window = NULL WHERE id = ?');
     $statement->execute([$id]);
+    allstat_user_bump_session_epoch($pdo, $id);
     allstat_backup_codes_delete($pdo, $id);
     // Passkey má jen účet s 2FA a přihlásí i bez kódu z aplikace, takže reset 2FA (ztracený telefon, podezření na
     // zneužití) musí odebrat i passkeys.
@@ -182,6 +187,7 @@ function allstat_setup_user_totp(PDO $pdo, array $config, int $id, string $secre
 
     $statement = $pdo->prepare('UPDATE allstat_users SET totp_secret_enc = ?, totp_last_window = ? WHERE id = ?');
     $statement->execute([allstat_encrypt_secret($secret, $config), $matchedWindow, $id]);
+    allstat_user_bump_session_epoch($pdo, $id);
     $_SESSION['totp_verified'] = true;
     $_SESSION['totp_action_verified_at'] = time();
     allstat_audit($pdo, $id, $id, 'totp_setup');

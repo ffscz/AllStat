@@ -29,7 +29,8 @@ $detailId = 0;
 $postRow = static function (array $post) use (&$detailId, $postsCols, $postsExtraCol, $postType, $postTypeLabel, $rxCell): string {
     $groups = array_filter($post['detail'] ?? [], static fn (array $g): bool => !empty($g['items']));
     $id = $groups ? 'post-detail-' . (++$detailId) : '';
-    $text = ($post['permalink'] ?? '') !== ''
+    $post['permalink'] = allstat_http_url($post['permalink'] ?? '');
+    $text = $post['permalink'] !== ''
         ? '<a class="post-text" href="' . h($post['permalink']) . '" target="_blank" rel="noopener">' . h($post['message']) . '</a>'
         : '<span class="post-text">' . h($post['message']) . '</span>';
     $toggle = $groups ? '<button type="button" class="btn-ghost btn-sm" data-post-detail="' . $id . '" aria-expanded="false" aria-controls="' . $id . '">'

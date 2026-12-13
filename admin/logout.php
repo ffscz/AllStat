@@ -15,8 +15,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     allstat_redirect($config, 'admin/login.php');
 }
 
+// Stránku s potvrzením dostane jen plně přihlášený uživatel; po hesle bez kódu 2FA vede zpět na ověření.
 if (!$user) {
     allstat_redirect($config, 'admin/login.php');
+}
+if (!allstat_is_authenticated($pdo)) {
+    allstat_redirect($config, 'admin/login-2fa.php');
 }
 
 allstat_admin_header(t('Odhlášení'), 'settings', $user, $config);

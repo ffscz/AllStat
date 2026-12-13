@@ -5,7 +5,8 @@
  * per-domain token exposes ONE view's KPIs as CSV (default), TSV or JSON. Unlike the ephemeral "Share for
  * AI" links (lib/share.php), a feed has NO fixed date range – it resolves a rolling window (last 12 months,
  * YTD, …) at REQUEST time, so the sheet always pulls fresh numbers. The token is the only access control
- * (48 random hex chars, revocable); it exposes only aggregated analytics, never credentials.
+ * (48 random hex chars, revocable, optional expiry; stored only as SHA-256, so the full URL is shown once at
+ * creation); it exposes only aggregated analytics, never credentials.
  *
  * Split mirrors share.php: token/range helpers below are dependency-light (safe to call from the admin
  * _bootstrap, which does NOT load repository.php). allstat_feed_build() reads data and therefore must only
@@ -56,7 +57,11 @@ function allstat_feed_resolve_range(string $key): array
     };
 }
 
-function allstat_feed_create(PDO $pdo, int $domainId, int $viewSourceId, string $shape, string $granularity, string $rangeKey, string $format, string $label): array
+/**
+ * Vytvoří feed. Token se uloží jen jako SHA-256: celý odkaz se ukáže jednou po vytvoření. $validDays = 0 znamená
+ * bez omezení platnosti.
+ */
+function allstat_feed_create(PDO $pdo, int $domainId, int $viewSourceId, string $shape, string $granularity, string $rangeKey, string $format, string $label, int $validDays = 0): array
 {
     $shape = array_key_exists($shape, allstat_feed_shapes()) ? $shape : 'series';
     $granularity = in_array($granularity, ['day', 'week', 'month'], true) ? $granularity : 'month';
@@ -64,9 +69,11 @@ function allstat_feed_create(PDO $pdo, int $domainId, int $viewSourceId, string 
     $format = in_array($format, ['csv', 'tsv', 'json'], true) ? $format : 'csv';
     $token = allstat_feed_token();
 
-    $pdo->prepare('INSERT INTO feed_tokens (token, domain_id, view_source_id, shape, granularity, range_key, format, label)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-        ->execute([$token, $domainId, $viewSourceId, $shape, $granularity, $rangeKey, $format, mb_substr($label, 0, 120)]);
+    $expires = $validDays > 0 ? date('Y-m-d H:i:s', time() + min($validDays, 3650) * 86400) : null;
+
+    $pdo->prepare('INSERT INTO feed_tokens (token_hash, domain_id, view_source_id, shape, granularity, range_key, format, label, expires_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        ->execute([hash('sha256', $token), $domainId, $viewSourceId, $shape, $granularity, $rangeKey, $format, mb_substr($label, 0, 120), $expires]);
 
     return ['token' => $token, 'format' => $format];
 }
@@ -77,7 +84,9 @@ function allstat_feed_lookup(PDO $pdo, string $token): ?array
         return null;
     }
     try {
-        $row = allstat_fetch_one($pdo, 'SELECT * FROM feed_tokens WHERE token = ? AND revoked_at IS NULL LIMIT 1', [$token]);
+        // Jen nezneplatněný, neprošlý feed aktivního webu.
+        $row = allstat_fetch_one($pdo, 'SELECT f.* FROM feed_tokens f JOIN domains d ON d.id = f.domain_id AND d.is_active = 1
+            WHERE f.token_hash = ? AND f.revoked_at IS NULL AND (f.expires_at IS NULL OR f.expires_at > NOW()) LIMIT 1', [hash('sha256', $token)]);
     } catch (Throwable) {
         return null;
     }
@@ -85,10 +94,10 @@ function allstat_feed_lookup(PDO $pdo, string $token): ?array
     return $row ?: null;
 }
 
-function allstat_feed_touch(PDO $pdo, string $token): void
+function allstat_feed_touch(PDO $pdo, int $id): void
 {
     try {
-        $pdo->prepare('UPDATE feed_tokens SET last_access_at = NOW() WHERE token = ?')->execute([$token]);
+        $pdo->prepare('UPDATE feed_tokens SET last_access_at = NOW() WHERE id = ?')->execute([$id]);
     } catch (Throwable) { /* best-effort */ }
 }
 

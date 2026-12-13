@@ -109,7 +109,7 @@ function allstat_passkey_rp(): ?array
         return null;
     }
 
-    $https = !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    $https = allstat_is_https();
     $scheme = ($id === 'localhost' && !$https) ? 'http' : 'https';
     $defaultPort = $scheme === 'https' ? 443 : 80;
 
@@ -519,6 +519,7 @@ function allstat_passkey_complete_login(PDO $pdo, array $user, int $passkeyId): 
     }
     $_SESSION['user_last_seen'] = time();
     $_SESSION['user_id'] = $userId;
+    allstat_session_bind($user);
     $_SESSION['user_authed_at'] = 0;
     $_SESSION['totp_verified'] = !$requiresTotp;
     $_SESSION['totp_action_verified_at'] = 0;
@@ -573,6 +574,8 @@ function allstat_passkey_delete(PDO $pdo, int $userId, int $id): bool
     }
 
     allstat_audit($pdo, $userId, $userId, 'passkey_deleted', (string) $id);
+    // Přihlášení odebraným passkey (třeba ze ztraceného zařízení) skončí; vlastní session zůstane.
+    allstat_user_bump_session_epoch($pdo, $userId);
 
     return true;
 }
@@ -602,5 +605,6 @@ function allstat_passkeys_delete_all(PDO $pdo, ?int $actorId, int $userId): int
 function allstat_passkey_set_requires_totp(PDO $pdo, int $userId, bool $requiresTotp): void
 {
     $pdo->prepare('UPDATE allstat_users SET passkey_requires_totp = ? WHERE id = ?')->execute([$requiresTotp ? 1 : 0, $userId]);
+    allstat_user_bump_session_epoch($pdo, $userId);
     allstat_audit($pdo, $userId, $userId, 'passkey_mode', $requiresTotp ? 'passkey+totp' : 'passkey');
 }
