@@ -541,6 +541,7 @@ a.pill:hover {
     color: var(--muted);
     font-size: 13px;
     line-height: 20px;
+    text-wrap: balance;
 }
 
 /* Hlavní hodnota s dovětkem menším písmem na stejném řádku; řádek má stejnou výšku jako samotná hodnota. */
