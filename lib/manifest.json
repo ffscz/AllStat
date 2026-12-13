@@ -178,8 +178,8 @@
             "h": "79949d8468b77692012aa7542c2274ca80428ab0d451649027a72266fb9705ff"
         },
         "assets/css/components.css": {
-            "s": 65440,
-            "h": "596e27e07069e5aa76342f5b0e4c5aacff121a19702809fa909ae82bd68fb100"
+            "s": 65652,
+            "h": "43c7a9c6bdb2bd03c9def89bf41523ff3979493a4309e53fff8ae5a8279bb777"
         },
         "assets/css/layout.css": {
             "s": 9184,
@@ -722,8 +722,8 @@
             "h": "41ca8a884dcbce83323bbee2f440b10bd1546590e026634e6059b1340ba75c75"
         },
         "views/_goals.php": {
-            "s": 8942,
-            "h": "22cf12a56db3cd9e5f93fd8c3ba8c4aba03cf1ee2e2fbf4223526b6ea32f00e3"
+            "s": 9052,
+            "h": "c4a4b908652f01818a044d5568fdd3e744dde89ba9849a8580a89bd14f1a9a76"
         },
         "views/_ui.php": {
             "s": 10140,
