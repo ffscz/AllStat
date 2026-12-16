@@ -90,7 +90,7 @@ return [
     'Trh' => 'Trh',
     'Vyprší' => 'Vyprší',
     'Cena proti trhu' => 'Cena oproti trhu',
-    'Srovnání s cenou, za kterou stejný produkt nabízejí ostatní obchody na Googlu. Porovnatelných produktů: {products}, dražší než trh {above}, levnější {below}.' => 'Porovnanie s cenou, za ktorú rovnaký produkt ponúkajú ostatné obchody na Googli. Porovnateľných produktov: {products}, drahšie než trh {above}, lacnejšie {below}.',
+    'Srovnání s cenou, za kterou stejný produkt nabízejí ostatní obchody na Googlu ve stejné zemi. Porovnatelných produktů: {products}, dražší než trh {above}, levnější {below}.' => 'Porovnanie s cenou, za ktorú rovnaký produkt ponúkajú ostatné obchody na Googli v rovnakej krajine. Porovnateľných produktov: {products}, drahšie než trh {above}, lacnejšie {below}.',
     'Tvoje cena' => 'Tvoja cena',
     'Cena trhu' => 'Cena trhu',
     'Rozdíl' => 'Rozdiel',

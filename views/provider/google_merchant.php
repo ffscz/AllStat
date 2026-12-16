@@ -133,14 +133,15 @@ $gmcIssueTable = static function (array $issues) use ($gmcNum, $gmcTone): string
 
 <?php if ($gmc['prices'] !== null): ?>
 <section class="card card-clip">
-    <?= allstat_ui_card_head(t('Cena proti trhu'), '', $gmcText(t('Srovnání s cenou, za kterou stejný produkt nabízejí ostatní obchody na Googlu. Porovnatelných produktů: {products}, dražší než trh {above}, levnější {below}.', ['products' => $gmcNum($gmc['prices']['products']), 'above' => $gmcNum($gmc['prices']['above']), 'below' => $gmcNum($gmc['prices']['below'])]))) ?>
+    <?= allstat_ui_card_head(t('Cena proti trhu'), '', $gmcText(t('Srovnání s cenou, za kterou stejný produkt nabízejí ostatní obchody na Googlu ve stejné zemi. Porovnatelných produktů: {products}, dražší než trh {above}, levnější {below}.', ['products' => $gmcNum($gmc['prices']['products']), 'above' => $gmcNum($gmc['prices']['above']), 'below' => $gmcNum($gmc['prices']['below'])]))) ?>
     <div class="table-wrap">
         <table class="table">
-            <thead><tr><th scope="col"><?= h(t('Produkt')) ?></th><th class="col-md" scope="col"><?= h(t('Tvoje cena')) ?></th><th class="col-md" scope="col"><?= h(t('Cena trhu')) ?></th><th class="col-num" scope="col"><?= h(t('Rozdíl')) ?></th></tr></thead>
+            <thead><tr><th scope="col"><?= h(t('Produkt')) ?></th><th class="col-num" scope="col"><?= h(t('Trh')) ?></th><th class="col-md" scope="col"><?= h(t('Tvoje cena')) ?></th><th class="col-md" scope="col"><?= h(t('Cena trhu')) ?></th><th class="col-num" scope="col"><?= h(t('Rozdíl')) ?></th></tr></thead>
             <tbody>
                 <?php foreach ($gmc['prices']['rows'] as $p): $diff = (float) $p['diff_pct']; ?>
                     <tr>
                         <td><div class="post"><span class="post-text"><?= h((string) $p['title'] !== '' ? $p['title'] : $p['offer_id']) ?></span><span class="post-meta"><?= h($p['offer_id']) ?></span></div></td>
+                        <td><?= h((string) $p['benchmark_country'] !== '' ? $p['benchmark_country'] : '–') ?></td>
                         <td class="num"><?= h(allstat_number((float) $p['price'], 2) . ' ' . $p['currency']) ?></td>
                         <td class="num"><?= h(allstat_number((float) $p['benchmark_price'], 2) . ' ' . $p['currency']) ?></td>
                         <td class="num is-strong"><?= h(allstat_ui_signed($diff, 1) . ' %') ?></td>

@@ -2280,7 +2280,7 @@ function allstat_mcp_tool_merchant_detail(PDO $pdo, int $cid, string $start, str
     if ($prices !== null) {
         $out['price_vs_market'] = ['comparable_products' => $prices['products'], 'above_market' => $prices['above'], 'below_market' => $prices['below'],
             'most_expensive' => array_map(static fn (array $p): array => ['offer_id' => allstat_mcp_tool_sanitize((string) $p['offer_id']), 'title' => allstat_mcp_tool_sanitize((string) $p['title'], 200),
-                'price' => (float) $p['price'], 'market_price' => (float) $p['benchmark_price'], 'currency' => (string) $p['currency'], 'diff_pct' => round((float) $p['diff_pct'], 1)], $prices['rows'])];
+                'price' => (float) $p['price'], 'market_price' => (float) $p['benchmark_price'], 'market_country' => (string) $p['benchmark_country'], 'currency' => (string) $p['currency'], 'diff_pct' => round((float) $p['diff_pct'], 1)], $prices['rows'])];
     }
 
     return $out;

@@ -2485,7 +2485,7 @@ function allstat_share_section_merchant(PDO $pdo, int $domainId, int $viewSource
     $prices = allstat_get_gmc_price_comparison($pdo, $viewSourceId, $limit);
     if ($prices !== null) {
         $price = static fn (array $p): array => [$name($p), (string) $p['offer_id'], allstat_number((float) $p['price'], 2) . ' ' . $p['currency'], allstat_number((float) $p['benchmark_price'], 2) . ' ' . $p['currency'], (string) $p['benchmark_country'] ?: '–', ((float) $p['diff_pct'] > 0 ? '+' : '') . allstat_number((float) $p['diff_pct'], 1) . ' %'];
-        $cols = ['Produkt', 'ID', 'Cena', 'Cena trhu', 'Země', 'Rozdíl'];
+        $cols = ['Produkt', 'ID', 'Tvoje cena', 'Cena trhu', 'Země trhu', 'Rozdíl'];
         $summary = 'porovnatelných ' . $n($prices['products']) . ', dražší ' . $n($prices['above']) . ', levnější ' . $n($prices['below']) . $checked;
         if ($prices['products'] <= $limit) {
             $add('Cena proti trhu, všechny porovnatelné produkty od nejdražších po nejlevnější (' . $summary . ')', $cols, array_map($price, $prices['rows']));

@@ -327,6 +327,20 @@ try {
     $run($day(6), $day(0));
     $prices = allstat_get_gmc_price_comparison($pdo, 51);
     check($prices['products'] === 1 && $prices['above'] === 1 && (float) $prices['rows'][0]['diff_pct'] === 25.0, 'cena proti trhu jen ve stejné měně');
+    $saved = $api['benchmark'];
+    $bench = static fn (string $id, string $country, float $market): array => ['priceCompetitivenessProductView' => ['id' => $id, 'reportCountryCode' => $country, 'price' => $micros(100, 'CZK'), 'benchmarkPrice' => $micros($market, 'CZK')]];
+    $api['benchmark'] = [$bench('cs~CZ~69', 'HR', 50), $bench('cs~CZ~69', 'CZ', 80), $bench('cs~CZ~69', 'BE', 40), $bench('cs~CZ~EXP', 'AT', 60)];
+    $run($day(6), $day(0));
+    $prices = allstat_get_gmc_price_comparison($pdo, 51);
+    check($prices['products'] === 1 && $prices['rows'][0]['benchmark_country'] === 'CZ' && (float) $prices['rows'][0]['benchmark_price'] === 80.0, 'cena trhu jen ze země feedu, cizí země se nepoužije ani jako náhrada');
+    $feedSaved = $api['feed'];
+    $api['feed'] = [$product('L1', 'Štítek', 'ELIGIBLE', [], 25, false, 'HLAVNI'), $product('L2', 'Štítek 2', 'ELIGIBLE', [], 25, false, 'HLAVNI')];
+    $api['benchmark'] = [$bench('cs~HLAVNI~L1', 'AT', 50), $bench('cs~HLAVNI~L1', 'CZ', 80), $bench('cs~HLAVNI~L2', 'CZ', 90)];
+    $run($day(6), $day(0));
+    check(array_column(allstat_get_gmc_price_comparison($pdo, 51)['rows'], 'benchmark_country') === ['CZ', 'CZ'], 'štítek feedu, který není země: rozhodne nejčastější země');
+    $api['feed'] = $feedSaved;
+    $api['benchmark'] = $saved;
+    $run($day(6), $day(0));
 
     echo "Upozornění\n";
     $alerts = static fn (): array => array_column(allstat_gmc_feed_alerts($pdo, 1, $today), null, 'kind');

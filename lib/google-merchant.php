@@ -630,12 +630,18 @@ function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, strin
             $price = allstat_gmc_price($r['price'] ?? null);
             $benchmark = allstat_gmc_price($r['benchmarkPrice'] ?? null);
             if ($price !== null && $benchmark !== null && $price[1] === $benchmark[1] && $benchmark[0] > 0) {
-                $benchmarks[(string) ($r['id'] ?? '')] ??= [$benchmark[0], $benchmark[1], strtoupper((string) ($r['reportCountryCode'] ?? ''))];
+                $benchmarks[(string) ($r['id'] ?? '')][strtoupper((string) ($r['reportCountryCode'] ?? ''))] ??= $benchmark;
             }
         });
     } catch (Throwable) {
         // Ceny proti trhu Google dává jen některým účtům; bez nich se sekce neukáže.
     }
+
+    // Google vrací cenu trhu zvlášť za každou zemi. Platí jen ta ze země, pro kterou je produkt ve feedu; když štítek feedu
+    // není kód země, země s nejvíc porovnatelnými produkty. Bez ceny z té země se produkt neporovnává.
+    $byCountry = array_count_values(array_merge([], ...array_map('array_keys', array_values($benchmarks))));
+    arsort($byCountry);
+    $mainCountry = (string) (array_key_first($byCountry) ?? '');
 
     $counts = [];
     $issueCounts = [];
@@ -651,7 +657,7 @@ function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, strin
         allstat_gmc_insert_rows($pdo, 'INSERT INTO gmc_products (domain_id, connection_id, product_key, offer_id, language, feed_label, title, status, source_kind, issues_json, availability, expires_on, price, currency, benchmark_price, benchmark_country, checked_on) VALUES ', $buffer);
         $buffer = [];
     };
-    $onProduct = static function (array $r) use (&$seen, &$buffer, &$counts, &$issueCounts, $flush, $kinds, $benchmarks, $expiringUntil, $domainId, $connectionId, $today): void {
+    $onProduct = static function (array $r) use (&$seen, &$buffer, &$counts, &$issueCounts, $flush, $kinds, $benchmarks, $mainCountry, $expiringUntil, $domainId, $connectionId, $today): void {
         $offer = mb_substr(trim((string) ($r['offerId'] ?? '')), 0, 100);
         if ($offer === '') { return; }
         $key = allstat_gmc_product_key((string) ($r['languageCode'] ?? ''), (string) ($r['feedLabel'] ?? ''), $offer);
@@ -660,13 +666,15 @@ function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, strin
         $issues = allstat_gmc_issues($r['itemIssues'] ?? null);
         $expires = allstat_gmc_date($r['expirationDate'] ?? null);
         $price = allstat_gmc_price($r['price'] ?? null);
-        $benchmark = $benchmarks[(string) ($r['id'] ?? '')] ?? null;
+        $label = strtoupper((string) ($r['feedLabel'] ?? ''));
+        $country = preg_match('/^[A-Z]{2}$/D', $label) && $label !== 'EU' ? $label : $mainCountry;
+        $benchmark = $benchmarks[(string) ($r['id'] ?? '')][$country] ?? null;
         if ($price === null || ($benchmark[1] ?? '') !== $price[1]) { $benchmark = null; }
         if (isset($seen[$key])) { return; }
         $seen[$key] = true;
         $buffer[] = [$domainId, $connectionId, $key, $offer, mb_substr(strtolower((string) ($r['languageCode'] ?? '')), 0, 10), mb_substr(strtoupper((string) ($r['feedLabel'] ?? '')), 0, 20),
             mb_substr(trim((string) ($r['title'] ?? '')), 0, 255), $status, $kind, $issues ? (string) json_encode(array_values($issues), JSON_UNESCAPED_UNICODE) : null,
-            mb_substr(strtoupper((string) ($r['availability'] ?? '')), 0, 30), $expires !== '' ? $expires : null, $price[0] ?? null, $price[1] ?? null, $benchmark[0] ?? null, $benchmark[2] ?? null, $today];
+            mb_substr(strtoupper((string) ($r['availability'] ?? '')), 0, 30), $expires !== '' ? $expires : null, $price[0] ?? null, $price[1] ?? null, $benchmark[0] ?? null, $benchmark !== null ? $country : null, $today];
         if (count($buffer) >= 500) { $flush(); }
 
         $prefix = $kind === 'found' ? 'found_' : 'feed_';
