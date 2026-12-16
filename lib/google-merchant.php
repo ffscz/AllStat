@@ -318,13 +318,6 @@ function allstat_gmc_sync_performance(PDO $pdo, array $connection, string $token
             $add($date, 'conversion_value_currency', $price[0], $price[1]);
         }
     }
-    foreach ($totals === [] ? [] : [[$byDay, 'impressions'], [$byMethod, 'impressions_method']] as [$rows, $key]) {
-        foreach ($rows as $r) {
-            $date = allstat_gmc_date($r['date'] ?? null);
-            if (!$inRange($date)) { continue; }
-            $add($date, $key, $num($r['impressions'] ?? 0), $key === 'impressions' ? '' : ((string) ($r['marketingMethod'] ?? '') ?: 'UNKNOWN'));
-        }
-    }
     foreach ($store as $r) {
         $date = allstat_gmc_date($r['date'] ?? null);
         if (!$inRange($date)) { continue; }
@@ -347,12 +340,20 @@ function allstat_gmc_sync_performance(PDO $pdo, array $connection, string $token
             AND metric_date BETWEEN ? AND ? AND metric_value <> 0 AND metric_key IN (" . implode(', ', array_fill(0, count($keys), '?')) . ')', [$domainId, $connectionId, $startDate, $endDate, ...$keys]);
         foreach ($rows as $r) {
             $add((string) $r['metric_date'], (string) $r['metric_key'], (float) $r['metric_value']);
-            if ($r['metric_key'] === $keys[0]) { $add((string) $r['metric_date'], 'clicks', (float) $r['metric_value']); }
+            if (in_array($r['metric_key'], ['product_clicks', 'store_clicks'], true)) { $add((string) $r['metric_date'], 'clicks', (float) $r['metric_value']); }
         }
 
         return $rows !== [];
     };
     $keepProducts = $totals === [] && $keep(['product_clicks', 'impressions', 'conversions']);
+    foreach ($keepProducts ? [] : [[$byDay, 'impressions'], [$byMethod, 'impressions_method']] as [$rows, $key]) {
+        foreach ($rows as $r) {
+            $date = allstat_gmc_date($r['date'] ?? null);
+            if (!$inRange($date)) { continue; }
+            $add($date, $key, $num($r['impressions'] ?? 0), $key === 'impressions' ? '' : ((string) ($r['marketingMethod'] ?? '') ?: 'UNKNOWN'));
+        }
+    }
+    if ($byDay === [] && !$keepProducts) { $keep(['impressions']); }
     if ($store === []) { $keep(['store_clicks', 'store_impressions']); }
     // U starých měsíců může Google držet jen konec období: dny před prvním vráceným dnem se nepřepisují nulou.
     $recent = $endDate >= (new DateTimeImmutable('today'))->modify('-90 days')->format('Y-m-d');
@@ -366,7 +367,7 @@ function allstat_gmc_sync_performance(PDO $pdo, array $connection, string $token
     try {
         if (!$keepProducts) {
             $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date BETWEEN ? AND ?
-                AND metric_key IN ('clicks_method', 'impressions_method', 'clicks_country', 'impressions_country', 'conversion_value_currency')")
+                AND metric_key IN ('clicks_method', " . ($byMethod !== [] ? "'impressions_method', " : '') . "'clicks_country', 'impressions_country', 'conversion_value_currency')")
                 ->execute([$domainId, $connectionId, $from, $to]);
         }
         $stmt = allstat_pm_statement($pdo);

@@ -89,6 +89,7 @@ $GLOBALS['allstat_http_mock'] = static function (string $method, string $url, ar
             if ($api['too_old']) { return $err(400, 'Date range is too old.'); }
             $byProduct = str_contains($query, 'offer_id');
             if ($byProduct && !empty($api['products_fail'])) { return $err(400, 'Too many rows.'); }
+            if (!$byProduct && !str_contains($query, 'customer_country_code') && !empty($api['impressions_empty'])) { return $ok([]); }
             // Jako Google: řádky seskupí podle vybraných polí a zobrazení pod 20 v řádku skryje (vrátí 0).
             $groups = [];
             foreach ($between($api['perf']) as $r) {
@@ -243,11 +244,18 @@ try {
     echo "Zobrazení pod 20, která Google v rozpadu skrývá\n";
     $saved = $api['perf'];
     foreach (['DE', 'AT', 'PL'] as $c) { $api['perf'][] = $perf($day(5), 'ORGANIC', $c, 'M-' . $c, 'Malý ' . $c, 1, 15); }
+    $pdo->exec("INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, dimension, metric_value) SELECT domain_id, source_id, connection_id, metric_date, 'impressions_country', 'CZ', 300 FROM provider_metrics_daily WHERE metric_key = 'clicks' AND dimension = '' AND metric_date = '" . $day(5) . "'");
+    check($val($day(5), 'impressions_country', 'CZ') === 300.0, 'starý řádek zobrazení podle země je v databázi');
     $run($day(6), $day(0));
     check($val($day(5), 'impressions') === 405.0 && $val($day(5), 'impressions_method', 'ORGANIC') === 305.0, 'celkem i podle způsobu včetně malých řádků');
     $split = array_column(allstat_get_gmc_split($pdo, 51, $day(5), $day(5), 'country'), null, 'key');
     check($split['DE']['clicks'] === 1.0 && $split['DE']['impressions'] === null && $split['DE']['ctr'] === null && $val($day(5), 'impressions_country', 'CZ') === null, 'u zemí jen kliknutí, neúplná zobrazení se neukládají');
-    check(!isset(allstat_get_gmc_top_products($pdo, 51, $day(5), $day(5))[0]['ctr']), 'u produktů se CTR z neúplných zobrazení nepočítá');
+    $top = allstat_get_gmc_top_products($pdo, 51, $day(5), $day(5));
+    check($top !== [] && !array_key_exists('ctr', $top[0]) && !array_key_exists('impressions', $top[0]), 'u produktů se CTR z neúplných zobrazení nepočítá');
+    $api['impressions_empty'] = true;
+    $run($day(6), $day(0));
+    check($val($day(5), 'impressions') === 405.0 && $val($day(5), 'impressions_method', 'ORGANIC') === 305.0 && $val($day(5), 'clicks') === 42.0, 'prázdná odpověď na zobrazení nepřepíše uložená čísla');
+    $api['impressions_empty'] = false;
     $api['perf'] = $saved;
     $run($day(6), $day(0));
 
