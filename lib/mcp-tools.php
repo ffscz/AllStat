@@ -2242,8 +2242,8 @@ function allstat_mcp_tool_email_payload(PDO $pdo, int $cid, string $providerKey,
 function allstat_mcp_tool_merchant_detail(PDO $pdo, int $cid, string $start, string $end): array
 {
     $split = static fn (string $by): array => array_map(static fn (array $r): array => [
-        $by => allstat_mcp_tool_sanitize($r['key']), 'clicks' => (int) $r['clicks'], 'impressions' => (int) $r['impressions'], 'ctr_pct' => allstat_mcp_tool_round($r['ctr'], 2),
-    ], allstat_get_gmc_split($pdo, $cid, $start, $end, $by));
+        $by => allstat_mcp_tool_sanitize($r['key']), 'clicks' => (int) $r['clicks'],
+    ] + ($r['impressions'] === null ? [] : ['impressions' => (int) $r['impressions'], 'ctr_pct' => allstat_mcp_tool_round($r['ctr'], 2)]), allstat_get_gmc_split($pdo, $cid, $start, $end, $by));
     $values = allstat_get_gmc_values($pdo, $cid, $start, $end);
     $out = [
         'clicks_by_method' => $split('method'),
@@ -2251,13 +2251,13 @@ function allstat_mcp_tool_merchant_detail(PDO $pdo, int $cid, string $start, str
         'conversion_value_by_currency' => array_map(static fn (string $c, float $v): array => ['currency' => $c, 'value' => round($v, 2)], array_keys($values), $values),
         'top_products' => array_map(static fn (array $p): array => [
             'offer_id' => allstat_mcp_tool_sanitize($p['offer_id']), 'title' => allstat_mcp_tool_sanitize($p['title'], 200),
-            'clicks' => (int) $p['clicks'], 'ads_clicks' => (int) $p['ads_clicks'], 'impressions' => (int) $p['impressions'], 'ctr_pct' => allstat_mcp_tool_round($p['ctr'], 2),
+            'clicks' => (int) $p['clicks'], 'ads_clicks' => (int) $p['ads_clicks'],
             'conversions' => round($p['conversions'], 2), 'conversion_value' => round($p['conversion_value'], 2), 'currency' => $p['currency'] !== '' ? $p['currency'] : null,
             'feed_status' => $p['status'] !== '' ? $p['status'] : null,
         ], allstat_get_gmc_top_products($pdo, $cid, $start, $end, 20)),
         'feed' => null,
         'price_vs_market' => null,
-        'note' => 'clicks = kliknutí na produkty (product_clicks) + na odkazy e-shopu (store_clicks), stejně jako v Merchant Center. Překrývá se se Search Console a GA4: stejnou návštěvu vidí všechny tři zdroje, nikdy je nesčítejte. '
+        'note' => 'clicks = kliknutí na produkty (product_clicks) + na odkazy e-shopu (store_clicks), stejně jako v Merchant Center. Překrývá se se Search Console a GA4: stejnou návštěvu vidí všechny tři zdroje, nikdy je nesčítejte. Zobrazení a CTR nejsou u zemí a produktů, protože Google skrývá hodnoty pod 20. '
             . 'Konverze a jejich hodnota jsou jen z neplacených záznamů, částky v různých měnách se nesčítají. feed je denní snímek stavu k feed.date: own = produkty z vlastních zdrojů, found_by_google = produkty, které Google našel na webu sám (bývají skryté, obvykle se neřeší). '
             . 'Všechny produkty s problémem vrátí query_data dataset merchant_issues, výkon všech produktů merchant_products.',
     ];

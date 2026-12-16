@@ -284,6 +284,10 @@ function allstat_gmc_sync_performance(PDO $pdo, array $connection, string $token
     $where = " WHERE date BETWEEN '" . $startDate . "' AND '" . $endDate . "'";
     $metrics = 'clicks, impressions, conversions, conversion_value';
     $totals = allstat_gmc_report($token, $accountId, 'productPerformanceView', 'SELECT date, marketing_method, customer_country_code, ' . $metrics . ' FROM product_performance_view' . $where);
+    // Zobrazení pod 20 Google v každém řádku vynuluje (v Merchant Center „<20“), kliknutí ne. Součet jemného rozpadu je
+    // proto nižší než skutečnost: denní součet a způsob mají vlastní dotazy, země a produkty zobrazení neukazují.
+    $byDay = allstat_gmc_report($token, $accountId, 'productPerformanceView', 'SELECT date, clicks, impressions FROM product_performance_view' . $where);
+    $byMethod = allstat_gmc_report($token, $accountId, 'productPerformanceView', 'SELECT date, marketing_method, clicks, impressions FROM product_performance_view' . $where);
     $store = allstat_gmc_report($token, $accountId, 'nonProductPerformanceView', 'SELECT date, clicks, impressions FROM non_product_performance_view' . $where);
 
     $days = [];
@@ -303,18 +307,22 @@ function allstat_gmc_sync_performance(PDO $pdo, array $connection, string $token
         $method = (string) ($r['marketingMethod'] ?? '') ?: 'UNKNOWN';
         $country = strtoupper((string) ($r['customerCountryCode'] ?? '')) ?: 'ZZ';
         $clicks = $num($r['clicks'] ?? 0);
-        $impressions = $num($r['impressions'] ?? 0);
         $add($date, 'product_clicks', $clicks);
         $add($date, 'clicks', $clicks);
-        $add($date, 'impressions', $impressions);
         $add($date, 'conversions', $num($r['conversions'] ?? 0));
         foreach (['method' => $method, 'country' => $country] as $suffix => $dimension) {
             $add($date, 'clicks_' . $suffix, $clicks, $dimension);
-            $add($date, 'impressions_' . $suffix, $impressions, $dimension);
         }
         $price = allstat_gmc_price($r['conversionValue'] ?? null);
         if ($price !== null) {
             $add($date, 'conversion_value_currency', $price[0], $price[1]);
+        }
+    }
+    foreach ($totals === [] ? [] : [[$byDay, 'impressions'], [$byMethod, 'impressions_method']] as [$rows, $key]) {
+        foreach ($rows as $r) {
+            $date = allstat_gmc_date($r['date'] ?? null);
+            if (!$inRange($date)) { continue; }
+            $add($date, $key, $num($r['impressions'] ?? 0), $key === 'impressions' ? '' : ((string) ($r['marketingMethod'] ?? '') ?: 'UNKNOWN'));
         }
     }
     foreach ($store as $r) {
@@ -725,7 +733,7 @@ function allstat_gmc_test(array $connection, string $token): array
 
 /* ===================== Čtení pro obrazovky, report, MCP a upozornění ===================== */
 
-/** Podíl kliknutí a zobrazení za období podle způsobu (method) nebo země (country). */
+/** Podíl kliknutí za období podle způsobu (method) nebo země (country). Zobrazení a CTR jen u způsobu, u zemí je Google nedává celá (null). */
 function allstat_get_gmc_split(PDO $pdo, int $connectionId, string $start, string $end, string $by, int $limit = 10): array
 {
     $by = $by === 'country' ? 'country' : 'method';
@@ -744,8 +752,8 @@ function allstat_get_gmc_split(PDO $pdo, int $connectionId, string $start, strin
     return array_map(static fn (array $r): array => [
         'key' => (string) $r['dimension'],
         'clicks' => (float) $r['clicks'],
-        'impressions' => (float) $r['impressions'],
-        'ctr' => (float) $r['impressions'] > 0 ? (float) $r['clicks'] / (float) $r['impressions'] * 100 : null,
+        'impressions' => $by === 'method' ? (float) $r['impressions'] : null,
+        'ctr' => $by === 'method' && (float) $r['impressions'] > 0 ? (float) $r['clicks'] / (float) $r['impressions'] * 100 : null,
     ], $rows);
 }
 
@@ -821,8 +829,6 @@ function allstat_get_gmc_top_products(PDO $pdo, int $connectionId, string $start
         'title' => (string) ($r['title'] ?? '') !== '' ? (string) $r['title'] : (string) $r['offer_id'],
         'clicks' => (float) $r['clicks'],
         'ads_clicks' => (float) $r['ads_clicks'],
-        'impressions' => (float) $r['impressions'],
-        'ctr' => (float) $r['impressions'] > 0 ? (float) $r['clicks'] / (float) $r['impressions'] * 100 : null,
         'conversions' => (float) $r['conversions'],
         'conversion_value' => (float) $r['conversion_value'],
         'currency' => $currency,

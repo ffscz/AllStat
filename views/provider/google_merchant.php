@@ -23,7 +23,7 @@ $gmcMeters = static function (array $rows, callable $label) use ($gmcNum, $gmcPc
         'value' => $gmcNum($r['clicks']),
         'share' => allstat_percent($r['clicks'] / $total * 100, 0),
         'width' => $w,
-        'noteHtml' => $gmcText(t('{impressions} zobrazení, CTR {ctr}', ['impressions' => $gmcNum($r['impressions']), 'ctr' => $gmcPct($r['ctr'])])),
+        'noteHtml' => $r['impressions'] === null ? '' : $gmcText(t('{impressions} zobrazení, CTR {ctr}', ['impressions' => $gmcNum($r['impressions']), 'ctr' => $gmcPct($r['ctr'])])),
     ], $rows, $widths);
 };
 $gmcFeed = $gmc['feed'];
@@ -61,15 +61,13 @@ $gmcIssueTable = static function (array $issues) use ($gmcNum, $gmcTone): string
     <?= allstat_ui_card_head(t('Nejlepší produkty'), '', $gmcText(t('Produkty podle kliknutí za období, neplacené i z reklam. Stav je z posledního snímku feedu.'))) ?>
     <div class="table-wrap">
         <table class="table table-wide">
-            <thead><tr><th scope="col"><?= h(t('Produkt')) ?></th><th class="col-num" scope="col"><?= h(t('Kliknutí')) ?></th><th class="col-num" scope="col"><?= h(t('Z reklam')) ?></th><th class="col-sm" scope="col"><?= h(t('Zobrazení')) ?></th><th class="col-xs" scope="col">CTR</th><?php if ($gmcHasConversions): ?><th class="col-num" scope="col"><?= h(t('Konverze')) ?></th><th class="col-sm" scope="col"><?= h(trim(t('Hodnota') . ' ' . $gmc['products'][0]['currency'])) ?></th><?php endif; ?><th class="col-md" scope="col"><?= h(t('Stav')) ?></th></tr></thead>
+            <thead><tr><th scope="col"><?= h(t('Produkt')) ?></th><th class="col-num" scope="col"><?= h(t('Kliknutí')) ?></th><th class="col-num" scope="col"><?= h(t('Z reklam')) ?></th><?php if ($gmcHasConversions): ?><th class="col-num" scope="col"><?= h(t('Konverze')) ?></th><th class="col-sm" scope="col"><?= h(trim(t('Hodnota') . ' ' . $gmc['products'][0]['currency'])) ?></th><?php endif; ?><th class="col-md" scope="col"><?= h(t('Stav')) ?></th></tr></thead>
             <tbody>
                 <?php foreach ($gmc['products'] as $p): ?>
                     <tr>
                         <td><div class="post"><span class="post-text"><?= h($p['title']) ?></span><span class="post-meta"><?= h($p['offer_id']) ?></span></div></td>
                         <td class="num is-strong"><?= h($gmcNum($p['clicks'])) ?></td>
                         <td class="num"><?= h($gmcNum($p['ads_clicks'])) ?></td>
-                        <td class="num"><?= h($gmcNum($p['impressions'])) ?></td>
-                        <td class="num"><?= h($gmcPct($p['ctr'])) ?></td>
                         <?php if ($gmcHasConversions): ?>
                         <td class="num"><?= h(allstat_number($p['conversions'], 1)) ?></td>
                         <td class="num"><?= h($gmcNum($p['conversion_value'])) ?></td>

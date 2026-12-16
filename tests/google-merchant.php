@@ -89,7 +89,21 @@ $GLOBALS['allstat_http_mock'] = static function (string $method, string $url, ar
             if ($api['too_old']) { return $err(400, 'Date range is too old.'); }
             $byProduct = str_contains($query, 'offer_id');
             if ($byProduct && !empty($api['products_fail'])) { return $err(400, 'Too many rows.'); }
-            return $ok(['results' => array_map(static fn (array $r): array => ['productPerformanceView' => array_diff_key($r, $byProduct ? ['customerCountryCode' => 1] : ['offerId' => 1, 'title' => 1])], $between($api['perf']))]);
+            // Jako Google: řádky seskupí podle vybraných polí a zobrazení pod 20 v řádku skryje (vrátí 0).
+            $groups = [];
+            foreach ($between($api['perf']) as $r) {
+                foreach (['marketingMethod' => 'marketing_method', 'customerCountryCode' => 'customer_country_code', 'offerId' => 'offer_id', 'title' => 'title', 'conversions' => 'conversions', 'conversionValue' => 'conversion_value'] as $k => $field) {
+                    if (!str_contains($query, $field . ',') && !str_contains($query, $field . ' FROM')) { unset($r[$k]); }
+                }
+                $key = json_encode(array_diff_key($r, ['clicks' => 1, 'impressions' => 1, 'conversions' => 1, 'conversionValue' => 1]) + ['c' => $r['conversionValue']['currencyCode'] ?? '']);
+                if (isset($groups[$key])) {
+                    foreach (['clicks', 'impressions'] as $k) { $r[$k] = (string) ($r[$k] + $groups[$key][$k]); }
+                    if (isset($r['conversions'])) { $r['conversions'] += $groups[$key]['conversions']; }
+                    if (isset($r['conversionValue'])) { $r['conversionValue']['amountMicros'] = (string) ($r['conversionValue']['amountMicros'] + $groups[$key]['conversionValue']['amountMicros']); }
+                }
+                $groups[$key] = $r;
+            }
+            return $ok(['results' => array_map(static fn (array $r): array => ['productPerformanceView' => ($r['impressions'] < 20 ? ['impressions' => '0'] : []) + $r], array_values($groups))]);
         }
         if (str_contains($query, ' FROM non_product_performance_view')) {
             return $ok(['results' => array_map(static fn (array $r): array => ['nonProductPerformanceView' => $r], $between($api['store']))]);
@@ -225,6 +239,17 @@ try {
     $run($day(6), $day(0));
     check($snapshot === $pdo->query('SELECT metric_date, metric_key, dimension, metric_value FROM provider_metrics_daily ORDER BY 1, 2, 3')->fetchAll()
         && $rowsBefore === $pdo->query('SELECT metric_date, offer_id, marketing_method, currency, clicks, impressions, conversions, conversion_value FROM gmc_product_daily ORDER BY 1, 2, 3, 4')->fetchAll(), 'opakovaná synchronizace nic nezmění');
+
+    echo "Zobrazení pod 20, která Google v rozpadu skrývá\n";
+    $saved = $api['perf'];
+    foreach (['DE', 'AT', 'PL'] as $c) { $api['perf'][] = $perf($day(5), 'ORGANIC', $c, 'M-' . $c, 'Malý ' . $c, 1, 15); }
+    $run($day(6), $day(0));
+    check($val($day(5), 'impressions') === 405.0 && $val($day(5), 'impressions_method', 'ORGANIC') === 305.0, 'celkem i podle způsobu včetně malých řádků');
+    $split = array_column(allstat_get_gmc_split($pdo, 51, $day(5), $day(5), 'country'), null, 'key');
+    check($split['DE']['clicks'] === 1.0 && $split['DE']['impressions'] === null && $split['DE']['ctr'] === null && $val($day(5), 'impressions_country', 'CZ') === null, 'u zemí jen kliknutí, neúplná zobrazení se neukládají');
+    check(!isset(allstat_get_gmc_top_products($pdo, 51, $day(5), $day(5))[0]['ctr']), 'u produktů se CTR z neúplných zobrazení nepočítá');
+    $api['perf'] = $saved;
+    $run($day(6), $day(0));
 
     echo "Opravy dat a prázdné odpovědi\n";
     $api['perf'][2] = $perf($day(5), 'ORGANIC', 'CZ', 'AB-1', 'Sekera', 2, 50);

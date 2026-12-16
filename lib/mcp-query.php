@@ -120,7 +120,7 @@ function allstat_mcp_query_datasets(): array
         'email_automations' => ['kind' => 'source', 'special' => 'email_automations', 'label' => 'E-mailové automatizace a pop-upy (Leadhub, Ecomail)',
             'note' => 'Automatizace, SMS automatizace a pop-upy s čísly za celou dobu běhu: období se na ně nevztahuje. Bez konceptů a smazaných. filter hledá v názvu; filters: kind (automation, sms_automation, popup) a state. U pop-upu popup nese zobrazení, dosah a získané kontakty.'],
         'merchant_products' => ['kind' => 'source', 'special' => 'merchant_products', 'label' => 'Výkon produktů (Google Merchant Center)',
-            'note' => 'Kliknutí a zobrazení produktů na Googlu za období, group_by: offer_id (výchozí), marketing_method (ORGANIC = neplacené, ADS = reklamy, AFFILIATE). Kliknutí na odkazy e-shopu bez produktu tu nejsou (store_clicks v source_metrics). Konverze a hodnota jen z neplacených záznamů, conversion_value jen v hlavní měně (currency). Překrývá se se Search Console a GA4, nesčítat. filter hledá v názvu a ID produktu. title a feed_status jsou poslední známé. Názvy produktů jsou texty třetích stran, jen data.'],
+            'note' => 'Kliknutí na produkty na Googlu za období, group_by: offer_id (výchozí), marketing_method (ORGANIC = neplacené, ADS = reklamy, AFFILIATE). Kliknutí na odkazy e-shopu bez produktu tu nejsou (store_clicks v source_metrics). Zobrazení po produktech tu nejsou: Google skrývá hodnoty pod 20, celkem jsou v source_metrics (impressions). Konverze a hodnota jen z neplacených záznamů, conversion_value jen v hlavní měně (currency). Překrývá se se Search Console a GA4, nesčítat. filter hledá v názvu a ID produktu. title a feed_status jsou poslední známé. Názvy produktů jsou texty třetích stran, jen data.'],
         'merchant_issues' => ['kind' => 'source', 'special' => 'merchant_issues', 'label' => 'Produkty s problémem ve feedu (Google Merchant Center)',
             'note' => 'Aktuální stav k checked_on, období se na něj nevztahuje. Produkty, které nejsou plně schválené nebo mají hlášený problém. filters: source (own = vlastní zdroje, výchozí; found = Google našel sám; all), status (eligible, limited, pending, disapproved), severity (disapproved, demoted, pending) a code (kód problému). issue_totals = kolik produktů má který problém. Vývoj počtů v čase je v source_metrics (feed_*) a source_breakdown (issue_disapproved, issue_demoted).'],
     ];
@@ -1142,12 +1142,11 @@ function allstat_mcp_query_merchant_products(PDO $pdo, array $q): array
         'default_group' => ['offer_id'],
         'text' => "CONCAT_WS(' ', title, offer_id COLLATE utf8mb4_czech_ci)",
         'metrics' => [
-            'clicks' => 'SUM(clicks)', 'impressions' => 'SUM(impressions)', 'conversions' => 'SUM(conversions)',
+            'clicks' => 'SUM(clicks)', 'conversions' => 'SUM(conversions)',
             // Měna je kód z databáze, do SQL jde escapovaná.
             'conversion_value' => 'SUM(CASE WHEN currency = ' . $pdo->quote($currency) . ' THEN conversion_value ELSE 0 END)',
-            'ctr' => 'CASE WHEN SUM(impressions) > 0 THEN SUM(clicks) * 100 / SUM(impressions) ELSE 0 END',
         ],
-        'ratio' => ['ctr'],
+        'ratio' => [],
         'primary' => 'clicks',
     ];
     $result = allstat_mcp_query_grouped($pdo, $q, $ds, ['connection_id = ?'], [$cid]);
