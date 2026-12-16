@@ -333,6 +333,7 @@ try {
     $run($day(6), $day(0));
     $prices = allstat_get_gmc_price_comparison($pdo, 51);
     check($prices['products'] === 1 && $prices['rows'][0]['benchmark_country'] === 'CZ' && (float) $prices['rows'][0]['benchmark_price'] === 80.0, 'cena trhu jen ze země feedu, cizí země se nepoužije ani jako náhrada');
+    check(allstat_gmc_label_country('cz') === 'CZ' && allstat_gmc_label_country('UK') === 'GB' && allstat_gmc_label_country('EU') === null && allstat_gmc_label_country('HLAVNI') === null, 'země podle štítku feedu');
     $feedSaved = $api['feed'];
     $api['feed'] = [$product('L1', 'Štítek', 'ELIGIBLE', [], 25, false, 'HLAVNI'), $product('L2', 'Štítek 2', 'ELIGIBLE', [], 25, false, 'HLAVNI')];
     $api['benchmark'] = [$bench('cs~HLAVNI~L1', 'AT', 50), $bench('cs~HLAVNI~L1', 'CZ', 80), $bench('cs~HLAVNI~L2', 'CZ', 90)];

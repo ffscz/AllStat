@@ -586,6 +586,14 @@ function allstat_gmc_issues(mixed $raw): array
     return array_slice($out, 0, 30, true);
 }
 
+/** Země podle štítku feedu (obvykle „CZ“), null = štítek zemi neurčuje. */
+function allstat_gmc_label_country(string $label): ?string
+{
+    $label = strtoupper(trim($label));
+
+    return preg_match('/^[A-Z]{2}$/D', $label) && $label !== 'EU' ? ($label === 'UK' ? 'GB' : $label) : null;
+}
+
 function allstat_gmc_issue_key(string $code, string $attribute): string
 {
     return mb_substr($code, 0, 80) . ($attribute !== '' ? '|' . mb_substr($attribute, 0, 38) : '');
@@ -630,16 +638,22 @@ function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, strin
             $price = allstat_gmc_price($r['price'] ?? null);
             $benchmark = allstat_gmc_price($r['benchmarkPrice'] ?? null);
             if ($price !== null && $benchmark !== null && $price[1] === $benchmark[1] && $benchmark[0] > 0) {
-                $benchmarks[(string) ($r['id'] ?? '')][strtoupper((string) ($r['reportCountryCode'] ?? ''))] ??= $benchmark;
+                $id = (string) ($r['id'] ?? '');
+                $country = strtoupper((string) ($r['reportCountryCode'] ?? ''));
+                $own = allstat_gmc_label_country(explode('~', $id)[1] ?? '');
+                if ($own === null || $own === $country) { $benchmarks[$id][$country] ??= $benchmark; }
             }
         });
-    } catch (Throwable) {
-        // Ceny proti trhu Google dává jen některým účtům; bez nich se sekce neukáže.
+    } catch (Throwable $e) {
+        // Ceny proti trhu Google dává jen některým účtům; bez nich (i z neúplné odpovědi) se sekce neukáže.
+        if ($benchmarks) { $note .= '; ceny trhu se nestáhly celé: ' . mb_substr($e->getMessage(), 0, 70); }
+        $benchmarks = [];
     }
 
     // Google vrací cenu trhu zvlášť za každou zemi. Platí jen ta ze země, pro kterou je produkt ve feedu; když štítek feedu
     // není kód země, země s nejvíc porovnatelnými produkty. Bez ceny z té země se produkt neporovnává.
     $byCountry = array_count_values(array_merge([], ...array_map('array_keys', array_values($benchmarks))));
+    ksort($byCountry);
     arsort($byCountry);
     $mainCountry = (string) (array_key_first($byCountry) ?? '');
 
@@ -666,8 +680,7 @@ function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, strin
         $issues = allstat_gmc_issues($r['itemIssues'] ?? null);
         $expires = allstat_gmc_date($r['expirationDate'] ?? null);
         $price = allstat_gmc_price($r['price'] ?? null);
-        $label = strtoupper((string) ($r['feedLabel'] ?? ''));
-        $country = preg_match('/^[A-Z]{2}$/D', $label) && $label !== 'EU' ? $label : $mainCountry;
+        $country = allstat_gmc_label_country((string) ($r['feedLabel'] ?? '')) ?? $mainCountry;
         $benchmark = $benchmarks[(string) ($r['id'] ?? '')][$country] ?? null;
         if ($price === null || ($benchmark[1] ?? '') !== $price[1]) { $benchmark = null; }
         if (isset($seen[$key])) { return; }
