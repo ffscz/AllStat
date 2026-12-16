@@ -910,8 +910,94 @@ function allstat_get_gmc_expiring(PDO $pdo, int $connectionId, int $limit = 20):
     }
 }
 
-/** Cena proti trhu: souhrn a produkty nejvíc nad cenou trhu. null = Google účtu srovnání nedává. */
-function allstat_get_gmc_price_comparison(PDO $pdo, int $connectionId, int $limit = 10): ?array
+/** Vlastní produkty, které nejsou čistě schválené nebo mají problém, s celým seznamem problémů. Neschválené první. */
+function allstat_get_gmc_problem_products(PDO $pdo, int $connectionId, int $limit = 200): array
+{
+    $where = " FROM gmc_products WHERE connection_id = ? AND source_kind <> 'found' AND (status <> 'eligible' OR issues_json IS NOT NULL)";
+    try {
+        $total = (int) (allstat_fetch_one($pdo, 'SELECT COUNT(*) AS n' . $where, [$connectionId])['n'] ?? 0);
+        $rows = allstat_fetch_all($pdo, 'SELECT offer_id, title, language, feed_label, status, issues_json' . $where
+            . " ORDER BY FIELD(status, 'disapproved', 'pending', 'limited', 'eligible'), title ASC, product_key ASC LIMIT " . max(1, min(500, $limit)), [$connectionId]);
+    } catch (Throwable) {
+        return ['total' => 0, 'rows' => []];
+    }
+    foreach ($rows as &$r) { $r['issues'] = array_values(json_decode((string) ($r['issues_json'] ?? ''), true) ?: []); unset($r['issues_json']); }
+    unset($r);
+
+    return ['total' => $total, 'rows' => $rows];
+}
+
+/** Vlastní produkty podle trhu, jazyka a dostupnosti (poslední snímek): počty celkem a podle stavu. */
+function allstat_get_gmc_markets(PDO $pdo, int $connectionId): array
+{
+    try {
+        return allstat_fetch_all($pdo, "SELECT feed_label, language, availability, COUNT(*) AS total, SUM(status = 'eligible') AS eligible, SUM(status = 'limited') AS limited,
+                SUM(status = 'pending') AS pending, SUM(status = 'disapproved') AS disapproved, MAX(checked_on) AS checked_on
+            FROM gmc_products WHERE connection_id = ? AND source_kind <> 'found' GROUP BY feed_label, language, availability ORDER BY total DESC, feed_label ASC, language ASC, availability ASC LIMIT 200", [$connectionId]);
+    } catch (Throwable) {
+        return [];
+    }
+}
+
+/**
+ * Součty výkonu za období a za stejně dlouhé období před ním. Konec se posune na poslední den, který Google dodal,
+ * aby chybějící dny nevypadaly jako pokles. null = za období data nejsou, previous = null, když historie předchozí období nepokrývá.
+ *
+ * @return array{start: string, end: string, prevStart: string, prevEnd: string, current: array<string, float>, previous: array<string, float>|null}|null
+ */
+function allstat_get_gmc_period_totals(PDO $pdo, int $connectionId, string $start, string $end): ?array
+{
+    $keys = ['clicks', 'product_clicks', 'store_clicks', 'impressions', 'store_impressions', 'conversions', 'conversion_value'];
+    $sums = static function (string $from, string $to) use ($pdo, $connectionId, $keys): array {
+        $rows = allstat_fetch_all($pdo, 'SELECT metric_key, SUM(metric_value) AS v FROM provider_metrics_daily WHERE connection_id = ? AND dimension = \'\' AND metric_date BETWEEN ? AND ? AND metric_key IN ('
+            . implode(', ', array_fill(0, count($keys), '?')) . ') GROUP BY metric_key', [$connectionId, $from, $to, ...$keys]);
+
+        return array_map('floatval', array_column($rows, 'v', 'metric_key')) + array_fill_keys($keys, 0.0);
+    };
+    try {
+        $range = allstat_fetch_one($pdo, "SELECT MIN(metric_date) AS first_day, MAX(CASE WHEN metric_date BETWEEN ? AND ? THEN metric_date END) AS last_day
+            FROM provider_metrics_daily WHERE connection_id = ? AND metric_key = 'clicks' AND dimension = ''", [$start, $end, $connectionId]);
+        if (empty($range['last_day'])) { return null; }
+        $last = (string) $range['last_day'];
+        $days = (int) (new DateTimeImmutable($start))->diff(new DateTimeImmutable($last))->days + 1;
+        $prevEnd = (new DateTimeImmutable($start))->modify('-1 day')->format('Y-m-d');
+        $prevStart = (new DateTimeImmutable($start))->modify('-' . $days . ' days')->format('Y-m-d');
+
+        return ['start' => $start, 'end' => $last, 'prevStart' => $prevStart, 'prevEnd' => $prevEnd, 'current' => $sums($start, $last),
+            'previous' => (string) $range['first_day'] <= $prevStart ? $sums($prevStart, $prevEnd) : null];
+    } catch (Throwable) {
+        return null;
+    }
+}
+
+/** Výkon po dnech, jen dny, které Google dodal: [['date', 'clicks', 'product_clicks', …]]. */
+function allstat_get_gmc_days(PDO $pdo, int $connectionId, string $start, string $end): array
+{
+    try {
+        $rows = allstat_fetch_all($pdo, "SELECT metric_date, metric_key, metric_value FROM provider_metrics_daily WHERE connection_id = ? AND dimension = '' AND metric_date BETWEEN ? AND ?
+            AND metric_key IN ('clicks', 'product_clicks', 'store_clicks', 'impressions', 'store_impressions', 'conversions') ORDER BY metric_date ASC", [$connectionId, $start, $end]);
+    } catch (Throwable) {
+        return [];
+    }
+    $days = [];
+    foreach ($rows as $r) { $days[(string) $r['metric_date']][(string) $r['metric_key']] = (float) $r['metric_value']; }
+
+    return array_filter($days, static fn (array $d): bool => isset($d['clicks']));
+}
+
+function allstat_gmc_availability_label(string $availability): string
+{
+    return match (strtoupper($availability)) {
+        'IN_STOCK' => 'skladem',
+        'OUT_OF_STOCK' => 'není skladem',
+        'PREORDER' => 'předobjednávka',
+        'BACKORDER' => 'na objednávku',
+        default => 'neuvedeno',
+    };
+}
+
+/** Cena proti trhu: souhrn a produkty nejvíc nad cenou trhu ($cheapest = nejvíc pod ní). null = Google účtu srovnání nedává. */
+function allstat_get_gmc_price_comparison(PDO $pdo, int $connectionId, int $limit = 10, bool $cheapest = false): ?array
 {
     try {
         $where = " FROM gmc_products WHERE connection_id = ? AND source_kind <> 'found' AND benchmark_price > 0 AND price > 0";
@@ -919,7 +1005,7 @@ function allstat_get_gmc_price_comparison(PDO $pdo, int $connectionId, int $limi
         if ((int) ($sum['n'] ?? 0) === 0) {
             return null;
         }
-        $rows = allstat_fetch_all($pdo, 'SELECT offer_id, title, price, currency, benchmark_price, benchmark_country, (price / benchmark_price - 1) * 100 AS diff_pct' . $where . ' ORDER BY diff_pct DESC, title ASC LIMIT ' . max(1, min(200, $limit)), [$connectionId]);
+        $rows = allstat_fetch_all($pdo, 'SELECT offer_id, title, price, currency, benchmark_price, benchmark_country, (price / benchmark_price - 1) * 100 AS diff_pct' . $where . ' ORDER BY diff_pct ' . ($cheapest ? 'ASC' : 'DESC') . ', title ASC LIMIT ' . max(1, min(200, $limit)), [$connectionId]);
     } catch (Throwable) {
         return null;
     }

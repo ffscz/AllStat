@@ -428,6 +428,31 @@ try {
     $titles = implode('|', array_column($payload['sections'], 'title'));
     check(str_contains($titles, 'Nejlepší produkty') && str_contains($titles, 'Stav feedu') && str_contains($titles, 'Problémy ve feedu') && str_contains($payload['instructions'], 'nikdy je nesčítej'), 'report pro AI: ' . $titles);
 
+    $sec = static function (string $needle) use (&$payload): ?array {
+        foreach ($payload['sections'] as $s) { if (str_contains($s['title'], $needle)) { return $s; } }
+        return null;
+    };
+    foreach ($payload['sections'] as $s) {
+        foreach ($s['rows'] as $row) { if (count($row) !== count($s['cols'])) { check(false, 'sloupce a hodnoty nesedí: ' . $s['title']); } }
+    }
+    check(true, 'každý řádek reportu má tolik hodnot, kolik je sloupců');
+    $totals = allstat_get_gmc_period_totals($pdo, 51, $day(6), $day(0));
+    $cmp = array_column($sec('Srovnání se stejně')['rows'], null, 0);
+    check($totals['end'] === $day(2) && $totals['previous'] === null && $cmp['Kliknutí celkem'][1] === '48' && $cmp['Kliknutí celkem'][2] === '–' && $cmp['Zobrazení odkazů na e-shop'][1] === '490', 'srovnání končí posledním dnem od Googlu, bez historie nic nevymýšlí');
+    $later = allstat_get_gmc_period_totals($pdo, 51, $day(3), $day(0));
+    check($later['previous']['clicks'] === 38.0 && $later['prevStart'] === $day(5) && $later['prevEnd'] === $day(4) && $later['current']['clicks'] === 10.0, 'předchozí období je stejně dlouhé');
+    check(count($sec('Výkon po dnech')['rows']) === 4, 'po dnech jen dny, které Google dodal');
+    $problem = array_column($sec('Konkrétní produkty s problémem')['rows'], null, 1);
+    check(str_contains($problem['AB-1'][4], 'missing shipping (shipping)') && $problem['AB-1'][5] === 'potřeba' && !isset($problem['WEB-1']), 'konkrétní produkty s důvodem, nalezené Googlem ne: ' . $problem['AB-1'][4]);
+    check($sec('našel Google sám (jen pro úplnost') !== null && $sec('podle trhu, jazyka') !== null && $sec('brzy vyprší (všech 1')['rows'][0][1] === 'EXP', 'problémy nalezených, trhy a vypršení');
+    check(str_contains($sec('Cena proti trhu')['title'], 'porovnatelných 1') && $sec('Cena proti trhu')['rows'][0][5] === '+25,0 %', 'cena proti trhu celá');
+    check(str_contains($payload['instructions'], 'skrývá zobrazení pod 20'), 'AI ví, proč u zemí a produktů zobrazení nejsou');
+    $pdo->exec("INSERT INTO gmc_products (domain_id, connection_id, product_key, offer_id, title, status, source_kind, price, currency, benchmark_price, checked_on)
+        WITH RECURSIVE s (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM s WHERE i < 250) SELECT 1, 51, CONCAT('C', i), CONCAT('C', i), CONCAT('Cena ', i), 'eligible', 'own', 100 + (i - 125) / 2, 'CZK', 100, CURDATE() FROM s");
+    $payload = allstat_share_build($pdo, [], ['domain_id' => 1, 'view_source_id' => 51, 'start_date' => $day(6), 'end_date' => $day(0), 'granularity' => 'day']);
+    check(count($sec('100 nejdražších')['rows']) === 100 && $sec('100 nejlevnějších')['rows'][0][1] === 'C1', 'nad 200 produktů oba konce srovnání cen');
+    $pdo->exec("DELETE FROM gmc_products WHERE product_key LIKE 'C%' AND title LIKE 'Cena %'");
+
     echo "Smazání napojení\n";
     $pdo->exec('DELETE FROM domain_sources WHERE id = 51');
     $pdo->exec("DELETE FROM allstat_settings WHERE setting_key = 'storage.last_maintenance_date'");
