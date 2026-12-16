@@ -191,10 +191,49 @@ function allstat_gmc_price(mixed $price): ?array
     return [(float) $price['amountMicros'] / 1000000, $currency];
 }
 
+/**
+ * Stáhne celou sestavu do dočasného úložiště (nad 8 MB na disk). Transakce se otevírá až potom, aby čekání na Google
+ * nedrželo zámky v databázi.
+ *
+ * @return array{0: resource, 1: int} úložiště a počet řádků
+ */
+function allstat_gmc_spool(string $token, string $accountId, string $view, string $query, int $pageSize = 5000): array
+{
+    $file = fopen('php://temp/maxmemory:8388608', 'w+b');
+    if ($file === false) {
+        throw new RuntimeException('Merchant API: nejde otevřít dočasné úložiště.');
+    }
+    $count = 0;
+    allstat_gmc_report($token, $accountId, $view, $query, $pageSize, static function (array $row) use ($file, &$count): void {
+        $line = json_encode($row, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR) . "\n";
+        if (fwrite($file, $line) !== strlen($line)) {
+            throw new RuntimeException('Merchant API: nejde zapsat do dočasného úložiště.');
+        }
+        $count++;
+    });
+
+    return [$file, $count];
+}
+
+/** @param resource $file úložiště z allstat_gmc_spool() */
+function allstat_gmc_replay($file, callable $onRow): void
+{
+    rewind($file);
+    while (($line = fgets($file)) !== false) {
+        $onRow(json_decode($line, true, 512, JSON_THROW_ON_ERROR));
+    }
+    fclose($file);
+}
+
 function allstat_engine_google_merchant(PDO $pdo, array $config, array $connection, string $token, string $startDate, string $endDate, array $recipe): array
 {
     $accountId = allstat_gmc_require_account($connection);
     $today = (new DateTimeImmutable('today'))->format('Y-m-d');
+    try {
+        // Mezi dotazy do databáze se čeká na Google; hosting s krátkým limitem by spojení mezitím zavřel.
+        $pdo->exec('SET SESSION wait_timeout = 900');
+    } catch (Throwable) {
+    }
     try {
         $perf = allstat_gmc_sync_performance($pdo, $connection, $token, $accountId, $startDate, $endDate);
     } catch (AllstatGmcHttp $e) {
@@ -210,8 +249,8 @@ function allstat_engine_google_merchant(PDO $pdo, array $config, array $connecti
         : 'žádná data výkonu';
     $rows = $perf['rows'];
 
-    // Stav feedu platí pro teď, do minulých měsíců při stahování historie nepatří.
-    if ($endDate >= $today) {
+    // Stav feedu platí pro teď, do minulých měsíců nepatří. Poslední krok „Stáhnout historii“ končí včerejškem.
+    if ($endDate >= (new DateTimeImmutable($today))->modify('-1 day')->format('Y-m-d')) {
         try {
             $feed = allstat_gmc_sync_feed($pdo, $connection, $token, $accountId, $today);
             $rows += $feed['products'];
@@ -294,7 +333,22 @@ function allstat_gmc_sync_performance(PDO $pdo, array $connection, string $token
     $domainId = (int) $connection['domain_id'];
     $sourceId = (int) $connection['source_id'];
     $connectionId = (int) $connection['id'];
-    $earlier = allstat_fetch_one($pdo, "SELECT 1 AS x FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_key = 'clicks' AND dimension = '' AND metric_date < ? LIMIT 1", [$domainId, $connectionId, $startDate]);
+    // Když jedna ze sestav přijde prázdná, ačkoli za období už čísla máme, platí dál ta uložená.
+    $keep = static function (array $keys) use ($pdo, $domainId, $connectionId, $startDate, $endDate, $add): bool {
+        $rows = allstat_fetch_all($pdo, "SELECT metric_date, metric_key, metric_value FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND dimension = ''
+            AND metric_date BETWEEN ? AND ? AND metric_value <> 0 AND metric_key IN (" . implode(', ', array_fill(0, count($keys), '?')) . ')', [$domainId, $connectionId, $startDate, $endDate, ...$keys]);
+        foreach ($rows as $r) {
+            $add((string) $r['metric_date'], (string) $r['metric_key'], (float) $r['metric_value']);
+            if ($r['metric_key'] === $keys[0]) { $add((string) $r['metric_date'], 'clicks', (float) $r['metric_value']); }
+        }
+
+        return $rows !== [];
+    };
+    $keepProducts = $totals === [] && $keep(['product_clicks', 'impressions', 'conversions']);
+    if ($store === []) { $keep(['store_clicks', 'store_impressions']); }
+    // U starých měsíců může Google držet jen konec období: dny před prvním vráceným dnem se nepřepisují nulou.
+    $recent = $endDate >= (new DateTimeImmutable('today'))->modify('-90 days')->format('Y-m-d');
+    $earlier = $recent ? allstat_fetch_one($pdo, "SELECT 1 AS x FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_key = 'clicks' AND dimension = '' AND metric_date < ? LIMIT 1", [$domainId, $connectionId, $startDate]) : null;
     $from = $earlier ? $startDate : min(array_keys($days));
     $to = max(array_keys($days));
     $written = 0;
@@ -302,9 +356,11 @@ function allstat_gmc_sync_performance(PDO $pdo, array $connection, string $token
     $clicksTotal = 0.0;
     $pdo->beginTransaction();
     try {
-        $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date BETWEEN ? AND ?
-            AND metric_key IN ('clicks_method', 'impressions_method', 'clicks_country', 'impressions_country', 'conversion_value_currency')")
-            ->execute([$domainId, $connectionId, $from, $to]);
+        if (!$keepProducts) {
+            $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date BETWEEN ? AND ?
+                AND metric_key IN ('clicks_method', 'impressions_method', 'clicks_country', 'impressions_country', 'conversion_value_currency')")
+                ->execute([$domainId, $connectionId, $from, $to]);
+        }
         $stmt = allstat_pm_statement($pdo);
         for ($day = new DateTimeImmutable($from); ($date = $day->format('Y-m-d')) <= $to; $day = $day->modify('+1 day')) {
             $dayCount++;
@@ -330,7 +386,7 @@ function allstat_gmc_sync_performance(PDO $pdo, array $connection, string $token
     $note = '';
     $productRows = 0;
     try {
-        $productRows = allstat_gmc_sync_product_days($pdo, $domainId, $connectionId, $token, $accountId, $from, $to);
+        $productRows = $keepProducts ? 0 : allstat_gmc_sync_product_days($pdo, $domainId, $connectionId, $token, $accountId, $from, $to);
     } catch (Throwable $e) {
         $note = '; výkon produktů se nestáhl: ' . mb_substr($e->getMessage(), 0, 90);
     }
@@ -360,12 +416,13 @@ function allstat_gmc_sync_product_days(PDO $pdo, int $domainId, int $connectionI
         allstat_gmc_insert_rows($pdo, 'INSERT INTO gmc_product_daily (domain_id, connection_id, metric_date, offer_id, title, marketing_method, currency, clicks, impressions, conversions, conversion_value) VALUES ', $rows,
             ' ON DUPLICATE KEY UPDATE clicks = clicks + VALUES(clicks), impressions = impressions + VALUES(impressions), conversions = conversions + VALUES(conversions), conversion_value = conversion_value + VALUES(conversion_value)');
     };
+    [$file] = allstat_gmc_spool($token, $accountId, 'productPerformanceView', 'SELECT date, marketing_method, offer_id, title, clicks, impressions, conversions, conversion_value FROM product_performance_view'
+        . " WHERE date BETWEEN '" . $from . "' AND '" . $to . "' ORDER BY date");
     $pdo->beginTransaction();
     try {
-        $pdo->prepare('DELETE FROM gmc_product_daily WHERE connection_id = ? AND metric_date BETWEEN ? AND ?')->execute([$connectionId, $from, $to]);
-        allstat_gmc_report($token, $accountId, 'productPerformanceView', 'SELECT date, marketing_method, offer_id, title, clicks, impressions, conversions, conversion_value FROM product_performance_view'
-            . " WHERE date BETWEEN '" . $from . "' AND '" . $to . "' ORDER BY date", 5000,
-            static function (array $r) use (&$products, &$current, $flush, $num, $from, $to): void {
+        $delete = $pdo->prepare('DELETE FROM gmc_product_daily WHERE connection_id = ? AND metric_date BETWEEN ? AND ?');
+        $delete->execute([$connectionId, $from, $to]);
+        allstat_gmc_replay($file, static function (array $r) use (&$products, &$current, $flush, $num, $from, $to): void {
                 $date = allstat_gmc_date($r['date'] ?? null);
                 $offer = mb_substr(trim((string) ($r['offerId'] ?? '')), 0, 100);
                 if ($date < $from || $date > $to || $offer === '') { return; }
@@ -387,6 +444,9 @@ function allstat_gmc_sync_product_days(PDO $pdo, int $domainId, int $connectionI
                 $products[$key] = $row;
             });
         $flush();
+        if ($written === 0 && $delete->rowCount() > 0) {
+            throw new RuntimeException('Google vrátil prázdný seznam, zůstávají uložené řádky.');
+        }
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
@@ -611,12 +671,13 @@ function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, strin
     };
     $counts['feed_source_known'] = $sourceKnown ? 1 : 0;
 
+    [$file] = allstat_gmc_spool($token, $accountId, 'productView', 'SELECT id, offer_id, feed_label, language_code, title, price, availability, expiration_date, aggregated_reporting_context_status, item_issues FROM product_view', 2000);
     $pdo->beginTransaction();
     try {
         $delete = $pdo->prepare('DELETE FROM gmc_products WHERE connection_id = ?');
         $delete->execute([$connectionId]);
         $hadProducts = $delete->rowCount() > 0;
-        allstat_gmc_report($token, $accountId, 'productView', 'SELECT id, offer_id, feed_label, language_code, title, price, availability, expiration_date, aggregated_reporting_context_status, item_issues FROM product_view', 2000, $onProduct);
+        allstat_gmc_replay($file, $onProduct);
         $flush();
         if ($seen === [] && $hadProducts) {
             throw new RuntimeException('Google vrátil prázdný seznam produktů, zůstává poslední známý stav.');

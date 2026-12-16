@@ -242,6 +242,18 @@ try {
     $r = $run($day(6), $day(0));
     check($val($day(2), 'store_clicks') === 9.0 && str_contains($r['summary'], 'výkon produktů se nestáhl') && (int) $pdo->query('SELECT COUNT(*) FROM gmc_product_daily')->fetchColumn() === $rowsBefore, 'selhání produktů nezahodí denní součty ani dřívější produkty');
     $api['products_fail'] = false;
+    $pdo->exec("UPDATE provider_metrics_daily SET metric_value = 70 WHERE metric_key = 'product_clicks' AND dimension = '' AND metric_date = '" . $day(2) . "'");
+    $splitRows = (int) $pdo->query("SELECT COUNT(*) FROM provider_metrics_daily WHERE metric_key = 'clicks_method'")->fetchColumn();
+    $api['perf'] = [];
+    $run($day(6), $day(0));
+    check($val($day(2), 'product_clicks') === 70.0 && $val($day(2), 'clicks') === 79.0 && (int) $pdo->query('SELECT COUNT(*) FROM gmc_product_daily')->fetchColumn() === $rowsBefore
+        && (int) $pdo->query("SELECT COUNT(*) FROM provider_metrics_daily WHERE metric_key = 'clicks_method'")->fetchColumn() === $splitRows, 'prázdná jen sestava produktů: uložená čísla produktů zůstanou, e-shop se obnoví');
+    $pdo->exec("INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, dimension, metric_value) SELECT domain_id, source_id, connection_id, '" . $day(200) . "', metric_key, dimension, 33 FROM provider_metrics_daily WHERE metric_key IN ('clicks', 'store_clicks') AND dimension = '' AND metric_date = '" . $day(2) . "'");
+    $pdo->exec("INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, dimension, metric_value) SELECT domain_id, source_id, connection_id, '" . $day(220) . "', metric_key, dimension, 1 FROM provider_metrics_daily WHERE metric_key = 'clicks' AND dimension = '' AND metric_date = '" . $day(2) . "'");
+    $api['store'] = [['date' => $gd($day(190)), 'clicks' => '5', 'impressions' => '50']];
+    $run($day(210), $day(181));
+    check($val($day(200), 'clicks') === 33.0 && $val($day(190), 'clicks') === 5.0, 'starý měsíc jen s koncem období nepřepíše dřívější dny nulou');
+    $pdo->exec("DELETE FROM provider_metrics_daily WHERE metric_date < '" . $day(150) . "'");
     $api['perf'] = $api['store'] = [];
     $r = $run($day(300), $day(271));
     check($r['rows'] === 0 && $val($day(280), 'clicks') === null, 'měsíc bez dat se nevyplní nulami');
