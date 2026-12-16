@@ -478,8 +478,8 @@
             "h": "12177e5cc2c9719fd0b1eb55df67bced4039c7e517bff133086d312a7addcafa"
         },
         "lib/google-merchant.php": {
-            "s": 54020,
-            "h": "4bf10b9bc18c24351e3f5fe05ff2a84f1bcab86678efd4783d05b7cade65c0f9"
+            "s": 60187,
+            "h": "f8fd4e29810704c7cd896b2ab783c76f3a58c4c5b2d3c12aa1d5d5664fd8364c"
         },
         "lib/growth.php": {
             "s": 41106,
@@ -522,8 +522,8 @@
             "h": "fbcb826423c194bcea19bb46bf3507a73f527f0934dc64b9d9781bcbfd629ad1"
         },
         "lib/mcp-tools.php": {
-            "s": 192765,
-            "h": "eef3928fb32c8df7e755a039d57243d00468bb1aee79fed462f9600bc15fe076"
+            "s": 192959,
+            "h": "ce56bf3b8edb27c3f0a4cb1da5121c117d234e5872efd63f880878d162b4d6aa"
         },
         "lib/meta-connect.php": {
             "s": 12187,
@@ -570,8 +570,8 @@
             "h": "0790111a952434e5f879c7fe29b54b891f3ec8af814ac35a55a0a32e62727596"
         },
         "lib/share.php": {
-            "s": 192890,
-            "h": "ef028acdff3036fbd42819f2f7846cd38089a6df3fbcea789582d70ae287238b"
+            "s": 200064,
+            "h": "d8a59cfb1787425eeff3da237ccbbbc9ae0fda3fd3d22f4aaac998a5626d0990"
         },
         "lib/sites.php": {
             "s": 10088,
