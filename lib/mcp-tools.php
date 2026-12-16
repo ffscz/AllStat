@@ -1522,6 +1522,8 @@ function allstat_mcp_tool_get_report(PDO $pdo, array $config, array $a): array
         'start_date' => $start,
         'end_date' => $end,
         'granularity' => $granularity,
+        // Dlouhé seznamy položek podle místa ve výstupu, ať se report vejde i s pokyny a nadpisy řeknou, kolik chybí.
+        'list_limit' => max(20, min(200, intdiv($maxChars, 1200))),
     ]);
     $payload = allstat_mcp_tool_sanitize_report(allstat_mcp_tool_cap_report_lists($payload, 200));
 

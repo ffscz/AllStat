@@ -799,8 +799,8 @@ function allstat_get_gmc_values(PDO $pdo, int $connectionId, string $start, stri
     return isset($out[$main]) ? [$main => $out[$main]] + $out : $out;
 }
 
-/** Produkty podle kliknutí za období; stav z posledního snímku feedu (nejhorší ze všech trhů, kde produkt je). */
-function allstat_get_gmc_top_products(PDO $pdo, int $connectionId, string $start, string $end, int $limit = 20): array
+/** Produkty podle kliknutí za období ($withResult = jen s kliknutím nebo konverzí); stav z posledního snímku feedu (nejhorší ze všech trhů, kde produkt je). */
+function allstat_get_gmc_top_products(PDO $pdo, int $connectionId, string $start, string $end, int $limit = 20, bool $withResult = false): array
 {
     $currency = allstat_gmc_main_currency($pdo, $connectionId);
     try {
@@ -811,14 +811,18 @@ function allstat_get_gmc_top_products(PDO $pdo, int $connectionId, string $start
                    SUM(CASE WHEN currency = ? THEN conversion_value ELSE 0 END) AS conversion_value
             FROM gmc_product_daily
             WHERE connection_id = ? AND metric_date BETWEEN ? AND ?
-            GROUP BY offer_id ORDER BY clicks DESC, impressions DESC, offer_id ASC LIMIT " . max(1, min(200, $limit)), [$currency, $connectionId, $start, $end]);
+            GROUP BY offer_id" . ($withResult ? ' HAVING SUM(clicks) > 0 OR SUM(conversions) > 0 OR SUM(conversion_value) > 0' : '') . "
+            ORDER BY SUM(clicks) DESC, SUM(conversions) DESC, SUM(impressions) DESC, offer_id ASC LIMIT " . max(1, min(200, $limit)), [$currency, $connectionId, $start, $end]);
         $status = [];
+        $offer = [];
         if ($rows) {
             $offers = array_map(static fn (array $r): string => (string) $r['offer_id'], $rows);
             $rank = array_flip(['eligible', 'limited', 'pending', 'disapproved']);
-            foreach (allstat_fetch_all($pdo, "SELECT offer_id, status FROM gmc_products WHERE connection_id = ? AND source_kind <> 'found' AND offer_id IN (" . implode(',', array_fill(0, count($offers), '?')) . ')', [$connectionId, ...$offers]) as $s) {
-                $offer = (string) $s['offer_id'];
-                if (!isset($status[$offer]) || ($rank[(string) $s['status']] ?? 0) > ($rank[$status[$offer]] ?? 0)) { $status[$offer] = (string) $s['status']; }
+            foreach (allstat_fetch_all($pdo, "SELECT offer_id, status, availability, price, currency FROM gmc_products WHERE connection_id = ? AND source_kind <> 'found' AND offer_id IN (" . implode(',', array_fill(0, count($offers), '?')) . ') ORDER BY feed_label ASC, product_key ASC', [$connectionId, ...$offers]) as $s) {
+                $id = (string) $s['offer_id'];
+                if (!isset($status[$id]) || ($rank[(string) $s['status']] ?? 0) > ($rank[$status[$id]] ?? 0)) { $status[$id] = (string) $s['status']; }
+                $offer[$id]['availability'][(string) $s['availability']] = true;
+                if ($s['price'] !== null) { $offer[$id]['prices'][(float) $s['price'] . ' ' . $s['currency']] = [(float) $s['price'], (string) $s['currency']]; }
             }
         }
     } catch (Throwable) {
@@ -834,6 +838,8 @@ function allstat_get_gmc_top_products(PDO $pdo, int $connectionId, string $start
         'conversion_value' => (float) $r['conversion_value'],
         'currency' => $currency,
         'status' => $status[(string) $r['offer_id']] ?? '',
+        'availability' => array_keys($offer[(string) $r['offer_id']]['availability'] ?? []),
+        'prices' => array_values($offer[(string) $r['offer_id']]['prices'] ?? []),
     ], $rows);
 }
 
@@ -940,8 +946,8 @@ function allstat_get_gmc_markets(PDO $pdo, int $connectionId): array
 }
 
 /**
- * Součty výkonu za období a za stejně dlouhé období před ním. Konec se posune na poslední den, který Google dodal,
- * aby chybějící dny nevypadaly jako pokles. null = za období data nejsou, previous = null, když historie předchozí období nepokrývá.
+ * Součty výkonu za období a za srovnávací období (allstat_previous_range jako všude v AllStatu). Dny, které Google na konci
+ * období ještě nedodal, se vynechají i ve srovnávacím, aby nevypadaly jako pokles a seděly dny v týdnu. null = za období data nejsou, previous = null, když historie předchozí období nepokrývá.
  *
  * @return array{start: string, end: string, prevStart: string, prevEnd: string, current: array<string, float>, previous: array<string, float>|null}|null
  */
@@ -960,8 +966,10 @@ function allstat_get_gmc_period_totals(PDO $pdo, int $connectionId, string $star
         if (empty($range['last_day'])) { return null; }
         $last = (string) $range['last_day'];
         $days = (int) (new DateTimeImmutable($start))->diff(new DateTimeImmutable($last))->days + 1;
-        $prevEnd = (new DateTimeImmutable($start))->modify('-1 day')->format('Y-m-d');
-        $prevStart = (new DateTimeImmutable($start))->modify('-' . $days . ' days')->format('Y-m-d');
+        [$prevStart, $prevEnd] = allstat_previous_range($start, $end);
+        if ($last < $end) {
+            $prevEnd = min($prevEnd, (new DateTimeImmutable($prevStart))->modify('+' . ($days - 1) . ' days')->format('Y-m-d'));
+        }
 
         return ['start' => $start, 'end' => $last, 'prevStart' => $prevStart, 'prevEnd' => $prevEnd, 'current' => $sums($start, $last),
             'previous' => (string) $range['first_day'] <= $prevStart ? $sums($prevStart, $prevEnd) : null];
