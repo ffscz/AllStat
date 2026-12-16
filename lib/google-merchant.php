@@ -1,0 +1,919 @@
+<?php
+
+/**
+ * Google Merchant Center (Merchant API v1), jen čtení.
+ *
+ * - Výkon po dnech: kliknutí a zobrazení produktů (product_performance_view) a odkazů na e-shop
+ *   (non_product_performance_view). clicks = obojí dohromady, stejně jako „Kliknutí“ v Merchant Center.
+ * - Zdraví feedu: denní snímek počtů produktů podle stavu a problému. Zpětně ho Google nedává, proto se ukládá
+ *   jen při synchronizaci, která zasahuje do dneška. Produkty z vlastních zdrojů (feed_*, issue_*) a produkty,
+ *   které Google našel na webu sám (found_*), se počítají zvlášť.
+ * - Cena proti trhu jen u účtů, kterým ji Google dává.
+ *
+ * Scope https://www.googleapis.com/auth/content variantu jen pro čtení nemá, proto všechna volání jdou přes
+ * allstat_gmc_request() s pevným seznamem čtecích adres. Registraci projektu Google Cloud v Merchant Center
+ * (zápis do účtu) AllStat nedělá, jen pozná, že chybí.
+ *
+ * Kliknutí odsud se nesčítají se Search Console ani s GA4: stejnou návštěvu vidí všechny tři zdroje.
+ */
+
+const ALLSTAT_GMC_BASE = 'https://merchantapi.googleapis.com';
+/** Google pluginy pro WooCommerce posílají produkt znovu asi 4 dny před vypršením: méně dní znamená, že odeslání selhává. */
+const ALLSTAT_GMC_EXPIRING_DAYS = 3;
+/** Pojistka proti nekonečnému stránkování, ne limit velikosti e-shopu (řádky se zpracovávají po stránkách). */
+const ALLSTAT_GMC_MAX_PAGES = 2000;
+/** Stav produktu v API => klíč denního snímku (s předponou feed_ nebo found_). */
+const ALLSTAT_GMC_STATUSES = [
+    'ELIGIBLE' => 'eligible',
+    'ELIGIBLE_LIMITED' => 'limited',
+    'PENDING' => 'pending',
+    'NOT_ELIGIBLE_OR_DISAPPROVED' => 'disapproved',
+];
+const ALLSTAT_GMC_SEVERITIES = ['DISAPPROVED' => 'disapproved', 'DEMOTED' => 'demoted', 'PENDING' => 'pending'];
+const ALLSTAT_GMC_METHODS = ['ORGANIC', 'ADS', 'AFFILIATE'];
+
+final class AllstatGmcHttp extends RuntimeException {}
+
+/** Smí AllStat tohle volání udělat? Jen čtecí metody Merchant API, které synchronizace a test potřebují. */
+function allstat_gmc_call_allowed(string $method, string $path): bool
+{
+    $allowed = [
+        'POST' => ['#^/reports/v1/accounts/\d+/reports:search$#D'],
+        'GET' => [
+            '#^/accounts/v1/accounts/\d+$#D',
+            '#^/accounts/v1/accounts:getAccountForGcpRegistration$#D',
+            '#^/products/v1/accounts/\d+/products$#D',
+            '#^/datasources/v1/accounts/\d+/dataSources$#D',
+        ],
+    ];
+    foreach ($allowed[$method] ?? [] as $pattern) {
+        if (preg_match($pattern, $path)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/** Jediné místo, odkud se volá Merchant API. Volání mimo seznam odmítne dřív, než odejde ze serveru. */
+function allstat_gmc_request(string $method, string $path, string $token, array $query = [], ?array $body = null): array
+{
+    if (!allstat_gmc_call_allowed($method, $path)) {
+        throw new LogicException('Merchant API: volání ' . $method . ' ' . $path . ' není povolené, AllStat z Merchant Center jen čte.');
+    }
+    $headers = ['Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json'];
+    if ($body !== null) {
+        $headers['Content-Type'] = 'application/json';
+    }
+    $url = ALLSTAT_GMC_BASE . $path . ($query ? '?' . http_build_query($query) : '');
+    $json = $body !== null ? (string) json_encode($body, JSON_UNESCAPED_UNICODE) : null;
+    $resp = allstat_http_request($method, $url, $headers, $json, 60, false);
+    if ((int) $resp['status'] === 0 || (int) $resp['status'] >= 500) {
+        usleep(1500000);
+        $resp = allstat_http_request($method, $url, $headers, $json, 60, false);
+    }
+
+    return $resp;
+}
+
+/** Je projekt Google Cloud, kterým se AllStat přihlašuje, zaregistrovaný v Merchant Center? null = nejde zjistit. */
+function allstat_gmc_is_registered(string $token): ?bool
+{
+    $resp = allstat_gmc_request('GET', '/accounts/v1/accounts:getAccountForGcpRegistration', $token);
+    $status = (int) $resp['status'];
+
+    return match (true) {
+        $status === 200 => preg_match('#^accounts/\d+$#', (string) ($resp['json']['name'] ?? '')) === 1,
+        in_array($status, [400, 401, 404], true) => false,
+        default => null,
+    };
+}
+
+function allstat_gmc_error(array $resp, string $token): string
+{
+    $status = (int) ($resp['status'] ?? 0);
+    $message = trim((string) ($resp['json']['error']['message'] ?? mb_substr((string) ($resp['body'] ?? ''), 0, 160)));
+    $lower = strtolower($message . ' ' . json_encode($resp['json']['error']['details'] ?? null));
+
+    if ($status === 0) {
+        return 'Google Merchant Center: Google neodpověděl. ' . (string) ($resp['error'] ?? '');
+    }
+    if (str_contains($lower, 'has not been used') || str_contains($lower, 'service_disabled') || str_contains($lower, 'accessnotconfigured')) {
+        return 'Google Merchant Center: v projektu Google Cloud není povolené „Merchant API“. Povol ho a zkus to znovu.';
+    }
+    if (str_contains($lower, 'invalid authentication credentials')) {
+        return 'Google Merchant Center: přihlášení vypršelo, spusť OAuth znovu.';
+    }
+    if (str_contains($lower, 'insufficient authentication scopes')) {
+        return 'Google Merchant Center: přihlášení nemá oprávnění k Merchant Center. Spusť OAuth znovu a přístup potvrď.';
+    }
+    if ($status === 429 || str_contains($lower, 'quota/')) {
+        return 'Google Merchant Center: vyčerpaný limit volání Merchant API, zkus to později.';
+    }
+    if (in_array($status, [401, 403], true)) {
+        if (allstat_gmc_is_registered($token) === false) {
+            return 'Google Merchant Center: projekt Google Cloud není zaregistrovaný v Merchant Center (HTTP ' . $status . '). Registraci dělá jednou správce účtu, postup je v návodu u napojení.';
+        }
+
+        return 'Google Merchant Center: přihlášený Google účet nemá k účtu Merchant Center přístup, nebo mu chybí role „Přehled výkonu“ (HTTP ' . $status . '). Když role sedí, ověř registraci projektu podle návodu.' . ($message !== '' ? ' ' . $message : '');
+    }
+    if ($status === 404) {
+        return 'Google Merchant Center: účet s tímto ID neexistuje nebo k němu přihlášený Google účet nemá přístup.';
+    }
+
+    return 'Merchant API HTTP ' . $status . ($message !== '' ? ': ' . $message : '');
+}
+
+/** „accounts/123“, „123-456“ i „123“ → „123“; jinak ''. */
+function allstat_gmc_account_id(string $raw): string
+{
+    $id = preg_replace('#^accounts/|[\s-]#', '', trim($raw)) ?? '';
+
+    return ctype_digit($id) ? $id : '';
+}
+
+function allstat_gmc_require_account(array $connection): string
+{
+    $id = allstat_gmc_account_id((string) ($connection['property_id'] ?? ''));
+    if ($id === '') {
+        throw new RuntimeException('Google Merchant Center: chybí Merchant Center ID (číslo vpravo nahoře v Merchant Center). Doplň ho do napojení.');
+    }
+
+    return $id;
+}
+
+/**
+ * Všechny řádky dotazu MCQL z jednoho pohledu. Neúplný výsledek se nevrací, vyhodí výjimku. S $onRow se řádky
+ * předávají po jednom a nedrží se v paměti (produkty velkého e-shopu by se do ní nevešly), vrací se [].
+ */
+function allstat_gmc_report(string $token, string $accountId, string $view, string $query, int $pageSize = 5000, ?callable $onRow = null): array
+{
+    $rows = [];
+    $onRow ??= static function (array $row) use (&$rows): void { $rows[] = $row; };
+    $pageToken = '';
+    for ($page = 0; $page < ALLSTAT_GMC_MAX_PAGES; $page++) {
+        $body = ['query' => $query, 'pageSize' => $pageSize] + ($pageToken !== '' ? ['pageToken' => $pageToken] : []);
+        $resp = allstat_gmc_request('POST', '/reports/v1/accounts/' . $accountId . '/reports:search', $token, [], $body);
+        if ((int) $resp['status'] !== 200 || !is_array($resp['json'] ?? null)) {
+            throw new AllstatGmcHttp(allstat_gmc_error($resp, $token), (int) $resp['status']);
+        }
+        foreach ($resp['json']['results'] ?? [] as $result) {
+            if (is_array($result[$view] ?? null)) {
+                $onRow($result[$view]);
+            }
+        }
+        $pageToken = (string) ($resp['json']['nextPageToken'] ?? '');
+        if ($pageToken === '') {
+            return $rows;
+        }
+    }
+    throw new RuntimeException('Merchant API: výsledek má víc než ' . ALLSTAT_GMC_MAX_PAGES . ' stránek, data by byla neúplná.');
+}
+
+/** Datum z API ({year, month, day}) jako Y-m-d, jinak ''. */
+function allstat_gmc_date(mixed $date): string
+{
+    if (!is_array($date) || !checkdate((int) ($date['month'] ?? 0), (int) ($date['day'] ?? 0), (int) ($date['year'] ?? 0))) {
+        return '';
+    }
+
+    return sprintf('%04d-%02d-%02d', $date['year'], $date['month'], $date['day']);
+}
+
+/** @return array{0: float, 1: string}|null částka a měna; bez měny (řádek, který cenu nenese) null */
+function allstat_gmc_price(mixed $price): ?array
+{
+    $currency = is_array($price) ? strtoupper((string) ($price['currencyCode'] ?? '')) : '';
+    if (!preg_match('/^[A-Z]{3}$/', $currency) || !is_numeric($price['amountMicros'] ?? null)) {
+        return null;
+    }
+
+    return [(float) $price['amountMicros'] / 1000000, $currency];
+}
+
+function allstat_engine_google_merchant(PDO $pdo, array $config, array $connection, string $token, string $startDate, string $endDate, array $recipe): array
+{
+    $accountId = allstat_gmc_require_account($connection);
+    $today = (new DateTimeImmutable('today'))->format('Y-m-d');
+    try {
+        $perf = allstat_gmc_sync_performance($pdo, $connection, $token, $accountId, $startDate, $endDate);
+    } catch (AllstatGmcHttp $e) {
+        // Starší měsíc, než jaký Google drží, nesmí zastavit „Stáhnout historii“ hned na prvním kroku.
+        if ($e->getCode() !== 400 || $endDate >= (new DateTimeImmutable($today))->modify('-90 days')->format('Y-m-d')) {
+            throw $e;
+        }
+
+        return ['rows' => 0, 'summary' => sprintf('%s → %s přeskočeno, Google data za období nevrátil (%s)', $startDate, $endDate, mb_substr($e->getMessage(), 0, 90))];
+    }
+    $summary = $perf['rows'] > 0
+        ? sprintf('%d kliknutí, %d dní, %d řádků produktů%s', $perf['clicks'], $perf['days'], $perf['products'], $perf['note'])
+        : 'žádná data výkonu';
+    $rows = $perf['rows'];
+
+    // Stav feedu platí pro teď, do minulých měsíců při stahování historie nepatří.
+    if ($endDate >= $today) {
+        try {
+            $feed = allstat_gmc_sync_feed($pdo, $connection, $token, $accountId, $today);
+            $rows += $feed['products'];
+            $summary .= sprintf('; feed %d produktů, %d neschválených%s', $feed['products'], $feed['disapproved'], $feed['note']);
+        } catch (Throwable $e) {
+            if ($perf['rows'] === 0) {
+                throw $e;
+            }
+            $summary .= '; stav feedu se nestáhl: ' . mb_substr($e->getMessage(), 0, 110);
+        }
+    }
+
+    return ['rows' => $rows, 'summary' => $summary . sprintf(' (%s → %s)', $startDate, $endDate)];
+}
+
+/**
+ * Výkon po dnech. Google vrací jen dny a kombinace s nenulovým číslem, proto se den bez řádku doplní nulou,
+ * ale jen mezi prvním a posledním dnem, kde data jsou: novější dny Google ještě nemusel dopočítat.
+ *
+ * Denní součty a výkon produktů se ukládají zvlášť: když se nestáhnou produkty, součty platí a poznámka to řekne.
+ *
+ * @return array{rows: int, clicks: int, days: int, products: int, note: string}
+ */
+function allstat_gmc_sync_performance(PDO $pdo, array $connection, string $token, string $accountId, string $startDate, string $endDate): array
+{
+    foreach ([$startDate, $endDate] as $d) {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/D', $d)) {
+            throw new InvalidArgumentException('Merchant API: neplatné datum období.');
+        }
+    }
+    $where = " WHERE date BETWEEN '" . $startDate . "' AND '" . $endDate . "'";
+    $metrics = 'clicks, impressions, conversions, conversion_value';
+    $totals = allstat_gmc_report($token, $accountId, 'productPerformanceView', 'SELECT date, marketing_method, customer_country_code, ' . $metrics . ' FROM product_performance_view' . $where);
+    $store = allstat_gmc_report($token, $accountId, 'nonProductPerformanceView', 'SELECT date, clicks, impressions FROM non_product_performance_view' . $where);
+
+    $days = [];
+    $split = [];
+    $num = static fn (mixed $v): float => is_numeric($v) ? (float) $v : 0.0;
+    $inRange = static fn (string $d): bool => $d >= $startDate && $d <= $endDate;
+    $add = static function (string $date, string $key, float $value, string $dimension = '') use (&$days, &$split): void {
+        if ($dimension === '') {
+            $days[$date][$key] = ($days[$date][$key] ?? 0.0) + $value;
+        } elseif ($value != 0.0) {
+            $split[$date][$key][$dimension] = ($split[$date][$key][$dimension] ?? 0.0) + $value;
+        }
+    };
+    foreach ($totals as $r) {
+        $date = allstat_gmc_date($r['date'] ?? null);
+        if (!$inRange($date)) { continue; }
+        $method = (string) ($r['marketingMethod'] ?? '') ?: 'UNKNOWN';
+        $country = strtoupper((string) ($r['customerCountryCode'] ?? '')) ?: 'ZZ';
+        $clicks = $num($r['clicks'] ?? 0);
+        $impressions = $num($r['impressions'] ?? 0);
+        $add($date, 'product_clicks', $clicks);
+        $add($date, 'clicks', $clicks);
+        $add($date, 'impressions', $impressions);
+        $add($date, 'conversions', $num($r['conversions'] ?? 0));
+        foreach (['method' => $method, 'country' => $country] as $suffix => $dimension) {
+            $add($date, 'clicks_' . $suffix, $clicks, $dimension);
+            $add($date, 'impressions_' . $suffix, $impressions, $dimension);
+        }
+        $price = allstat_gmc_price($r['conversionValue'] ?? null);
+        if ($price !== null) {
+            $add($date, 'conversion_value_currency', $price[0], $price[1]);
+        }
+    }
+    foreach ($store as $r) {
+        $date = allstat_gmc_date($r['date'] ?? null);
+        if (!$inRange($date)) { continue; }
+        $add($date, 'store_clicks', $num($r['clicks'] ?? 0));
+        $add($date, 'clicks', $num($r['clicks'] ?? 0));
+        $add($date, 'store_impressions', $num($r['impressions'] ?? 0));
+    }
+
+    if ($days === []) {
+        // Prázdná odpověď nerozliší „nic se nestalo“ od „Google data za období nemá“: uložené dny se nemění.
+        return ['rows' => 0, 'clicks' => 0, 'days' => 0, 'products' => 0, 'note' => ''];
+    }
+
+    $domainId = (int) $connection['domain_id'];
+    $sourceId = (int) $connection['source_id'];
+    $connectionId = (int) $connection['id'];
+    $earlier = allstat_fetch_one($pdo, "SELECT 1 AS x FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_key = 'clicks' AND dimension = '' AND metric_date < ? LIMIT 1", [$domainId, $connectionId, $startDate]);
+    $from = $earlier ? $startDate : min(array_keys($days));
+    $to = max(array_keys($days));
+    $written = 0;
+    $dayCount = 0;
+    $clicksTotal = 0.0;
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date BETWEEN ? AND ?
+            AND metric_key IN ('clicks_method', 'impressions_method', 'clicks_country', 'impressions_country', 'conversion_value_currency')")
+            ->execute([$domainId, $connectionId, $from, $to]);
+        $stmt = allstat_pm_statement($pdo);
+        for ($day = new DateTimeImmutable($from); ($date = $day->format('Y-m-d')) <= $to; $day = $day->modify('+1 day')) {
+            $dayCount++;
+            $clicksTotal += $days[$date]['clicks'] ?? 0.0;
+            foreach (['clicks', 'product_clicks', 'store_clicks', 'impressions', 'store_impressions', 'conversions'] as $key) {
+                allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $key, $days[$date][$key] ?? 0.0);
+                $written++;
+            }
+            foreach ($split[$date] ?? [] as $key => $values) {
+                foreach ($values as $dimension => $value) {
+                    allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $key, $value, (string) $dimension);
+                    $written++;
+                }
+            }
+        }
+        allstat_gmc_rebuild_main_value($pdo, $domainId, $sourceId, $connectionId);
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        throw $e;
+    }
+
+    $note = '';
+    $productRows = 0;
+    try {
+        $productRows = allstat_gmc_sync_product_days($pdo, $domainId, $connectionId, $token, $accountId, $from, $to);
+    } catch (Throwable $e) {
+        $note = '; výkon produktů se nestáhl: ' . mb_substr($e->getMessage(), 0, 90);
+    }
+
+    return ['rows' => $written + $productRows, 'clicks' => (int) $clicksTotal, 'days' => $dayCount, 'products' => $productRows, 'note' => $note];
+}
+
+/**
+ * Výkon produktů po dnech. Řádky chodí seřazené podle dne, v paměti je vždy jen jeden den. Nové řádky nahradí
+ * staré najednou; když se něco nestáhne, zůstanou ty původní.
+ */
+function allstat_gmc_sync_product_days(PDO $pdo, int $domainId, int $connectionId, string $token, string $accountId, string $from, string $to): int
+{
+    $num = static fn (mixed $v): float => is_numeric($v) ? (float) $v : 0.0;
+    $written = 0;
+    $current = '';
+    $products = [];
+    $flush = static function () use ($pdo, $domainId, $connectionId, &$products, &$current, &$written): void {
+        $rows = [];
+        foreach ($products as [$offer, $title, $method, $currency, $clicks, $impressions, $conversions, $value]) {
+            if ($clicks + $impressions + $conversions + abs($value) <= 0) { continue; }
+            $rows[] = [$domainId, $connectionId, $current, $offer, $title, $method, $currency, (int) $clicks, (int) $impressions, round($conversions, 2), round($value, 2)];
+        }
+        $products = [];
+        $written += count($rows);
+        // Kdyby Google den rozdělil (řazení se nedodrží), druhá část se k první přičte.
+        allstat_gmc_insert_rows($pdo, 'INSERT INTO gmc_product_daily (domain_id, connection_id, metric_date, offer_id, title, marketing_method, currency, clicks, impressions, conversions, conversion_value) VALUES ', $rows,
+            ' ON DUPLICATE KEY UPDATE clicks = clicks + VALUES(clicks), impressions = impressions + VALUES(impressions), conversions = conversions + VALUES(conversions), conversion_value = conversion_value + VALUES(conversion_value)');
+    };
+    $pdo->beginTransaction();
+    try {
+        $pdo->prepare('DELETE FROM gmc_product_daily WHERE connection_id = ? AND metric_date BETWEEN ? AND ?')->execute([$connectionId, $from, $to]);
+        allstat_gmc_report($token, $accountId, 'productPerformanceView', 'SELECT date, marketing_method, offer_id, title, clicks, impressions, conversions, conversion_value FROM product_performance_view'
+            . " WHERE date BETWEEN '" . $from . "' AND '" . $to . "' ORDER BY date", 5000,
+            static function (array $r) use (&$products, &$current, $flush, $num, $from, $to): void {
+                $date = allstat_gmc_date($r['date'] ?? null);
+                $offer = mb_substr(trim((string) ($r['offerId'] ?? '')), 0, 100);
+                if ($date < $from || $date > $to || $offer === '') { return; }
+                if ($date !== $current) {
+                    $flush();
+                    $current = $date;
+                }
+                $method = mb_substr((string) ($r['marketingMethod'] ?? ''), 0, 20) ?: 'UNKNOWN';
+                $price = allstat_gmc_price($r['conversionValue'] ?? null);
+                // Hodnota konverzí chodí v samostatném řádku za každou měnu; řádek bez měny nese ostatní čísla.
+                $currency = $price[1] ?? '';
+                $key = $offer . "\0" . $method . "\0" . $currency;
+                $row = $products[$key] ?? [$offer, '', $method, $currency, 0.0, 0.0, 0.0, 0.0];
+                $row[1] = trim((string) ($r['title'] ?? '')) !== '' ? mb_substr(trim((string) $r['title']), 0, 255) : $row[1];
+                $row[4] += $num($r['clicks'] ?? 0);
+                $row[5] += $num($r['impressions'] ?? 0);
+                $row[6] += $num($r['conversions'] ?? 0);
+                $row[7] += $price[0] ?? 0.0;
+                $products[$key] = $row;
+            });
+        $flush();
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        throw $e;
+    }
+
+    return $written;
+}
+
+/** Vloží řádky po dávkách jedním příkazem. $head končí „VALUES “, $tail je případné ON DUPLICATE KEY. */
+function allstat_gmc_insert_rows(PDO $pdo, string $head, array $rows, string $tail = ''): void
+{
+    foreach (array_chunk($rows, 500) as $chunk) {
+        $one = '(' . implode(', ', array_fill(0, count($chunk[0]), '?')) . ')';
+        $pdo->prepare($head . implode(', ', array_fill(0, count($chunk), $one)) . $tail)->execute(array_merge(...$chunk));
+    }
+}
+
+/**
+ * Hlavní měna účtu: ta, ve které přišla hodnota konverzí v nejvíc dnech. Částky v různých měnách se nesčítají,
+ * dlaždice a graf ukazují hlavní měnu, ostatní jsou v rozpadu. '' = zatím žádná hodnota konverzí.
+ */
+function allstat_gmc_main_currency(PDO $pdo, int $connectionId): string
+{
+    try {
+        $row = allstat_fetch_one($pdo, "SELECT dimension FROM provider_metrics_daily WHERE connection_id = ? AND metric_key = 'conversion_value_currency' AND dimension <> ''
+            GROUP BY dimension ORDER BY COUNT(*) DESC, dimension ASC LIMIT 1", [$connectionId]);
+    } catch (Throwable) {
+        return '';
+    }
+
+    return (string) ($row['dimension'] ?? '');
+}
+
+/** conversion_value bez dimenze = hodnota v hlavní měně. Počítá se celá znovu, hlavní měna se s přibývajícími daty může změnit. */
+function allstat_gmc_rebuild_main_value(PDO $pdo, int $domainId, int $sourceId, int $connectionId): void
+{
+    $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_key = 'conversion_value' AND dimension = ''")->execute([$domainId, $connectionId]);
+    $currency = allstat_gmc_main_currency($pdo, $connectionId);
+    if ($currency === '') {
+        return;
+    }
+    $rows = allstat_fetch_all($pdo, "SELECT c.metric_date, COALESCE(v.metric_value, 0) AS metric_value
+        FROM provider_metrics_daily c
+        LEFT JOIN provider_metrics_daily v ON v.domain_id = c.domain_id AND v.connection_id = c.connection_id AND v.metric_date = c.metric_date
+            AND v.metric_key = 'conversion_value_currency' AND v.dimension = ?
+        WHERE c.domain_id = ? AND c.connection_id = ? AND c.metric_key = 'clicks' AND c.dimension = ''", [$currency, $domainId, $connectionId]);
+    $stmt = allstat_pm_statement($pdo);
+    foreach ($rows as $r) {
+        allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, (string) $r['metric_date'], 'conversion_value', (float) $r['metric_value']);
+    }
+}
+
+/** Klíč produktu stejný pro sestavu i seznam produktů: jazyk~trh~ID produktu. */
+function allstat_gmc_product_key(string $language, string $feedLabel, string $offerId): string
+{
+    return mb_substr(strtolower($language) . '~' . strtoupper($feedLabel) . '~' . $offerId, 0, 190);
+}
+
+/**
+ * Odkud produkty jsou: [klíč produktu => 'own' | 'found'] (found = Google je našel na webu sám, zdroj AUTOFEED).
+ * Sestava product_view to neříká, proto se čte seznam produktů a zdrojů dat.
+ */
+function allstat_gmc_source_kinds(string $token, string $accountId): array
+{
+    $list = static function (string $path, string $field, string $fields, int $pageSize, callable $onItem) use ($token): void {
+        $pageToken = '';
+        for ($page = 0; $page < ALLSTAT_GMC_MAX_PAGES; $page++) {
+            $query = ['pageSize' => $pageSize, 'fields' => $fields . ',nextPageToken'] + ($pageToken !== '' ? ['pageToken' => $pageToken] : []);
+            $resp = allstat_gmc_request('GET', $path, $token, $query);
+            if ((int) $resp['status'] !== 200 || !is_array($resp['json'] ?? null)) {
+                throw new AllstatGmcHttp(allstat_gmc_error($resp, $token), (int) $resp['status']);
+            }
+            foreach ($resp['json'][$field] ?? [] as $item) {
+                $onItem($item);
+            }
+            $pageToken = (string) ($resp['json']['nextPageToken'] ?? '');
+            if ($pageToken === '') {
+                return;
+            }
+        }
+        throw new RuntimeException('Merchant API: seznam ' . $field . ' je příliš dlouhý.');
+    };
+
+    $inputs = [];
+    $list('/datasources/v1/accounts/' . $accountId . '/dataSources', 'dataSources', 'dataSources(name,input)', 100, static function (array $source) use (&$inputs): void {
+        $inputs[(string) ($source['name'] ?? '')] = (string) ($source['input'] ?? '');
+    });
+    $kinds = [];
+    $list('/products/v1/accounts/' . $accountId . '/products', 'products', 'products(offerId,contentLanguage,feedLabel,dataSource)', 1000, static function (array $product) use (&$kinds, $inputs): void {
+        $key = allstat_gmc_product_key((string) ($product['contentLanguage'] ?? ''), (string) ($product['feedLabel'] ?? ''), (string) ($product['offerId'] ?? ''));
+        $input = $inputs[(string) ($product['dataSource'] ?? '')] ?? '';
+        if ($input === '') { return; }
+        // Stejný produkt z vlastního zdroje i nalezený Googlem patří k vlastním.
+        if (($kinds[$key] ?? '') !== 'own') {
+            $kinds[$key] = $input === 'AUTOFEED' ? 'found' : 'own';
+        }
+    });
+
+    return $kinds;
+}
+
+/** Problémy produktu: [['code', 'attribute', 'severity', 'resolution', 'countries']], stejný problém jen jednou. */
+function allstat_gmc_issues(mixed $raw): array
+{
+    $rank = ['pending' => 1, 'demoted' => 2, 'disapproved' => 3];
+    $out = [];
+    foreach (is_array($raw) ? $raw : [] as $issue) {
+        $code = trim((string) ($issue['type']['code'] ?? ''));
+        $severity = ALLSTAT_GMC_SEVERITIES[(string) ($issue['severity']['aggregatedSeverity'] ?? '')] ?? '';
+        if ($code === '' || $severity === '') { continue; }
+        $attribute = preg_replace('/^n:/', '', (string) ($issue['type']['canonicalAttribute'] ?? '')) ?? '';
+        $countries = [];
+        foreach ($issue['severity']['severityPerReportingContext'] ?? [] as $context) {
+            array_push($countries, ...array_map('strval', $context['disapprovedCountries'] ?? []), ...array_map('strval', $context['demotedCountries'] ?? []));
+        }
+        $key = allstat_gmc_issue_key($code, $attribute);
+        if (isset($out[$key]) && $rank[$out[$key]['severity']] >= $rank[$severity]) { continue; }
+        $out[$key] = [
+            'code' => mb_substr($code, 0, 80),
+            'attribute' => mb_substr($attribute, 0, 38),
+            'severity' => $severity,
+            'resolution' => (string) ($issue['resolution'] ?? ''),
+            'countries' => array_slice(array_values(array_unique($countries)), 0, 20),
+        ];
+    }
+
+    return array_slice($out, 0, 30, true);
+}
+
+function allstat_gmc_issue_key(string $code, string $attribute): string
+{
+    return mb_substr($code, 0, 80) . ($attribute !== '' ? '|' . mb_substr($attribute, 0, 38) : '');
+}
+
+/** Čitelný název problému z kódu Googlu („missing_shipping|shipping“ → „missing shipping (shipping)“). Google překlad přes API sestav nedává. */
+function allstat_gmc_issue_label(string $key): string
+{
+    [$code, $attribute] = array_pad(explode('|', $key, 2), 2, '');
+    $code = str_replace('_', ' ', $code);
+
+    return $code . ($attribute !== '' ? ' (' . str_replace('_', ' ', $attribute) . ')' : '');
+}
+
+/**
+ * Stav feedu: přepíše gmc_products a uloží denní snímek počtů. Když sestava nedojde celá nebo přijde prázdná,
+ * ačkoli produkty dřív byly, nezmění se nic.
+ *
+ * @return array{products: int, disapproved: int, note: string}
+ */
+function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, string $accountId, string $today): array
+{
+    $domainId = (int) $connection['domain_id'];
+    $sourceId = (int) $connection['source_id'];
+    $connectionId = (int) $connection['id'];
+    $note = '';
+
+    $sourceKnown = true;
+    try {
+        $kinds = allstat_gmc_source_kinds($token, $accountId);
+    } catch (Throwable $e) {
+        $sourceKnown = false;
+        $note .= '; zdroj produktů nezjištěn (' . mb_substr($e->getMessage(), 0, 70) . ')';
+        $kinds = [];
+        foreach (allstat_fetch_all($pdo, "SELECT product_key, source_kind FROM gmc_products WHERE connection_id = ? AND source_kind <> ''", [$connectionId]) as $r) {
+            $kinds[(string) $r['product_key']] = (string) $r['source_kind'];
+        }
+    }
+    $benchmarks = [];
+    try {
+        allstat_gmc_report($token, $accountId, 'priceCompetitivenessProductView', 'SELECT id, report_country_code, price, benchmark_price FROM price_competitiveness_product_view', 5000, static function (array $r) use (&$benchmarks): void {
+            $price = allstat_gmc_price($r['price'] ?? null);
+            $benchmark = allstat_gmc_price($r['benchmarkPrice'] ?? null);
+            if ($price !== null && $benchmark !== null && $price[1] === $benchmark[1] && $benchmark[0] > 0) {
+                $benchmarks[(string) ($r['id'] ?? '')] ??= [$benchmark[0], $benchmark[1], strtoupper((string) ($r['reportCountryCode'] ?? ''))];
+            }
+        });
+    } catch (Throwable) {
+        // Ceny proti trhu Google dává jen některým účtům; bez nich se sekce neukáže.
+    }
+
+    $counts = [];
+    $issueCounts = [];
+    foreach (['feed_', 'found_'] as $prefix) {
+        $counts[$prefix . 'total'] = 0;
+        foreach (ALLSTAT_GMC_STATUSES as $status) { $counts[$prefix . $status] = 0; }
+    }
+    $counts['feed_expiring'] = 0;
+    $expiringUntil = (new DateTimeImmutable($today))->modify('+' . ALLSTAT_GMC_EXPIRING_DAYS . ' days')->format('Y-m-d');
+    $seen = [];
+    $buffer = [];
+    $flush = static function () use ($pdo, &$buffer): void {
+        allstat_gmc_insert_rows($pdo, 'INSERT INTO gmc_products (domain_id, connection_id, product_key, offer_id, language, feed_label, title, status, source_kind, issues_json, availability, expires_on, price, currency, benchmark_price, benchmark_country, checked_on) VALUES ', $buffer);
+        $buffer = [];
+    };
+    $onProduct = static function (array $r) use (&$seen, &$buffer, &$counts, &$issueCounts, $flush, $kinds, $benchmarks, $expiringUntil, $domainId, $connectionId, $today): void {
+        $offer = mb_substr(trim((string) ($r['offerId'] ?? '')), 0, 100);
+        if ($offer === '') { return; }
+        $key = allstat_gmc_product_key((string) ($r['languageCode'] ?? ''), (string) ($r['feedLabel'] ?? ''), $offer);
+        $status = ALLSTAT_GMC_STATUSES[(string) ($r['aggregatedReportingContextStatus'] ?? '')] ?? 'pending';
+        $kind = $kinds[$key] ?? '';
+        $issues = allstat_gmc_issues($r['itemIssues'] ?? null);
+        $expires = allstat_gmc_date($r['expirationDate'] ?? null);
+        $price = allstat_gmc_price($r['price'] ?? null);
+        $benchmark = $benchmarks[(string) ($r['id'] ?? '')] ?? null;
+        if ($price === null || ($benchmark[1] ?? '') !== $price[1]) { $benchmark = null; }
+        if (isset($seen[$key])) { return; }
+        $seen[$key] = true;
+        $buffer[] = [$domainId, $connectionId, $key, $offer, mb_substr(strtolower((string) ($r['languageCode'] ?? '')), 0, 10), mb_substr(strtoupper((string) ($r['feedLabel'] ?? '')), 0, 20),
+            mb_substr(trim((string) ($r['title'] ?? '')), 0, 255), $status, $kind, $issues ? (string) json_encode(array_values($issues), JSON_UNESCAPED_UNICODE) : null,
+            mb_substr(strtoupper((string) ($r['availability'] ?? '')), 0, 30), $expires !== '' ? $expires : null, $price[0] ?? null, $price[1] ?? null, $benchmark[0] ?? null, $benchmark[2] ?? null, $today];
+        if (count($buffer) >= 500) { $flush(); }
+
+        $prefix = $kind === 'found' ? 'found_' : 'feed_';
+        $counts[$prefix . 'total']++;
+        $counts[$prefix . $status]++;
+        if ($prefix === 'feed_' && $expires !== '' && $expires <= $expiringUntil) { $counts['feed_expiring']++; }
+        foreach ($issues as $issueKey => $issue) {
+            $metric = ($prefix === 'found_' ? 'found_' : '') . 'issue_' . $issue['severity'];
+            $issueCounts[$metric][$issueKey] = ($issueCounts[$metric][$issueKey] ?? 0) + 1;
+        }
+    };
+    $counts['feed_source_known'] = $sourceKnown ? 1 : 0;
+
+    $pdo->beginTransaction();
+    try {
+        $delete = $pdo->prepare('DELETE FROM gmc_products WHERE connection_id = ?');
+        $delete->execute([$connectionId]);
+        $hadProducts = $delete->rowCount() > 0;
+        allstat_gmc_report($token, $accountId, 'productView', 'SELECT id, offer_id, feed_label, language_code, title, price, availability, expiration_date, aggregated_reporting_context_status, item_issues FROM product_view', 2000, $onProduct);
+        $flush();
+        if ($seen === [] && $hadProducts) {
+            throw new RuntimeException('Google vrátil prázdný seznam produktů, zůstává poslední známý stav.');
+        }
+        $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ?
+            AND (metric_key LIKE 'feed\\_%' OR metric_key LIKE 'found\\_%' OR metric_key LIKE 'issue\\_%')")->execute([$domainId, $connectionId, $today]);
+        $stmt = allstat_pm_statement($pdo);
+        foreach ($counts as $key => $value) {
+            allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $today, $key, (float) $value);
+        }
+        foreach ($issueCounts as $metric => $byIssue) {
+            foreach ($byIssue as $issueKey => $value) {
+                allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $today, $metric, (float) $value, (string) $issueKey);
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        throw $e;
+    }
+
+    return ['products' => $counts['feed_total'], 'disapproved' => $counts['feed_disapproved'], 'note' => ($counts['found_total'] > 0 ? sprintf(', %d našel Google', $counts['found_total']) : '') . $note];
+}
+
+/** Test napojení: účet existuje, projekt je zaregistrovaný a sestavy jdou číst. */
+function allstat_gmc_test(array $connection, string $token): array
+{
+    try {
+        $accountId = allstat_gmc_require_account($connection);
+        $resp = allstat_gmc_request('GET', '/accounts/v1/accounts/' . $accountId, $token);
+        if ((int) $resp['status'] !== 200) {
+            throw new RuntimeException(allstat_gmc_error($resp, $token));
+        }
+        $day = (new DateTimeImmutable('-3 days'))->format('Y-m-d');
+        allstat_gmc_report($token, $accountId, 'nonProductPerformanceView', "SELECT date, clicks FROM non_product_performance_view WHERE date BETWEEN '" . $day . "' AND '" . $day . "'");
+    } catch (Throwable $e) {
+        return ['ok' => false, 'message' => $e->getMessage()];
+    }
+
+    return ['ok' => true, 'http' => 200, 'message' => t('Google Merchant Center odpovídá: účet „{name}“ ({id}), sestavy jdou číst.', [
+        'name' => (string) ($resp['json']['accountName'] ?? '') ?: $accountId,
+        'id' => $accountId,
+    ])];
+}
+
+/* ===================== Čtení pro obrazovky, report, MCP a upozornění ===================== */
+
+/** Podíl kliknutí a zobrazení za období podle způsobu (method) nebo země (country). */
+function allstat_get_gmc_split(PDO $pdo, int $connectionId, string $start, string $end, string $by, int $limit = 10): array
+{
+    $by = $by === 'country' ? 'country' : 'method';
+    try {
+        $rows = allstat_fetch_all($pdo, "
+            SELECT dimension, SUM(CASE WHEN metric_key = ? THEN metric_value ELSE 0 END) AS clicks,
+                   SUM(CASE WHEN metric_key = ? THEN metric_value ELSE 0 END) AS impressions
+            FROM provider_metrics_daily
+            WHERE connection_id = ? AND metric_date BETWEEN ? AND ? AND metric_key IN (?, ?) AND dimension <> ''
+            GROUP BY dimension ORDER BY clicks DESC, impressions DESC, dimension ASC LIMIT " . max(1, min(250, $limit)),
+            ['clicks_' . $by, 'impressions_' . $by, $connectionId, $start, $end, 'clicks_' . $by, 'impressions_' . $by]);
+    } catch (Throwable) {
+        return [];
+    }
+
+    return array_map(static fn (array $r): array => [
+        'key' => (string) $r['dimension'],
+        'clicks' => (float) $r['clicks'],
+        'impressions' => (float) $r['impressions'],
+        'ctr' => (float) $r['impressions'] > 0 ? (float) $r['clicks'] / (float) $r['impressions'] * 100 : null,
+    ], $rows);
+}
+
+function allstat_gmc_method_label(string $method): string
+{
+    return match ($method) {
+        'ORGANIC' => t('Neplacené záznamy'),
+        'ADS' => t('Reklamy v Nákupech'),
+        'AFFILIATE' => t('Partneři (YouTube)'),
+        default => t('Neurčeno'),
+    };
+}
+
+function allstat_gmc_country_label(string $code): string
+{
+    if ($code === 'ZZ' || $code === '') {
+        return t('Neznámá země');
+    }
+    if (class_exists('Locale')) {
+        $name = Locale::getDisplayRegion('-' . $code, allstat_locale());
+        if (is_string($name) && $name !== '') {
+            return $name;
+        }
+    }
+
+    return $code;
+}
+
+/** Hodnota konverzí za období po měnách, hlavní měna první: ['CZK' => 1234.0, 'EUR' => 56.0]. */
+function allstat_get_gmc_values(PDO $pdo, int $connectionId, string $start, string $end): array
+{
+    try {
+        $rows = allstat_fetch_all($pdo, "SELECT dimension, SUM(metric_value) AS v FROM provider_metrics_daily
+            WHERE connection_id = ? AND metric_key = 'conversion_value_currency' AND dimension <> '' AND metric_date BETWEEN ? AND ? GROUP BY dimension ORDER BY dimension ASC", [$connectionId, $start, $end]);
+    } catch (Throwable) {
+        return [];
+    }
+    $out = [];
+    foreach ($rows as $r) { $out[(string) $r['dimension']] = (float) $r['v']; }
+    $main = allstat_gmc_main_currency($pdo, $connectionId);
+
+    return isset($out[$main]) ? [$main => $out[$main]] + $out : $out;
+}
+
+/** Produkty podle kliknutí za období; stav z posledního snímku feedu (nejhorší ze všech trhů, kde produkt je). */
+function allstat_get_gmc_top_products(PDO $pdo, int $connectionId, string $start, string $end, int $limit = 20): array
+{
+    $currency = allstat_gmc_main_currency($pdo, $connectionId);
+    try {
+        $rows = allstat_fetch_all($pdo, "
+            SELECT offer_id, SUBSTRING_INDEX(GROUP_CONCAT(NULLIF(title, '') ORDER BY metric_date DESC SEPARATOR '\n'), '\n', 1) AS title,
+                   SUM(clicks) AS clicks, SUM(impressions) AS impressions, SUM(conversions) AS conversions,
+                   SUM(CASE WHEN marketing_method = 'ADS' THEN clicks ELSE 0 END) AS ads_clicks,
+                   SUM(CASE WHEN currency = ? THEN conversion_value ELSE 0 END) AS conversion_value
+            FROM gmc_product_daily
+            WHERE connection_id = ? AND metric_date BETWEEN ? AND ?
+            GROUP BY offer_id ORDER BY clicks DESC, impressions DESC, offer_id ASC LIMIT " . max(1, min(200, $limit)), [$currency, $connectionId, $start, $end]);
+        $status = [];
+        if ($rows) {
+            $offers = array_map(static fn (array $r): string => (string) $r['offer_id'], $rows);
+            $rank = array_flip(['eligible', 'limited', 'pending', 'disapproved']);
+            foreach (allstat_fetch_all($pdo, "SELECT offer_id, status FROM gmc_products WHERE connection_id = ? AND source_kind <> 'found' AND offer_id IN (" . implode(',', array_fill(0, count($offers), '?')) . ')', [$connectionId, ...$offers]) as $s) {
+                $offer = (string) $s['offer_id'];
+                if (!isset($status[$offer]) || ($rank[(string) $s['status']] ?? 0) > ($rank[$status[$offer]] ?? 0)) { $status[$offer] = (string) $s['status']; }
+            }
+        }
+    } catch (Throwable) {
+        return [];
+    }
+
+    return array_map(static fn (array $r): array => [
+        'offer_id' => (string) $r['offer_id'],
+        'title' => (string) ($r['title'] ?? '') !== '' ? (string) $r['title'] : (string) $r['offer_id'],
+        'clicks' => (float) $r['clicks'],
+        'ads_clicks' => (float) $r['ads_clicks'],
+        'impressions' => (float) $r['impressions'],
+        'ctr' => (float) $r['impressions'] > 0 ? (float) $r['clicks'] / (float) $r['impressions'] * 100 : null,
+        'conversions' => (float) $r['conversions'],
+        'conversion_value' => (float) $r['conversion_value'],
+        'currency' => $currency,
+        'status' => $status[(string) $r['offer_id']] ?? '',
+    ], $rows);
+}
+
+/**
+ * Poslední snímek feedu (nejvýš k $end): počty podle stavu a problémy, zvlášť vlastní zdroje a produkty nalezené
+ * Googlem. null = snímek ještě není.
+ *
+ * @return array{date: string, sourceKnown: bool, own: array<string, int>, found: array<string, int>, expiring: int, issues: list<array>, foundIssues: list<array>}|null
+ */
+function allstat_get_gmc_feed(PDO $pdo, int $connectionId, ?string $end = null): ?array
+{
+    try {
+        $last = allstat_fetch_one($pdo, "SELECT MAX(metric_date) AS d FROM provider_metrics_daily WHERE connection_id = ? AND metric_key = 'feed_total' AND dimension = ''" . ($end !== null ? ' AND metric_date <= ?' : ''),
+            $end !== null ? [$connectionId, $end] : [$connectionId]);
+        if (empty($last['d'])) {
+            return null;
+        }
+        $rows = allstat_fetch_all($pdo, "SELECT metric_key, dimension, metric_value FROM provider_metrics_daily WHERE connection_id = ? AND metric_date = ?
+            AND (metric_key LIKE 'feed\\_%' OR metric_key LIKE 'found\\_%' OR metric_key LIKE 'issue\\_%')", [$connectionId, $last['d']]);
+    } catch (Throwable) {
+        return null;
+    }
+    $feed = ['date' => (string) $last['d'], 'sourceKnown' => true, 'own' => [], 'found' => [], 'expiring' => 0, 'issues' => [], 'foundIssues' => []];
+    foreach ($rows as $r) {
+        $key = (string) $r['metric_key'];
+        $value = (int) $r['metric_value'];
+        if ($key === 'feed_source_known') {
+            $feed['sourceKnown'] = $value === 1;
+        } elseif ($key === 'feed_expiring') {
+            $feed['expiring'] = $value;
+        } elseif (preg_match('/^(found_)?issue_(disapproved|demoted|pending)$/', $key, $m)) {
+            $feed[$m[1] === '' ? 'issues' : 'foundIssues'][] = ['key' => (string) $r['dimension'], 'label' => allstat_gmc_issue_label((string) $r['dimension']), 'severity' => $m[2], 'products' => $value];
+        } elseif ($r['dimension'] === '') {
+            $feed[str_starts_with($key, 'found_') ? 'found' : 'own'][(string) preg_replace('/^(feed|found)_/', '', $key)] = $value;
+        }
+    }
+    $rank = ['disapproved' => 0, 'demoted' => 1, 'pending' => 2];
+    foreach (['issues', 'foundIssues'] as $list) {
+        usort($feed[$list], static fn (array $a, array $b): int => [$rank[$a['severity']], -$a['products'], $a['key']] <=> [$rank[$b['severity']], -$b['products'], $b['key']]);
+    }
+
+    return $feed;
+}
+
+function allstat_gmc_status_label(string $status): string
+{
+    return match ($status) {
+        'eligible' => t('Schválené'),
+        'limited' => t('Omezené'),
+        'pending' => t('Čeká na kontrolu'),
+        'disapproved' => t('Neschválené'),
+        default => '',
+    };
+}
+
+function allstat_gmc_severity_label(string $severity): string
+{
+    return match ($severity) {
+        'disapproved' => t('Brání zobrazení'),
+        'demoted' => t('Omezuje zobrazení'),
+        default => t('Čeká na zpracování'),
+    };
+}
+
+/** Vlastní produkty, které podle posledního snímku vyprší do ALLSTAT_GMC_EXPIRING_DAYS dnů. */
+function allstat_get_gmc_expiring(PDO $pdo, int $connectionId, int $limit = 20): array
+{
+    try {
+        return allstat_fetch_all($pdo, "SELECT offer_id, title, feed_label, expires_on FROM gmc_products
+            WHERE connection_id = ? AND source_kind <> 'found' AND expires_on IS NOT NULL AND expires_on <= DATE_ADD(checked_on, INTERVAL " . ALLSTAT_GMC_EXPIRING_DAYS . ' DAY)
+            ORDER BY expires_on ASC, title ASC LIMIT ' . max(1, min(200, $limit)), [$connectionId]);
+    } catch (Throwable) {
+        return [];
+    }
+}
+
+/** Cena proti trhu: souhrn a produkty nejvíc nad cenou trhu. null = Google účtu srovnání nedává. */
+function allstat_get_gmc_price_comparison(PDO $pdo, int $connectionId, int $limit = 10): ?array
+{
+    try {
+        $where = " FROM gmc_products WHERE connection_id = ? AND source_kind <> 'found' AND benchmark_price > 0 AND price > 0";
+        $sum = allstat_fetch_one($pdo, 'SELECT COUNT(*) AS n, SUM(price > benchmark_price * 1.01) AS above, SUM(price < benchmark_price * 0.99) AS below' . $where, [$connectionId]);
+        if ((int) ($sum['n'] ?? 0) === 0) {
+            return null;
+        }
+        $rows = allstat_fetch_all($pdo, 'SELECT offer_id, title, price, currency, benchmark_price, benchmark_country, (price / benchmark_price - 1) * 100 AS diff_pct' . $where . ' ORDER BY diff_pct DESC, title ASC LIMIT ' . max(1, min(200, $limit)), [$connectionId]);
+    } catch (Throwable) {
+        return null;
+    }
+
+    return ['products' => (int) $sum['n'], 'above' => (int) $sum['above'], 'below' => (int) $sum['below'], 'rows' => $rows];
+}
+
+/**
+ * Upozornění na feed webu: přibylo neschválených produktů, produkty brzy vyprší, stav feedu se přestal stahovat.
+ * Jen vlastní zdroje a jen čerstvý snímek; snímky, které zdroj produktů poznaly a nepoznaly, se neporovnávají.
+ * Základ je nejvyšší počet neschválených za předchozích 7 dní, aby kolísání a přechodný výpadek feedu nehlásily
+ * totéž znovu. Vypršení se hlásí, až když trvá ve dvou snímcích po sobě.
+ *
+ * @return list<array>
+ */
+function allstat_gmc_feed_alerts(PDO $pdo, int $domainId, DateTimeImmutable $today): array
+{
+    $out = [];
+    foreach (allstat_fetch_all($pdo, "SELECT ds.id, ds.account_label, ds.status, ds.last_sync_at FROM domain_sources ds INNER JOIN data_sources s ON s.id = ds.source_id
+        WHERE ds.domain_id = ? AND ds.is_enabled = 1 AND s.provider_key = 'google_merchant' ORDER BY ds.id ASC", [$domainId]) as $c) {
+        $id = (int) $c['id'];
+        $now = allstat_get_gmc_feed($pdo, $id, $today->format('Y-m-d'));
+        $yesterday = $today->modify('-1 day')->format('Y-m-d');
+        $source = 'Google Merchant Center' . (trim((string) $c['account_label']) !== '' ? ' (' . trim((string) $c['account_label']) . ')' : '');
+        if ($now === null || $now['date'] < $yesterday) {
+            // Výkon se stahuje, stav feedu ne: napojení je „ok“, proto to musí říct upozornění na feed.
+            if ($c['status'] === 'ok' && (string) $c['last_sync_at'] >= $yesterday && ($now === null || $now['date'] < $today->modify('-2 days')->format('Y-m-d'))) {
+                $out[] = ['kind' => 'feed_stale', 'key' => 'feed:' . $id . ':stale', 'source' => $source, 'since' => $now['date'] ?? null];
+            }
+            continue;
+        }
+        $previous = allstat_fetch_all($pdo, "SELECT k.metric_date, d.metric_value AS disapproved, COALESCE(e.metric_value, 0) AS expiring
+            FROM provider_metrics_daily k
+            INNER JOIN provider_metrics_daily d ON d.domain_id = k.domain_id AND d.connection_id = k.connection_id AND d.metric_date = k.metric_date AND d.metric_key = 'feed_disapproved' AND d.dimension = ''
+            LEFT JOIN provider_metrics_daily e ON e.domain_id = k.domain_id AND e.connection_id = k.connection_id AND e.metric_date = k.metric_date AND e.metric_key = 'feed_expiring' AND e.dimension = ''
+            WHERE k.domain_id = ? AND k.connection_id = ? AND k.metric_key = 'feed_source_known' AND k.dimension = '' AND k.metric_value = ? AND k.metric_date BETWEEN ? AND ?
+            ORDER BY k.metric_date DESC", [$domainId, $id, $now['sourceKnown'] ? 1 : 0, (new DateTimeImmutable($now['date']))->modify('-7 days')->format('Y-m-d'), (new DateTimeImmutable($now['date']))->modify('-1 day')->format('Y-m-d')]);
+        $base = null;
+        foreach ($previous as $p) {
+            if ($base === null || (float) $p['disapproved'] > (float) $base['disapproved']) { $base = $p; }
+        }
+        $before = $base !== null ? allstat_get_gmc_feed($pdo, $id, (string) $base['metric_date']) : null;
+        $added = $before === null ? 0 : ($now['own']['disapproved'] ?? 0) - ($before['own']['disapproved'] ?? 0);
+        if ($added > 0) {
+            $old = [];
+            foreach ($before['issues'] as $i) {
+                if ($i['severity'] === 'disapproved') { $old[$i['key']] = $i['products']; }
+            }
+            $reasons = [];
+            foreach ($now['issues'] as $i) {
+                $more = $i['products'] - ($old[$i['key']] ?? 0);
+                if ($i['severity'] === 'disapproved' && $more > 0) { $reasons[$i['label']] = $more; }
+            }
+            arsort($reasons);
+            $out[] = ['kind' => 'feed_disapproved', 'key' => 'feed:' . $id . ':disapproved:' . $now['date'], 'once' => true, 'source' => $source,
+                'count' => $added, 'total' => $now['own']['disapproved'], 'since' => $before['date'], 'reasons' => array_slice($reasons, 0, 3, true)];
+        }
+        if ($now['expiring'] > 0 && $now['sourceKnown'] && (float) ($previous[0]['expiring'] ?? 0) > 0) {
+            $first = allstat_get_gmc_expiring($pdo, $id, 1)[0]['expires_on'] ?? null;
+            $out[] = ['kind' => 'feed_expiring', 'key' => 'feed:' . $id . ':expiring', 'source' => $source, 'count' => $now['expiring'], 'first' => $first !== null ? (string) $first : null];
+        }
+    }
+
+    return $out;
+}

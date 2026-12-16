@@ -264,7 +264,7 @@ return [
     'Otevřít týden v AllStatu' => 'Otvoriť týždeň v AllState',
     'Otevřít web v AllStatu' => 'Otvoriť web v AllState',
     'Poslední hláška: {note}' => 'Posledné hlásenie: {note}',
-    'Problémy s napojením zdrojů, neobvyklé změny v datech a cíle, které se nedaří plnit, od posledního upozornění. Stejný problém se připomene nejdřív za týden.' => 'Problémy s pripojením zdrojov, nezvyčajné zmeny v dátach a ciele, ktoré sa nedarí plniť, od posledného upozornenia. Rovnaký problém sa pripomenie najskôr o týždeň.',
+    'Problémy s napojením zdrojů a s produktovým feedem, neobvyklé změny v datech a cíle, které se nedaří plnit, od posledního upozornění. Stejný problém se připomene nejdřív za týden.' => 'Problémy s pripojením zdrojov a s produktovým feedom, nezvyčajné zmeny v dátach a ciele, ktoré sa nedarí plniť, od posledného upozornenia. Rovnaký problém sa pripomenie najskôr o týždeň.',
     'Souhrn za týden {range} (pondělí až neděle). Změny jsou proti předchozímu týdnu a stejnému týdnu loni. Search Console má zpoždění, proto má vlastní období.' => 'Súhrn za týždeň {range} (pondelok až nedeľa). Zmeny sú oproti predchádzajúcemu týždňu a rovnakému týždňu vlani. Search Console má oneskorenie, preto má vlastné obdobie.',
     'Tržby v GA4: {value}' => 'Tržby v GA4: {value}',
     'Těsně předtím skončilo: {title} ({date}).' => 'Tesne predtým skončilo: {title} ({date}).',

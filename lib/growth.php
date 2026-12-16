@@ -126,6 +126,8 @@ function allstat_growth_defs(): array
         'gsc' => ['name' => 'Search Console', 'metric' => t('Kliknutí z Google hledání'), 'short' => t('kliknutí'), 'color' => 'gsc', 'web' => 'clicks'],
         'bing_wmt' => ['name' => 'Bing Webmaster', 'metric' => t('Kliknutí z Bing hledání'), 'short' => t('kliknutí'), 'color' => 'bing', 'key' => 'clicks'],
         'google_business' => ['name' => 'Google Business Profile', 'metric' => t('Zobrazení firemního profilu'), 'short' => t('zobrazení'), 'color' => 'gbp', 'key' => 'impressions'],
+        'google_merchant' => ['name' => 'Google Merchant Center', 'metric' => t('Kliknutí z Merchant Center'), 'short' => t('kliknutí'), 'color' => 'gmc', 'key' => 'clicks',
+            'note' => t('Překrývá se se Search Console a GA4, nesčítat.')],
         // Seznam Webmaster dává jen stav indexace, žádná kliknutí. Měsíc = stav k poslednímu dni s daty ('state'),
         // ne součet dní; souhrny po dnech a týdnech (insights, týdenní souhrn) stavové kanály vynechávají.
         'seznam_wmt' => ['name' => 'Seznam Webmaster', 'metric' => t('Stránky v indexu Seznamu'), 'short' => t('stránek'), 'color' => 'seznam', 'key' => 'indexed', 'state' => true],
@@ -651,6 +653,8 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
             // Proč chybí meziroční srovnání / že okno přesahuje změnu definice metriky (null = bez poznámky).
             'yoyNote' => $yoyNote,
             'breakNote' => $breakInWindow ? $break['note'] : null,
+            // Kanál, který měří stejné návštěvy jako jiný zdroj (Merchant Center): věta na kartu.
+            'overlapNote' => $def['note'] ?? null,
             'extra' => $extra,
             'range' => $range,
             'spendText' => $spendText,

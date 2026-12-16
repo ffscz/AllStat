@@ -323,6 +323,7 @@
 .src-lh { background: var(--src-lh-bg); color: var(--src-lh-fg); }
 .src-ec { background: var(--src-ec-bg); color: var(--src-ec-fg); }
 .src-gb { background: var(--src-gb-bg); color: var(--src-gb-fg); }
+.src-gm { background: var(--src-gm-bg); color: var(--src-gm-fg); }
 .src-sz { background: var(--src-sz-bg); color: var(--src-sz-fg); }
 
 /* ===================== Štítky ===================== */
@@ -682,6 +683,13 @@ a.pill:hover {
 .channel-meta > :last-child {
     flex: none;
     white-space: nowrap;
+}
+
+.channel-note {
+    margin-top: 12px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 16px;
 }
 
 .channel-value {

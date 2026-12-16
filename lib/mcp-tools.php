@@ -262,16 +262,16 @@ function allstat_mcp_tool_definitions(): array
             'query_data',
             'Dotaz na libovolná data',
             'Obecný dotaz nad všemi daty, která AllStat ukládá. Použijte, když hotové nástroje nestačí: konkrétní stránka, kampaň, událost, dotaz, region nebo příspěvek mimo žebříčky, delší seznamy (až 500 řádků), vývoj v čase (series) a srovnání s předchozím obdobím nebo meziročně (compare). '
-            . 'dataset: pages, landing_pages, channels, devices, geo, events, referrers, ai_sources, utm, items, demographics, funnel_events, web_daily (Google Analytics); search_queries, search_pages (Search Console); source_metrics (všechny metriky zdroje), source_breakdown (rozpady zdroje, bez metric_key jejich seznam), posts (příspěvky a videa), email_campaigns (e-mailové kampaně odeslané v období), email_automations (automatizace a pop-upy) se source_id. '
+            . 'dataset: pages, landing_pages, channels, devices, geo, events, referrers, ai_sources, utm, items, demographics, funnel_events, web_daily (Google Analytics); search_queries, search_pages (Search Console); source_metrics (všechny metriky zdroje), source_breakdown (rozpady zdroje, bez metric_key jejich seznam), posts (příspěvky a videa), email_campaigns (e-mailové kampaně odeslané v období), email_automations (automatizace a pop-upy), merchant_products (výkon produktů z Google Merchant Center), merchant_issues (produkty s problémem ve feedu) se source_id. '
             . 'filter hledá text v hlavní dimenzi (cesta, dotaz, kampaň, text příspěvku), filters v konkrétních dimenzích, group_by mění seskupení (utm, geo, funnel_events, demographics). Výsledek nese totals za celé období, rows_total a next_offset pro další stránku. ' . ALLSTAT_MCP_THIRD_PARTY_WARNING,
             $object(
                 allstat_mcp_tool_props_website() + [
                     'dataset' => ['type' => 'string', 'enum' => array_keys(allstat_mcp_query_datasets()), 'description' => 'Datová sada, viz popis nástroje.'],
-                    'source_id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Jen pro source_metrics, source_breakdown, posts, email_campaigns a email_automations: napojený zdroj z list_websites.'],
+                    'source_id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Jen pro source_metrics, source_breakdown, posts, email_campaigns, email_automations, merchant_products a merchant_issues: napojený zdroj z list_websites.'],
                     'metric_key' => ['type' => 'string', 'maxLength' => 80, 'description' => 'Jen pro source_breakdown: klíč rozpadu (např. traffic_source, dem_age, foll_industry, campaign_spend, page, list_subscribed). Bez něj se vrátí seznam dostupných.'],
                 ] + allstat_mcp_tool_props_period() + [
                     'filter' => ['type' => 'string', 'maxLength' => 200, 'description' => 'Text, který musí hlavní dimenze obsahovat (velikost písmen nevadí), např. "/kariera", "vouchery", "newsletter".'],
-                    'filters' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Filtr podle konkrétních dimenzí (obsahuje text), např. {"source": "newsletter"} u utm, {"country": "Czechia"} u geo, {"post_type": "reel"} u posts, {"kind": "ab"} u email_campaigns.'],
+                    'filters' => ['type' => 'object', 'additionalProperties' => ['type' => 'string'], 'description' => 'Filtr podle konkrétních dimenzí (obsahuje text), např. {"source": "newsletter"} u utm, {"country": "Czechia"} u geo, {"post_type": "reel"} u posts, {"kind": "ab"} u email_campaigns, {"severity": "disapproved"} u merchant_issues.'],
                     'group_by' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 5, 'description' => 'Dimenze pro seskupení u vícerozměrných sad, např. ["campaign"] nebo ["source", "medium"] u utm, ["country"] u geo.'],
                     'metrics' => ['type' => 'array', 'items' => ['type' => 'string'], 'maxItems' => 12, 'description' => 'Které metriky vrátit (výchozí všechny dané sady), např. ["clicks", "position"].'],
                     'sort' => ['type' => 'string', 'maxLength' => 40, 'description' => 'Metrika nebo dimenze pro řazení (výchozí hlavní metrika sady; u source_metrics value nebo metric_key; u posts published_at nebo metrika; u email_campaigns sent_at nebo metrika, např. click_rate; u email_automations created nebo metrika).'],
@@ -1708,6 +1708,9 @@ function allstat_mcp_tool_get_channel_growth(PDO $pdo, array $config, array $a):
         if (!empty($c['breakNote'])) {
             $channels[$last]['metric_change_note'] = $c['breakNote'];
         }
+        if (!empty($c['overlapNote'])) {
+            $channels[$last]['overlap_note'] = $c['overlapNote'];
+        }
     }
 
     return allstat_mcp_tool_success([
@@ -1929,7 +1932,7 @@ function allstat_mcp_tool_metrics(array $metrics, array $ctx = []): array
     // muted = [lokální klíč => důvod], když zdroj metriku dočasně neposílá.
     $expected = (int) ($ctx['expected_days'] ?? 0);
     $gapsAreZero = (bool) ($ctx['gaps_are_zero'] ?? false);
-    $snapshot = ['followers_total', 'fans_total', 'views_total', 'videos_total', 'in_index', 'inlinks', 'subscribers', 'automation_sent_total'];
+    $snapshot = ['followers_total', 'fans_total', 'views_total', 'videos_total', 'in_index', 'inlinks', 'subscribers', 'automation_sent_total', 'feed_eligible', 'feed_disapproved'];
     $out = [];
     foreach ($metrics as $m) {
         $key = (string) ($m['key'] ?? '');
@@ -2235,6 +2238,52 @@ function allstat_mcp_tool_email_payload(PDO $pdo, int $cid, string $providerKey,
     return $out;
 }
 
+/** Merchant Center: rozpad kliknutí, nejlepší produkty a stav feedu pro get_source_metrics. */
+function allstat_mcp_tool_merchant_detail(PDO $pdo, int $cid, string $start, string $end): array
+{
+    $split = static fn (string $by): array => array_map(static fn (array $r): array => [
+        $by => allstat_mcp_tool_sanitize($r['key']), 'clicks' => (int) $r['clicks'], 'impressions' => (int) $r['impressions'], 'ctr_pct' => allstat_mcp_tool_round($r['ctr'], 2),
+    ], allstat_get_gmc_split($pdo, $cid, $start, $end, $by));
+    $values = allstat_get_gmc_values($pdo, $cid, $start, $end);
+    $out = [
+        'clicks_by_method' => $split('method'),
+        'clicks_by_country' => $split('country'),
+        'conversion_value_by_currency' => array_map(static fn (string $c, float $v): array => ['currency' => $c, 'value' => round($v, 2)], array_keys($values), $values),
+        'top_products' => array_map(static fn (array $p): array => [
+            'offer_id' => allstat_mcp_tool_sanitize($p['offer_id']), 'title' => allstat_mcp_tool_sanitize($p['title'], 200),
+            'clicks' => (int) $p['clicks'], 'ads_clicks' => (int) $p['ads_clicks'], 'impressions' => (int) $p['impressions'], 'ctr_pct' => allstat_mcp_tool_round($p['ctr'], 2),
+            'conversions' => round($p['conversions'], 2), 'conversion_value' => round($p['conversion_value'], 2), 'currency' => $p['currency'] !== '' ? $p['currency'] : null,
+            'feed_status' => $p['status'] !== '' ? $p['status'] : null,
+        ], allstat_get_gmc_top_products($pdo, $cid, $start, $end, 20)),
+        'feed' => null,
+        'price_vs_market' => null,
+        'note' => 'clicks = kliknutí na produkty (product_clicks) + na odkazy e-shopu (store_clicks), stejně jako v Merchant Center. Překrývá se se Search Console a GA4: stejnou návštěvu vidí všechny tři zdroje, nikdy je nesčítejte. '
+            . 'Konverze a jejich hodnota jsou jen z neplacených záznamů, částky v různých měnách se nesčítají. feed je denní snímek stavu k feed.date: own = produkty z vlastních zdrojů, found_by_google = produkty, které Google našel na webu sám (bývají skryté, obvykle se neřeší). '
+            . 'Všechny produkty s problémem vrátí query_data dataset merchant_issues, výkon všech produktů merchant_products.',
+    ];
+    $feed = allstat_get_gmc_feed($pdo, $cid, $end);
+    if ($feed !== null) {
+        $issues = static fn (array $list): array => array_map(static fn (array $i): array => ['issue' => allstat_mcp_tool_sanitize($i['label']), 'severity' => $i['severity'], 'products' => $i['products']], array_slice($list, 0, 15));
+        $out['feed'] = [
+            'date' => $feed['date'],
+            'source_known' => $feed['sourceKnown'],
+            'own' => array_diff_key($feed['own'], ['source_known' => 1]),
+            'expiring_within_days' => ['days' => ALLSTAT_GMC_EXPIRING_DAYS, 'products' => $feed['expiring']],
+            'issues' => $issues($feed['issues']),
+            'found_by_google' => $feed['found'],
+            'found_by_google_issues' => $issues($feed['foundIssues']),
+        ];
+    }
+    $prices = allstat_get_gmc_price_comparison($pdo, $cid, 10);
+    if ($prices !== null) {
+        $out['price_vs_market'] = ['comparable_products' => $prices['products'], 'above_market' => $prices['above'], 'below_market' => $prices['below'],
+            'most_expensive' => array_map(static fn (array $p): array => ['offer_id' => allstat_mcp_tool_sanitize((string) $p['offer_id']), 'title' => allstat_mcp_tool_sanitize((string) $p['title'], 200),
+                'price' => (float) $p['price'], 'market_price' => (float) $p['benchmark_price'], 'currency' => (string) $p['currency'], 'diff_pct' => round((float) $p['diff_pct'], 1)], $prices['rows'])];
+    }
+
+    return $out;
+}
+
 function allstat_mcp_tool_get_source_metrics(PDO $pdo, array $config, array $a): array
 {
     $site = allstat_mcp_tool_website($pdo, $a);
@@ -2436,6 +2485,9 @@ function allstat_mcp_tool_get_source_metrics(PDO $pdo, array $config, array $a):
                     ];
                 }
                 $data['note'] = 'Google Business Profile dává denní data se zpožděním až 5 dní. impressions = součet zobrazení v hledání a Mapách (počítač i mobil), jeden uživatel nejvýš jednou za den.';
+            }
+            if ($pk === 'google_merchant') {
+                $data += allstat_mcp_tool_merchant_detail($pdo, $cid, $start, $end);
             }
             if (in_array($pk, ['facebook_pages', 'instagram_business'], true)) {
                 // Různí lidé za okna, která AllStat zná (jako Business Suite „Diváci“ / „Dosah“), a u IG rozpad za 28 dní.

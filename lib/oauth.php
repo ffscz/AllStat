@@ -402,6 +402,10 @@ function allstat_test_connection(PDO $pdo, array $config, array $connection): ar
             require_once __DIR__ . '/google-business.php';
             return allstat_google_business_test($pdo, $connection, $token);
 
+        case 'google_merchant':
+            require_once __DIR__ . '/google-merchant.php';
+            return allstat_gmc_test($connection, $token);
+
         case 'tiktok_ads':
             require_once __DIR__ . '/tiktok-ads.php';
             return allstat_tiktok_ads_test($connection, $token);

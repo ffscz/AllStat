@@ -15,6 +15,7 @@ require_once __DIR__ . '/social-thumbs.php';
 require_once __DIR__ . '/openai-ads.php';
 require_once __DIR__ . '/bing-wmt.php';
 require_once __DIR__ . '/google-business.php';
+require_once __DIR__ . '/google-merchant.php';
 require_once __DIR__ . '/tiktok-ads.php';
 require_once __DIR__ . '/leadhub.php';
 require_once __DIR__ . '/ecomail.php';
@@ -161,6 +162,10 @@ function allstat_sync_recipe(string $providerKey): ?array
             'engine' => 'google_business',
             'metrics' => allstat_google_business_metrics(),
         ],
+        'google_merchant' => [
+            'engine' => 'google_merchant',
+            'metrics' => ['clicks' => 'clicks', 'impressions' => 'impressions', 'conversions' => 'conversions'],
+        ],
         'seznam_wmt' => [
             'engine' => 'seznam_wmt',
             'metrics' => ['indexed' => 'indexed', 'content' => 'content', 'downloaded' => 'downloaded', 'error' => 'error', 'redirected' => 'redirected', 'doc_count' => 'doc_count'],
@@ -228,6 +233,7 @@ function allstat_run_engine(string $engine, PDO $pdo, array $config, array $conn
         'seznam_wmt' => allstat_engine_seznam_wmt($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
         'bing_wmt' => allstat_engine_bing_wmt($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
         'google_business' => allstat_engine_google_business($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
+        'google_merchant' => allstat_engine_google_merchant($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
         'tiktok_ads' => allstat_engine_tiktok_ads($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
         'youtube' => allstat_engine_youtube($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
         'leadhub' => allstat_email_locked($pdo, $connection, static fn (): array => allstat_engine_leadhub($pdo, $config, $connection, $token, $startDate, $endDate, $recipe)),

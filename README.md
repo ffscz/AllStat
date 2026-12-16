@@ -24,7 +24,7 @@ Czech, Slovak and English.
 
 - **Data sources:** Google Analytics 4, Google Search Console, Microsoft Clarity, Facebook, Instagram,
   Meta Ads, LinkedIn, YouTube, Google Ads, Microsoft Ads, TikTok Ads, OpenAI Ads, Bing Webmaster Tools,
-  Google Business Profile, Seznam Webmaster, CSV import from Meta Business Suite.
+  Google Business Profile, Google Merchant Center, Seznam Webmaster, CSV import from Meta Business Suite.
 - **Email marketing:** Leadhub and Ecomail campaigns and automations (delivered, opens, clicks, unsubscribes,
   orders and revenue attributed to campaigns), contact lists and segments over time.
 - **Advertising across platforms:** all ad accounts side by side (spend in each account's currency, CTR, CPC,

@@ -171,7 +171,7 @@ function allstat_prefill_connection(PDO $pdo, int $sourceId): array
  */
 function allstat_oauth_family(string $providerKey): ?string
 {
-    if (in_array($providerKey, ['ga4', 'gsc', 'google_ads', 'youtube', 'google_business'], true)) { return 'google'; }
+    if (in_array($providerKey, ['ga4', 'gsc', 'google_ads', 'youtube', 'google_business', 'google_merchant'], true)) { return 'google'; }
     if (in_array($providerKey, ['facebook_pages', 'instagram_business', 'meta_ads'], true)) { return 'meta'; }
 
     return null;
@@ -180,7 +180,7 @@ function allstat_oauth_family(string $providerKey): ?string
 function allstat_oauth_family_providers(string $family): array
 {
     return match ($family) {
-        'google' => ['ga4', 'gsc', 'google_ads', 'youtube', 'google_business'],
+        'google' => ['ga4', 'gsc', 'google_ads', 'youtube', 'google_business', 'google_merchant'],
         'meta' => ['facebook_pages', 'instagram_business', 'meta_ads'],
         default => [],
     };

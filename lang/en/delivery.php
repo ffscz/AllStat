@@ -264,7 +264,7 @@ return [
     'Otevřít týden v AllStatu' => 'Open the week in AllStat',
     'Otevřít web v AllStatu' => 'Open the website in AllStat',
     'Poslední hláška: {note}' => 'Last message: {note}',
-    'Problémy s napojením zdrojů, neobvyklé změny v datech a cíle, které se nedaří plnit, od posledního upozornění. Stejný problém se připomene nejdřív za týden.' => 'Problems with connected sources, unusual changes in the data and goals that are falling short since the last alert. The same problem is repeated as a reminder after a week at the earliest.',
+    'Problémy s napojením zdrojů a s produktovým feedem, neobvyklé změny v datech a cíle, které se nedaří plnit, od posledního upozornění. Stejný problém se připomene nejdřív za týden.' => 'Problems with connected sources and the product feed, unusual changes in the data and goals that are falling short since the last alert. The same problem is repeated as a reminder after a week at the earliest.',
     'Souhrn za týden {range} (pondělí až neděle). Změny jsou proti předchozímu týdnu a stejnému týdnu loni. Search Console má zpoždění, proto má vlastní období.' => 'Summary for the week {range} (Monday to Sunday). Changes are compared with the previous week and the same week last year. Search Console data is delayed, so it has its own period.',
     'Tržby v GA4: {value}' => 'Revenue in GA4: {value}',
     'Těsně předtím skončilo: {title} ({date}).' => 'Ended just before: {title} ({date}).',

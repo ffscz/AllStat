@@ -22,7 +22,7 @@ a ukládá je do **vaší vlastní databáze**. Běží na běžném webhostingu
 
 - **Zdroje dat:** Google Analytics 4, Google Search Console, Microsoft Clarity, Facebook, Instagram,
   Meta Ads, LinkedIn, YouTube, Google Ads, Microsoft Ads, TikTok Ads, OpenAI Ads, Bing Webmaster Tools,
-  Google Business Profile, Seznam Webmaster, import CSV z Meta Business Suite.
+  Google Business Profile, Google Merchant Center, Seznam Webmaster, import CSV z Meta Business Suite.
 - **E-mailový marketing:** kampaně a automatizace z Leadhubu a Ecomailu (doručení, otevření, prokliky,
   odhlášení, objednávky a tržby připsané kampaním), vývoj seznamů kontaktů a segmentů.
 - **Reklama napříč platformami:** všechny reklamní účty vedle sebe (útrata v měně účtu, CTR, CPC, CPM, CPA,

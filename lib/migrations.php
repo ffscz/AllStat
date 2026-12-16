@@ -11,7 +11,7 @@ require_once __DIR__ . '/providers.php';
  * v allstat_default_providers, nové výchozí settings) ZVEDNI tuhle konstantu – jinak se změna na
  * produkci neprovede. Formát: YYYY-MM-DD.N.
  */
-const ALLSTAT_SCHEMA_VERSION = '2026-12-13.1';
+const ALLSTAT_SCHEMA_VERSION = '2026-12-16.1';
 
 function allstat_schema_is_current(PDO $pdo): bool
 {
@@ -942,6 +942,50 @@ function allstat_migrate(PDO $pdo): void
         CONSTRAINT email_campaign_orders_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
 
+    // Google Merchant Center (lib/google-merchant.php): výkon produktů po dnech a poslední stav produktů ve feedu.
+    // ID produktu rozlišuje velikost písmen, proto binární porovnání.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS gmc_product_daily (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        domain_id INT UNSIGNED NOT NULL,
+        connection_id INT UNSIGNED NOT NULL,
+        metric_date DATE NOT NULL,
+        offer_id VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+        title VARCHAR(255) NOT NULL DEFAULT '',
+        marketing_method VARCHAR(20) NOT NULL DEFAULT '',
+        currency VARCHAR(3) NOT NULL DEFAULT '',
+        clicks INT UNSIGNED NOT NULL DEFAULT 0,
+        impressions INT UNSIGNED NOT NULL DEFAULT 0,
+        conversions DECIMAL(12,2) NOT NULL DEFAULT 0,
+        conversion_value DECIMAL(14,2) NOT NULL DEFAULT 0,
+        UNIQUE KEY gmc_product_daily_unique (connection_id, metric_date, offer_id, marketing_method, currency),
+        KEY gmc_product_daily_domain_date_idx (domain_id, metric_date),
+        CONSTRAINT gmc_product_daily_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS gmc_products (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        domain_id INT UNSIGNED NOT NULL,
+        connection_id INT UNSIGNED NOT NULL,
+        product_key VARCHAR(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+        offer_id VARCHAR(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+        language VARCHAR(10) NOT NULL DEFAULT '',
+        feed_label VARCHAR(20) NOT NULL DEFAULT '',
+        title VARCHAR(255) NOT NULL DEFAULT '',
+        status VARCHAR(20) NOT NULL DEFAULT '',
+        source_kind VARCHAR(10) NOT NULL DEFAULT '',
+        issues_json TEXT NULL,
+        availability VARCHAR(30) NOT NULL DEFAULT '',
+        expires_on DATE NULL,
+        price DECIMAL(14,2) NULL,
+        currency VARCHAR(3) NULL,
+        benchmark_price DECIMAL(14,2) NULL,
+        benchmark_country VARCHAR(5) NULL,
+        checked_on DATE NOT NULL,
+        UNIQUE KEY gmc_products_unique (connection_id, product_key),
+        KEY gmc_products_offer_idx (connection_id, offer_id),
+        KEY gmc_products_status_idx (connection_id, source_kind, status),
+        CONSTRAINT gmc_products_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+
     // Doručování zpráv (1.6.0, lib/delivery.php): profily odesílání, přiřazení k webům, odběry a fronta.
     allstat_migrate_delivery($pdo);
 
@@ -1173,7 +1217,7 @@ function allstat_run_light_maintenance(PDO $pdo): void
         allstat_batched_delete($pdo, 'DELETE FROM period_users WHERE end_date < ?', [$metricCutoff]);
     }
 
-    foreach (['search_queries_daily', 'landing_pages_daily', 'pages_daily', 'device_daily', 'traffic_sources_daily', 'ai_sources_daily', 'referrers_daily', 'metrics_daily', 'geo_daily', 'events_daily', 'events_source_daily', 'gsc_pages_daily', 'provider_metrics_daily', 'items_daily', 'demographics_daily', 'utm_daily', 'social_posts', 'email_campaigns', 'email_campaign_orders'] as $table) {
+    foreach (['search_queries_daily', 'landing_pages_daily', 'pages_daily', 'device_daily', 'traffic_sources_daily', 'ai_sources_daily', 'referrers_daily', 'metrics_daily', 'geo_daily', 'events_daily', 'events_source_daily', 'gsc_pages_daily', 'provider_metrics_daily', 'items_daily', 'demographics_daily', 'utm_daily', 'social_posts', 'email_campaigns', 'email_campaign_orders', 'gmc_product_daily'] as $table) {
         if (allstat_table_exists($pdo, $table)) {
             allstat_batched_delete($pdo, "DELETE FROM $table WHERE metric_date < ?", [$metricCutoff]);
 
@@ -1205,6 +1249,9 @@ function allstat_run_light_maintenance(PDO $pdo): void
     }
     if (allstat_table_exists($pdo, 'meta_ads_totals') && allstat_table_exists($pdo, 'domain_sources')) {
         allstat_batched_delete($pdo, 'DELETE FROM meta_ads_totals WHERE connection_id NOT IN (SELECT id FROM domain_sources)', []);
+    }
+    if (allstat_table_exists($pdo, 'gmc_products') && allstat_table_exists($pdo, 'domain_sources')) {
+        allstat_batched_delete($pdo, 'DELETE FROM gmc_products WHERE connection_id NOT IN (SELECT id FROM domain_sources)', []);
     }
     // Přidělené weby po smazaném uživateli nebo webu (mazání je uklízí samo, tohle je pojistka).
     if (allstat_table_exists($pdo, 'allstat_user_domains')) {

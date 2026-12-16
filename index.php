@@ -164,6 +164,7 @@ $youtubeCatalog = null;
 $bingQueries = [];
 $bingPages = [];
 $gbpKeywords = null;
+$gmc = null;
 $emailCampaigns = [];
 $emailAutomations = [];
 $emailLists = [];
@@ -229,6 +230,26 @@ if ($isGenericView) {
             'periodKeys' => $pv['periodKeys'] ?? [],
             'metrics' => $pv['metrics'],
             'chartKeys' => $isBing ? ['clicks', 'impressions'] : ['impressions', 'website_clicks'],
+            'showChart' => count($pv['labels']) > 1,
+            'hasData' => $pv['hasData'],
+        ];
+    } elseif (($selectedProvider['provider_key'] ?? '') === 'google_merchant') {
+        // Merchant Center (lib/google-merchant.php): výkon za období, stav feedu z posledního snímku k jeho konci.
+        $gmc = [
+            'methods' => allstat_get_gmc_split($pdo, $viewSourceId, $start, $end, 'method'),
+            'countries' => allstat_get_gmc_split($pdo, $viewSourceId, $start, $end, 'country', 250),
+            'values' => allstat_get_gmc_values($pdo, $viewSourceId, $start, $end),
+            'products' => allstat_get_gmc_top_products($pdo, $viewSourceId, $start, $end, 20),
+            'feed' => allstat_get_gmc_feed($pdo, $viewSourceId, $end),
+            'expiring' => allstat_get_gmc_expiring($pdo, $viewSourceId, 20),
+            'prices' => allstat_get_gmc_price_comparison($pdo, $viewSourceId, 10),
+        ];
+        $pv = allstat_get_provider_view($pdo, (int) $domainId, $viewSourceId, $start, $end, $granularity, 'google_merchant');
+        $providerPayload = [
+            'labels' => $pv['labels'],
+            'periodKeys' => $pv['periodKeys'] ?? [],
+            'metrics' => $pv['metrics'],
+            'chartKeys' => ['clicks', 'impressions'],
             'showChart' => count($pv['labels']) > 1,
             'hasData' => $pv['hasData'],
         ];

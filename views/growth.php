@@ -96,7 +96,7 @@ $partialTitle = static fn (array $e): string => t('Data jen za {days} z {expecte
 
 // Skupiny karet a řádků tabulky podle typu kanálu (pořadí kanálů uvnitř skupiny drží allstat_get_channel_growth).
 $groupOf = [
-    'ga4' => 'web', 'gsc' => 'web', 'clarity' => 'web', 'bing_wmt' => 'web', 'google_business' => 'web', 'seznam_wmt' => 'web',
+    'ga4' => 'web', 'gsc' => 'web', 'clarity' => 'web', 'bing_wmt' => 'web', 'google_business' => 'web', 'google_merchant' => 'web', 'seznam_wmt' => 'web',
     'facebook_pages' => 'social', 'instagram_business' => 'social', 'linkedin_company' => 'social', 'youtube' => 'social',
     'meta_ads' => 'ads', 'google_ads' => 'ads', 'microsoft_ads' => 'ads', 'openai_ads' => 'ads', 'tiktok_ads' => 'ads',
     'leadhub' => 'email', 'ecomail' => 'email',
@@ -115,7 +115,7 @@ $groups = array_filter($groups, static fn (array $g): bool => $g['items'] !== []
 // Barva čáry kanálu v grafu Vývoj v čase: barva popředí dlaždice služby (--src-*-fg), stejně ji bere assets/js/growth.js.
 $lineToken = static fn (string $color): string => '--src-' . match ($color) {
     'ga4' => 'ga', 'gsc' => 'sc', 'clarity' => 'cl', 'youtube' => 'yt', 'facebook' => 'fb',
-    'linkedin' => 'li', 'instagram' => 'ig', 'bing' => 'bw', 'gbp' => 'gb', 'seznam' => 'sz', 'leadhub' => 'lh', 'ecomail' => 'ec', default => 'ma',
+    'linkedin' => 'li', 'instagram' => 'ig', 'bing' => 'bw', 'gbp' => 'gb', 'gmc' => 'gm', 'seznam' => 'sz', 'leadhub' => 'lh', 'ecomail' => 'ec', default => 'ma',
 } . '-fg';
 
 // Souhrnné dlaždice: stavové kanály (Seznam Webmaster, počet stránek v indexu) do nich nevstupují, stejně jako do žebříčku.
@@ -287,6 +287,7 @@ $spendCurrencies = array_keys($spendBy);
                                 </div>
                             <?php endif; ?>
                         </div>
+                        <?php if ($c['overlapNote'] !== null): ?><p class="channel-note"><?= h(allstat_nbsp($c['overlapNote'])) ?></p><?php endif; ?>
                     </article>
                 <?php endforeach; ?>
             </div>

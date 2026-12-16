@@ -36,11 +36,14 @@ $hasFollowersCard = (bool) array_intersect(['followers_total', 'fans_total'], $m
 $tabMetrics = array_values(array_filter($providerPayload['metrics'], static fn (array $m): bool => !$hasFollowersCard || !in_array($m['key'], $followerKeys, true)));
 $showChart = count($providerPayload['labels'] ?? []) > 1;
 $tabNote = '<span>' . h(t('za {period}', ['period' => $periodLabel])) . '</span>';
+// Merchant Center: počty produktů ve feedu jsou stav posledního snímku, ne součet za období.
+$metricNote = static fn (array $m): string => $provKey === 'google_merchant' && str_starts_with((string) $m['key'], 'feed_')
+    ? '<span>' . h(t('stav k {date}', ['date' => allstat_date_label((string) $m['lastDay'])])) . '</span>' : $tabNote;
 ?>
 <section class="card card-clip" aria-label="<?= h(t('Metriky zdroje')) ?>"<?= $showChart ? ' data-metric-chart="provider" data-granularity="' . h($providerPayload['granularity'] ?? $granularity ?? 'day') . '"' : '' ?>>
     <div class="tabs" role="tablist" aria-label="<?= h(t('Metrika v grafu')) ?>">
         <?php foreach ($tabMetrics as $i => $metric): ?>
-            <?= allstat_ui_metric_tab((string) $metric['key'], (string) $metric['label'], (string) ($metric['displayMain'] ?? $metric['displayValue'] ?? ($metric['totalLabel'] ?? '0')), $tabNote, $i === 0, (string) ($metric['tooltip'] ?? ''), (string) ($metric['displaySuffix'] ?? '')) ?>
+            <?= allstat_ui_metric_tab((string) $metric['key'], (string) $metric['label'], (string) ($metric['displayMain'] ?? $metric['displayValue'] ?? ($metric['totalLabel'] ?? '0')), $metricNote($metric), $i === 0, (string) ($metric['tooltip'] ?? ''), (string) ($metric['displaySuffix'] ?? '')) ?>
         <?php endforeach; ?>
     </div>
     <?php if ($showChart): ?>

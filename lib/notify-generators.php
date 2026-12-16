@@ -372,10 +372,10 @@ function allstat_notify_goal_line(array $issue): string
     return $text;
 }
 
-/** Klíče, které stav drží ještě týden po odeslání, i když zrovna nejsou hlášené (změny v datech a cíle kolísají). */
+/** Klíče, které stav drží ještě týden po odeslání, i když zrovna nejsou hlášené (změny v datech, cíle a počty produktů ve feedu kolísají). */
 function allstat_notify_state_remembered(string $key): bool
 {
-    return str_starts_with($key, 'change:') || str_starts_with($key, 'goal:');
+    return str_starts_with($key, 'change:') || str_starts_with($key, 'goal:') || str_starts_with($key, 'feed:');
 }
 
 /**
@@ -476,6 +476,33 @@ function allstat_notify_health_line(array $issue, bool $admin = false): string
     return $text;
 }
 
+/** Upozornění na produktový feed z Merchant Center (allstat_gmc_feed_alerts) jako věta. */
+function allstat_notify_feed_line(array $issue): string
+{
+    $count = (int) ($issue['count'] ?? 0);
+    if ($issue['kind'] === 'feed_stale') {
+        $text = $issue['since'] !== null
+            ? t('{source}: od {date} se nedaří stáhnout stav feedu, neschválené ani končící produkty teď AllStat nehlídá.', ['source' => $issue['source'], 'date' => allstat_notify_day($issue['since'])])
+            : t('{source}: nedaří se stáhnout stav feedu, neschválené ani končící produkty teď AllStat nehlídá.', ['source' => $issue['source']]);
+    } elseif ($issue['kind'] === 'feed_disapproved') {
+        $text = tn($count, '{source}: přibyl {count} neschválený produkt od {date}, celkem jich je {total}.', '{source}: přibyly {count} neschválené produkty od {date}, celkem jich je {total}.', '{source}: přibylo {count} neschválených produktů od {date}, celkem jich je {total}.',
+            ['source' => $issue['source'], 'date' => allstat_notify_day($issue['since']), 'total' => allstat_number((int) $issue['total'], 0)]);
+        if ($issue['reasons']) {
+            $text .= ' ' . t('Hlavní důvody: {reasons}.', ['reasons' => implode(', ', array_map(static fn (string $label, int $n): string => $label . ' (' . allstat_number($n, 0) . ')', array_map('strval', array_keys($issue['reasons'])), $issue['reasons']))]);
+        }
+    } else {
+        $text = tn($count, '{source}: {count} produkt brzy vyprší a Google ho přestane zobrazovat.', '{source}: {count} produkty brzy vyprší a Google je přestane zobrazovat.', '{source}: {count} produktů brzy vyprší a Google je přestane zobrazovat.', ['source' => $issue['source']]);
+        $text .= ' ' . ($issue['first'] !== null
+            ? t('První {date}, zkontroluj, jestli e-shop posílá feed.', ['date' => allstat_notify_day($issue['first'])])
+            : t('Zkontroluj, jestli e-shop posílá feed.'));
+    }
+    if (!empty($issue['reminder'])) {
+        $text .= ' ' . t('(Připomenutí, poprvé ohlášeno {date}.)', ['date' => allstat_notify_day($issue['first_sent'])]);
+    }
+
+    return $text;
+}
+
 /**
  * Render upozornění pro jednoho příjemce: jen jeho weby z $send.
  *
@@ -492,6 +519,7 @@ function allstat_notify_render_alerts(array $ctx, array $send): ?array
             $lines[] = allstat_notify_text(match ($issue['kind']) {
                 'change' => allstat_notify_change_line($issue),
                 'goal' => allstat_notify_goal_line($issue),
+                'feed_disapproved', 'feed_expiring', 'feed_stale' => allstat_notify_feed_line($issue),
                 default => allstat_notify_health_line($issue, $admin),
             });
         }
@@ -509,7 +537,7 @@ function allstat_notify_render_alerts(array $ctx, array $send): ?array
         'subject' => $single !== null
             ? t('AllStat: upozornění pro {site}', ['site' => $single['name']])
             : tn(count($sections), 'AllStat: upozornění pro {count} web', 'AllStat: upozornění pro {count} weby', 'AllStat: upozornění pro {count} webů'),
-        'intro' => allstat_notify_text(t('Problémy s napojením zdrojů, neobvyklé změny v datech a cíle, které se nedaří plnit, od posledního upozornění. Stejný problém se připomene nejdřív za týden.')),
+        'intro' => allstat_notify_text(t('Problémy s napojením zdrojů a s produktovým feedem, neobvyklé změny v datech a cíle, které se nedaří plnit, od posledního upozornění. Stejný problém se připomene nejdřív za týden.')),
         'sections' => $sections,
         'link' => $ctx['app_url'] !== ''
             ? ($single !== null
@@ -535,7 +563,7 @@ function allstat_notify_generate_alerts(PDO $pdo, array $config, ?DateTimeImmuta
     $issues = allstat_notify_in_cs(static function () use ($pdo, $domainIds, $now, $today): array {
         $issues = $domainIds ? allstat_notify_health_issues($pdo, $domainIds, $now) : [];
         foreach ($domainIds as $domainId) {
-            foreach (['změny' => 'allstat_notify_change_issues', 'cíle' => 'allstat_notify_goal_issues'] as $what => $fn) {
+            foreach (['změny' => 'allstat_notify_change_issues', 'cíle' => 'allstat_notify_goal_issues', 'feed' => 'allstat_gmc_feed_alerts'] as $what => $fn) {
                 try {
                     $found = $fn($pdo, $domainId, $today);
                 } catch (Throwable $exception) {

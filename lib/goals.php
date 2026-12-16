@@ -108,6 +108,8 @@ function allstat_goal_metrics(): array
         'bing_clicks' => ['label' => 'Kliknutí z Bing hledání', 'group' => 'source', 'kind' => 'sum', 'providers' => ['bing_wmt' => 'clicks'], 'unit' => 'count', 'direction' => 'up'],
         'profile_views' => ['label' => 'Zobrazení firemního profilu', 'group' => 'source', 'kind' => 'sum', 'providers' => ['google_business' => 'impressions'], 'unit' => 'count', 'direction' => 'up'],
         'profile_website_clicks' => ['label' => 'Kliknutí na web z profilu', 'group' => 'source', 'kind' => 'sum', 'providers' => ['google_business' => 'website_clicks'], 'unit' => 'count', 'direction' => 'up'],
+        'merchant_clicks' => ['label' => 'Kliknutí z Merchant Center', 'group' => 'source', 'kind' => 'sum', 'providers' => ['google_merchant' => 'clicks'], 'unit' => 'count', 'direction' => 'up',
+            'help' => 'Kliknutí na produkty a odkazy na e-shop na Googlu. Překrývají se se Search Console a GA4, nesčítat.'],
         'clarity_sessions' => ['label' => 'Relace v Clarity', 'group' => 'source', 'kind' => 'sum', 'providers' => ['clarity' => 'sessions'], 'unit' => 'count', 'direction' => 'up'],
     ];
 
@@ -562,6 +564,7 @@ function allstat_goal_flow_keys(string $providerKey): array
         'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads' => ['cost', 'impressions'],
         'bing_wmt' => ['clicks', 'impressions'],
         'google_business' => ['impressions'],
+        'google_merchant' => ['clicks', 'impressions'],
         'youtube' => ['views'],
         'clarity' => ['sessions'],
         'leadhub', 'ecomail' => ['emails_sent', 'orders', 'new_contacts'],

@@ -2,9 +2,9 @@ AllStat
 =======
 
 Přehledný nástroj, který na jednom místě sbírá statistiky vašeho webu a sociálních sítí
-(Google Analytics 4, Search Console, Bing Webmaster Tools, Google Business Profile, Microsoft Clarity,
-Facebook, Instagram, LinkedIn, YouTube, Meta Ads, Google Ads, Microsoft Ads, TikTok Ads, OpenAI Ads,
-Leadhub, Ecomail) a ukládá je do vaší vlastní databáze. Data zůstávají u vás na hostingu.
+(Google Analytics 4, Search Console, Bing Webmaster Tools, Google Business Profile,
+Google Merchant Center, Microsoft Clarity, Facebook, Instagram, LinkedIn, YouTube, Meta Ads,
+Google Ads, Microsoft Ads, TikTok Ads, OpenAI Ads, Leadhub, Ecomail) a ukládá je do vaší vlastní databáze. Data zůstávají u vás na hostingu.
 Umí i cíle s tempem plnění, události v grafech, upozornění a týdenní souhrny e-mailem nebo do
 Teams, Slacku a Discordu. Součástí je i připojení AI: asistenti Claude a ChatGPT si z AllStatu
 mohou číst data (jen ke čtení, zapíná a ruší ho administrátor).
@@ -44,6 +44,20 @@ Návod s obrázky, nastavením cronu, napojením služeb, aktualizací a řešen
 https://ffscz.github.io/AllStat/
 Je vždy pro nejnovější verzi a jde vytisknout nebo uložit jako PDF. Tento soubor můžete
 po instalaci ze serveru smazat.
+
+
+Změny v další verzi
+-------------------
+ * Nový zdroj Google Merchant Center: kliknutí a zobrazení produktů na Googlu po dnech (neplacené
+   záznamy i reklamy, podle země a produktu) a kliknutí na odkazy e-shopu. AllStat z účtu jen čte.
+ * Merchant Center, zdraví feedu: denní snímek schválených, omezených a neschválených produktů,
+   nejčastější problémy a produkty, které brzy vyprší. Produkty, které Google našel na webu sám,
+   jsou zvlášť. Cena proti trhu se ukáže, když na ni má účet nárok.
+ * Upozornění: přibyly neschválené produkty a produkty, které brzy vyprší.
+ * Merchant Center je i v Přehledu, v cílech, v reportu pro AI a v připojení AI. Kliknutí se
+   překrývají se Search Console a GA4, proto se nikde nesčítají.
+ * Před prvním použitím musí správce účtu jednou zaregistrovat projekt Google Cloud v Merchant
+   Center, postup je v návodu u napojení.
 
 
 Změny ve verzi 1.6.0

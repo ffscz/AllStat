@@ -67,7 +67,7 @@ if ($connection['provider_key'] === 'tiktok_ads') {
     $params = ['app_id' => $connection['client_id'], 'redirect_uri' => $redirectUri, 'state' => $state];
 }
 
-if (in_array($connection['provider_key'], ['ga4', 'gsc', 'google_ads', 'youtube', 'google_business'], true)
+if (in_array($connection['provider_key'], ['ga4', 'gsc', 'google_ads', 'youtube', 'google_business', 'google_merchant'], true)
     || ($connection['provider_key'] === 'microsoft_ads' && ($identity ?? null) === 'Google')) {
     $params['access_type'] = 'offline';
     $params['prompt'] = 'consent';

@@ -185,7 +185,7 @@ allstat_admin_header($id ? t('Upravit zdroj') : t('Nové napojení'), 'sources',
     <div class="card-body">
         <div class="callout tone-warn" role="note">
             <?= allstat_icon('info', 'icon-sm') ?>
-            <div><strong><?= h(t('Přístup k API musí schválit provider.')) ?></strong> <?= h($guide['approval']) ?></div>
+            <div><strong><?= h($guide['approval_title'] ?? t('Přístup k API musí schválit provider.')) ?></strong> <?= h(allstat_nbsp($guide['approval'])) ?></div>
         </div>
     </div>
     <?php endif; ?>
@@ -441,8 +441,8 @@ if (is_array($quota) && isset($quota['meta_usage_pct'])):
         <div class="note-body">
             <p><?= h(t('Kde vzít údaje a jak projít OAuth pro „{name}".', ['name' => $selectedSource['name'] ?? ''])) ?></p>
             <p><?= t('Postup s obrázky a řešení častých chyb najdeš i v návodu: {link}.', ['link' => allstat_help_link(allstat_help_anchor_for_provider($providerKey), t('napojení služby krok za krokem'))]) ?></p>
-            <?php if (!empty($guide['pricing_note'])): ?><p><?= h($guide['pricing_note']) ?></p><?php endif; ?>
-            <?php if (!empty($guide['token_note'])): ?><p><?= h($guide['token_note']) ?></p><?php endif; ?>
+            <?php if (!empty($guide['pricing_note'])): ?><p><?= h(allstat_nbsp($guide['pricing_note'])) ?></p><?php endif; ?>
+            <?php if (!empty($guide['token_note'])): ?><p><?= h(allstat_nbsp($guide['token_note'])) ?></p><?php endif; ?>
             <div class="rows">
                 <?php if (!empty($guide['console_url'])): ?>
                 <div class="row"><span class="row-label"><?= h(t('Konzole')) ?></span><a class="link-more" href="<?= h($guide['console_url']) ?>" target="_blank" rel="noopener"><?= h($guide['console_label'] ?? $guide['console_url']) ?></a></div>
@@ -462,13 +462,13 @@ if (is_array($quota) && isset($quota['meta_usage_pct'])):
             </div>
             <?php if (!empty($guide['steps'])): ?>
             <ol class="steps">
-                <?php foreach ($guide['steps'] as $step): ?><li><?= h($step) ?></li><?php endforeach; ?>
+                <?php foreach ($guide['steps'] as $step): ?><li><?= h(allstat_nbsp($step)) ?></li><?php endforeach; ?>
             </ol>
             <?php endif; ?>
             <?php if (!empty($guide['troubleshooting'])): ?>
             <h3 class="block-title"><?= h(t('Časté chyby a jak je vyřešit')) ?></h3>
             <ul>
-                <?php foreach ($guide['troubleshooting'] as $tip): ?><li><?= h($tip) ?></li><?php endforeach; ?>
+                <?php foreach ($guide['troubleshooting'] as $tip): ?><li><?= h(allstat_nbsp($tip)) ?></li><?php endforeach; ?>
             </ul>
             <?php endif; ?>
         </div>

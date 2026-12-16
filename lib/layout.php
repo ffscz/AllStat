@@ -58,6 +58,7 @@ function allstat_source_badge(string $providerKey): array
         'tiktok_ads' => ['TT', 'src-tt'],
         'bing_wmt' => ['BW', 'src-bw'],
         'google_business' => ['GB', 'src-gb'],
+        'google_merchant' => ['GM', 'src-gm'],
         'seznam_wmt' => ['SZ', 'src-sz'],
         'leadhub' => ['LH', 'src-lh'],
         'ecomail' => ['EC', 'src-ec'],

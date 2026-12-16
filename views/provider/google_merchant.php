@@ -1,0 +1,155 @@
+<?php
+/**
+ * Detail zdroje – Google Merchant Center: kliknutí podle způsobu a země, nejlepší produkty, zdraví feedu,
+ * problémy, produkty před vypršením a cena proti trhu. Záložky metrik a graf kreslí views/provider.php.
+ * V rozsahu z index.php: $gmc (methods, countries, values, products, feed, expiring, prices). Jen prezentace.
+ */
+$gmcNum = static fn (float|int $v): string => allstat_number((float) $v, 0);
+// Věta rozhraní: předložky a poslední slovo drží pevná mezera, „e-shop“ se nezlomí v pomlčce.
+$gmcText = static fn (string $text): string => h((string) preg_replace('/[ \t]+(?=\S+$)/u', "\u{00A0}", allstat_nbsp(str_replace('e-shop', "e-\u{2060}shop", $text))));
+$gmcPct = static fn (?float $v, int $decimals = 2): string => $v !== null ? allstat_percent($v, $decimals) : '–';
+$gmcTone = static fn (string $status): string => match ($status) { 'eligible' => 'tone-up', 'limited', 'pending', 'demoted' => 'tone-warn', 'disapproved' => 'tone-down', default => 'tone-flat' };
+$gmcStat = static fn (string $label, string $value, string $hint = ''): string => '<div' . ($hint !== '' ? ' title="' . h($hint) . '"' : '') . '><span class="stat-label">'
+    . h($label) . '</span><span class="stat-value num">' . h($value) . '</span></div>';
+$gmcMeters = static function (array $rows, callable $label) use ($gmcNum, $gmcPct, $gmcText): array {
+    $clicks = array_column($rows, 'clicks');
+    $total = max(1.0, array_sum($clicks)); // podíl ze všech, ukazuje se nejvýš 6 největších
+    $rows = array_slice($rows, 0, 6);
+    $clicks = array_slice($clicks, 0, 6);
+    $widths = allstat_ui_widths($clicks);
+
+    return array_map(static fn (array $r, float $w): array => [
+        'label' => $label($r['key']),
+        'value' => $gmcNum($r['clicks']),
+        'share' => allstat_percent($r['clicks'] / $total * 100, 0),
+        'width' => $w,
+        'noteHtml' => $gmcText(t('{impressions} zobrazení, CTR {ctr}', ['impressions' => $gmcNum($r['impressions']), 'ctr' => $gmcPct($r['ctr'])])),
+    ], $rows, $widths);
+};
+$gmcFeed = $gmc['feed'];
+$gmcHasConversions = array_filter($gmc['products'], static fn (array $p): bool => $p['conversions'] > 0 || $p['conversion_value'] > 0) !== [];
+$gmcOtherValues = array_slice($gmc['values'], 1, null, true);
+$gmcIssueTable = static function (array $issues) use ($gmcNum, $gmcTone): string {
+    $html = '<div class="table-wrap"><table class="table"><thead><tr><th scope="col">' . h(t('Problém')) . '</th><th class="col-md" scope="col">' . h(t('Dopad')) . '</th><th class="col-num" scope="col">' . h(t('Produkty')) . '</th></tr></thead><tbody>';
+    foreach (array_slice($issues, 0, 15) as $i) {
+        $html .= '<tr><td><span class="post-text">' . h($i['label']) . '</span></td><td><span class="badge ' . $gmcTone($i['severity']) . '">' . h(allstat_gmc_severity_label($i['severity'])) . '</span></td><td class="num is-strong">' . h($gmcNum($i['products'])) . '</td></tr>';
+    }
+
+    return $html . '</tbody></table></div>';
+};
+?>
+<div class="callout tone-flat">
+    <?= allstat_icon('info', 'icon-sm') ?>
+    <span><?= $gmcText(t('Kliknutí z Merchant Center se překrývají se Search Console i s GA4: stejnou návštěvu vidí všechny tři zdroje. Čísla proto nesčítej.')) ?><?php if ($gmcOtherValues): ?> <?= $gmcText(t('Hodnota konverzí v dalších měnách za období: {values}.', ['values' => implode(', ', array_map(static fn (string $c, float $v): string => $gmcNum($v) . ' ' . $c, array_keys($gmcOtherValues), $gmcOtherValues))])) ?><?php endif; ?></span>
+</div>
+
+<?php if ($gmc['methods'] || $gmc['countries']): ?>
+<div class="grid grid-2">
+    <section class="card">
+        <?= allstat_ui_card_head(t('Kliknutí na produkty podle způsobu'), '', $gmcText(t('Neplacené záznamy a reklamy v Nákupech. Kliknutí na odkazy e-shopu tu nejsou.'))) ?>
+        <div class="card-body"><?= allstat_ui_meters($gmcMeters($gmc['methods'], 'allstat_gmc_method_label'), '', t('Za období bez kliknutí na produkty.')) ?></div>
+    </section>
+    <section class="card">
+        <?= allstat_ui_card_head(t('Kliknutí na produkty podle země'), '', h(t('Země, ve které byl zákazník.'))) ?>
+        <div class="card-body"><?= allstat_ui_meters($gmcMeters($gmc['countries'], 'allstat_gmc_country_label'), '', t('Za období bez kliknutí na produkty.')) ?></div>
+    </section>
+</div>
+<?php endif; ?>
+
+<?php if ($gmc['products']): ?>
+<section class="card card-clip">
+    <?= allstat_ui_card_head(t('Nejlepší produkty'), '', $gmcText(t('Produkty podle kliknutí za období, neplacené i z reklam. Stav je z posledního snímku feedu.'))) ?>
+    <div class="table-wrap">
+        <table class="table table-wide">
+            <thead><tr><th scope="col"><?= h(t('Produkt')) ?></th><th class="col-num" scope="col"><?= h(t('Kliknutí')) ?></th><th class="col-num" scope="col"><?= h(t('Z reklam')) ?></th><th class="col-sm" scope="col"><?= h(t('Zobrazení')) ?></th><th class="col-xs" scope="col">CTR</th><?php if ($gmcHasConversions): ?><th class="col-num" scope="col"><?= h(t('Konverze')) ?></th><th class="col-sm" scope="col"><?= h(trim(t('Hodnota') . ' ' . $gmc['products'][0]['currency'])) ?></th><?php endif; ?><th class="col-md" scope="col"><?= h(t('Stav')) ?></th></tr></thead>
+            <tbody>
+                <?php foreach ($gmc['products'] as $p): ?>
+                    <tr>
+                        <td><div class="post"><span class="post-text"><?= h($p['title']) ?></span><span class="post-meta"><?= h($p['offer_id']) ?></span></div></td>
+                        <td class="num is-strong"><?= h($gmcNum($p['clicks'])) ?></td>
+                        <td class="num"><?= h($gmcNum($p['ads_clicks'])) ?></td>
+                        <td class="num"><?= h($gmcNum($p['impressions'])) ?></td>
+                        <td class="num"><?= h($gmcPct($p['ctr'])) ?></td>
+                        <?php if ($gmcHasConversions): ?>
+                        <td class="num"><?= h(allstat_number($p['conversions'], 1)) ?></td>
+                        <td class="num"><?= h($gmcNum($p['conversion_value'])) ?></td>
+                        <?php endif; ?>
+                        <td><?= $p['status'] !== '' ? '<span class="badge ' . $gmcTone($p['status']) . '">' . h(allstat_gmc_status_label($p['status'])) . '</span>' : '–' ?></td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</section>
+<?php endif; ?>
+
+<?php if ($gmcFeed !== null): $own = $gmcFeed['own']; $found = $gmcFeed['found']; ?>
+<section class="card card-clip">
+    <?= allstat_ui_card_head(t('Zdraví feedu'), t('stav k {date}', ['date' => allstat_date_label($gmcFeed['date'])]),
+        $gmcText($gmcFeed['sourceKnown'] ? t('Produkty z tvých zdrojů dat. Produkty, které Google našel na webu sám, jsou zvlášť níže.') : t('Google tentokrát neřekl, ze kterého zdroje nové produkty jsou, takže tu mohou být i ty, které našel sám.'))) ?>
+    <div class="card-body">
+        <div class="stats">
+            <?= $gmcStat(t('Produktů celkem'), $gmcNum($own['total'] ?? 0)) ?>
+            <?= $gmcStat(t('Schválené'), $gmcNum($own['eligible'] ?? 0), t('Mohou se zobrazovat bez omezení.')) ?>
+            <?= $gmcStat(t('Omezené'), $gmcNum($own['limited'] ?? 0), t('Zobrazují se jen někde, nebo méně často.')) ?>
+            <?= $gmcStat(t('Čeká na kontrolu'), $gmcNum($own['pending'] ?? 0)) ?>
+            <?= $gmcStat(t('Neschválené'), $gmcNum($own['disapproved'] ?? 0), t('Google je nezobrazuje.')) ?>
+            <?= $gmcStat(t('Brzy vyprší'), $gmcNum($gmcFeed['expiring']), t('Vyprší do {days} dnů. Pluginy e-shopů posílají produkt znovu dřív, takže to obvykle znamená, že odesílání selhává.', ['days' => ALLSTAT_GMC_EXPIRING_DAYS])) ?>
+        </div>
+    </div>
+    <?= $gmcFeed['issues'] ? $gmcIssueTable($gmcFeed['issues']) : '' ?>
+    <?php if ($gmcFeed['issues']): ?>
+        <div class="card-foot"><?= allstat_icon('info', 'icon-sm') ?><span><?= $gmcText(t('Názvy problémů jsou kódy Googlu, v závorce pole produktu. Jeden produkt může mít víc problémů.')) ?></span></div>
+    <?php endif; ?>
+</section>
+<?php if (($found['total'] ?? 0) > 0): ?>
+<details class="card note">
+    <summary><?= allstat_icon('info', 'icon') ?><span><?= $gmcText(t('Produkty, které Google našel sám: {total}, z toho neschválené {disapproved}', ['total' => $gmcNum($found['total']), 'disapproved' => $gmcNum($found['disapproved'] ?? 0)])) ?></span><?= allstat_icon('chevron-down', 'note-chev') ?></summary>
+    <div class="note-body">
+        <p><?= $gmcText(t('Google je vytvořil sám podle webu, nejsou z tvého feedu. Bývají skryté nebo neschválené a obvykle je není potřeba řešit, proto do upozornění ani do počtů výše nevstupují.')) ?></p>
+        <?= $gmcFeed['foundIssues'] ? $gmcIssueTable($gmcFeed['foundIssues']) : '' ?>
+    </div>
+</details>
+<?php endif; ?>
+<?php endif; ?>
+
+<?php if ($gmc['expiring']): ?>
+<section class="card card-clip">
+    <?= allstat_ui_card_head(t('Produkty před vypršením'), '', $gmcText(t('Po tomto dni je Google přestane zobrazovat, pokud je e-shop nepošle znovu. Zkontroluj, jestli feed nebo plugin e-shopu odesílá data.'))) ?>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th scope="col"><?= h(t('Produkt')) ?></th><th class="col-num" scope="col"><?= h(t('Trh')) ?></th><th class="col-sm" scope="col"><?= h(t('Vyprší')) ?></th></tr></thead>
+            <tbody>
+                <?php foreach ($gmc['expiring'] as $p): ?>
+                    <tr>
+                        <td><div class="post"><span class="post-text"><?= h((string) $p['title'] !== '' ? $p['title'] : $p['offer_id']) ?></span><span class="post-meta"><?= h($p['offer_id']) ?></span></div></td>
+                        <td><?= h($p['feed_label']) ?></td>
+                        <td class="num"><?= h(allstat_date_label($p['expires_on'])) ?></td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</section>
+<?php endif; ?>
+
+<?php if ($gmc['prices'] !== null): ?>
+<section class="card card-clip">
+    <?= allstat_ui_card_head(t('Cena proti trhu'), '', $gmcText(t('Srovnání s cenou, za kterou stejný produkt nabízejí ostatní obchody na Googlu. Porovnatelných produktů: {products}, dražší než trh {above}, levnější {below}.', ['products' => $gmcNum($gmc['prices']['products']), 'above' => $gmcNum($gmc['prices']['above']), 'below' => $gmcNum($gmc['prices']['below'])]))) ?>
+    <div class="table-wrap">
+        <table class="table">
+            <thead><tr><th scope="col"><?= h(t('Produkt')) ?></th><th class="col-md" scope="col"><?= h(t('Tvoje cena')) ?></th><th class="col-md" scope="col"><?= h(t('Cena trhu')) ?></th><th class="col-num" scope="col"><?= h(t('Rozdíl')) ?></th></tr></thead>
+            <tbody>
+                <?php foreach ($gmc['prices']['rows'] as $p): $diff = (float) $p['diff_pct']; ?>
+                    <tr>
+                        <td><div class="post"><span class="post-text"><?= h((string) $p['title'] !== '' ? $p['title'] : $p['offer_id']) ?></span><span class="post-meta"><?= h($p['offer_id']) ?></span></div></td>
+                        <td class="num"><?= h(allstat_number((float) $p['price'], 2) . ' ' . $p['currency']) ?></td>
+                        <td class="num"><?= h(allstat_number((float) $p['benchmark_price'], 2) . ' ' . $p['currency']) ?></td>
+                        <td class="num is-strong"><?= h(allstat_ui_signed($diff, 1) . ' %') ?></td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    </div>
+</section>
+<?php endif; ?>

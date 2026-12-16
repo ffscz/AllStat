@@ -3,6 +3,7 @@
 require_once __DIR__ . '/demo-data.php';
 require_once __DIR__ . '/ai-sources.php';
 require_once __DIR__ . '/social-thumbs.php';
+require_once __DIR__ . '/google-merchant.php';
 // Události webu (značky v grafech, report pro AI, MCP).
 require_once __DIR__ . '/annotations.php';
 
@@ -2207,6 +2208,18 @@ function allstat_provider_metric_meta(string $providerKey): array
             'bookings' => ['label' => t('Rezervace'), 'icon' => 'calendar', 'color' => 'green', 'tooltip' => t('Rezervace provedené přes profil (jen u profilů s rezervacemi).')],
             'menu_clicks' => ['label' => t('Kliknutí na menu'), 'icon' => 'clipboard-list', 'color' => 'rose', 'tooltip' => t('Kliknutí na nabídku jídel nebo služeb v profilu.')],
         ],
+        'google_merchant' => [
+            // Klíče = engine v lib/google-merchant.php; ctr dopočítá allstat_get_provider_view(), feed_* jsou denní snímky stavu.
+            'clicks' => ['label' => t('Kliknutí'), 'icon' => 'mouse-pointer-click', 'color' => 'green', 'tooltip' => t('Kliknutí na produkty a na odkazy na e-shop na Googlu dohromady, stejně jako „Kliknutí“ v Merchant Center. Součet za období. Nesčítat se Search Console ani s GA4, stejná návštěva je ve všech.')],
+            'product_clicks' => ['label' => t('Kliknutí na produkty'), 'icon' => 'mouse-pointer-click', 'color' => 'teal', 'tooltip' => t('Kliknutí na produkty v Nákupech, hledání a dalších místech Googlu, neplacené i z reklam.')],
+            'store_clicks' => ['label' => t('Kliknutí na e-shop'), 'icon' => 'link', 'color' => 'cyan', 'tooltip' => t('Kliknutí na odkazy a obrázky e-shopu, které nevedou na konkrétní produkt (třeba úvod nebo kategorie).')],
+            'impressions' => ['label' => t('Zobrazení produktů'), 'icon' => 'eye', 'color' => 'blue', 'tooltip' => t('Kolikrát se produkty na Googlu zobrazily. Součet za období.')],
+            'ctr' => ['label' => t('CTR produktů'), 'icon' => 'activity', 'color' => 'violet', 'tooltip' => t('Kliknutí na produkty ÷ zobrazení produktů za období.')],
+            'conversions' => ['label' => t('Konverze'), 'icon' => 'check-circle-2', 'color' => 'green', 'tooltip' => t('Konverze z neplacených záznamů podle Merchant Center. Z reklam je Google v Merchant Center nedává, ty hledej v Google Ads.')],
+            'conversion_value' => ['label' => t('Hodnota konverzí'), 'icon' => 'activity', 'color' => 'orange', 'tooltip' => t('Hodnota konverzí z neplacených záznamů v hlavní měně účtu. Částky v jiných měnách se nepřičítají.')],
+            'feed_eligible' => ['label' => t('Schválené produkty'), 'icon' => 'check-circle-2', 'color' => 'teal', 'tooltip' => t('Produkty z tvých zdrojů dat, které se mohou zobrazovat bez omezení. Stav k poslednímu snímku.')],
+            'feed_disapproved' => ['label' => t('Neschválené produkty'), 'icon' => 'alert-triangle', 'color' => 'rose', 'tooltip' => t('Produkty z tvých zdrojů dat, které Google nezobrazuje. Stav k poslednímu snímku. Produkty, které Google našel na webu sám, tu nejsou.')],
+        ],
         'facebook_pages' => [
             'followers_total' => ['label' => t('Sledující celkem'), 'icon' => 'users', 'color' => 'green', 'tooltip' => t('Celkový počet sledujících stránky (Facebook followers_count), aktuální stav k poslednímu syncu. Ukládá se denně, takže postupně vznikne graf vývoje; zpětnou historii Facebook API nedává.')],
             'reach' => ['label' => t('Dosah'), 'icon' => 'eye', 'color' => 'blue', 'tooltip' => t('Unikátní lidé, kteří viděli obsah stránky (Facebook page_impressions_unique, po 15. 6. 2026 page_total_media_view_unique). Součet za období, klíčová metrika organického dosahu.')],
@@ -2323,7 +2336,7 @@ function allstat_get_provider_view(PDO $pdo, int $domainId, int $connectionId, s
     // Snapshot metriky (stavové hodnoty typu „sledující celkem") se NESMÍ sčítat po dnech:
     // total = poslední známá hodnota v období, série = poslední hodnota v každé periodě
     // (chybějící periody se dopočítají poslední známou hodnotou, ať graf neskáče na nulu).
-    $snapshotKeys = ['followers_total', 'fans_total', 'views_total', 'videos_total', 'in_index', 'inlinks', 'subscribers', 'automation_sent_total'];
+    $snapshotKeys = ['followers_total', 'fans_total', 'views_total', 'videos_total', 'in_index', 'inlinks', 'subscribers', 'automation_sent_total', 'feed_eligible', 'feed_disapproved'];
     $snapTotals = [];
     try {
         $snapRows = allstat_fetch_all($pdo, "
@@ -2362,11 +2375,15 @@ function allstat_get_provider_view(PDO $pdo, int $domainId, int $connectionId, s
         unset($totalRow);
     } catch (Throwable) { /* snapshot agregace je bonus */ }
 
-    $metrics = array_map(static function (array $row) use ($byMetric, $periodKeys): array {
+    // Merchant Center: výkon chodí se zpožděním, ale snímek feedu je z dneška (a starší dny snímek nemají).
+    // Perioda, pro kterou zdroj ještě nic nedodal, je v řadě prázdná, ne nula.
+    $missing = static fn (string $key, string $pk): ?float => $providerKey !== 'google_merchant' || (!str_starts_with($key, 'feed_') && isset($byMetric['clicks'][$pk])) ? 0.0 : null;
+
+    $metrics = array_map(static function (array $row) use ($byMetric, $periodKeys, $missing): array {
         $key = (string) $row['metric_key'];
         $total = (float) $row['total'];
         $decimals = fmod($total, 1.0) !== 0.0 ? 2 : 0;
-        $series = array_map(static fn (string $pk): float => round((float) ($byMetric[$key][$pk] ?? 0), 2), $periodKeys);
+        $series = array_map(static fn (string $pk): ?float => isset($byMetric[$key][$pk]) ? round((float) $byMetric[$key][$pk], 2) : $missing($key, $pk), $periodKeys);
 
         return [
             'key' => $key,
@@ -2380,6 +2397,17 @@ function allstat_get_provider_view(PDO $pdo, int $domainId, int $connectionId, s
             'lastDay' => (string) ($row['last_day'] ?? ''),
         ];
     }, $totals);
+
+    // Merchant Center: CTR jde spočítat jen ze součtů, ne průměrem dnů.
+    if ($providerKey === 'google_merchant') {
+        $byKey = array_column($metrics, null, 'key');
+        if ((float) ($byKey['impressions']['total'] ?? 0) > 0) {
+            $ctr = static fn (?float $clicks, ?float $impressions): ?float => $impressions === null ? null : ($impressions > 0 ? round((float) $clicks / $impressions * 100, 2) : 0.0);
+            $total = $ctr((float) ($byKey['product_clicks']['total'] ?? 0), (float) $byKey['impressions']['total']);
+            $metrics[] = ['key' => 'ctr', 'total' => $total, 'totalLabel' => allstat_percent($total, 2),
+                'series' => array_map($ctr, $byKey['product_clicks']['series'] ?? array_fill(0, count($periodKeys), 0.0), $byKey['impressions']['series'])] + $byKey['impressions'];
+        }
+    }
 
     // Curated providers (Facebook/Instagram/Meta Ads…): keep only whitelisted keys, in map order,
     // as labelled tiles with icon/color/tooltip; hides raw or deprecated keys from older syncs.
@@ -2399,6 +2427,18 @@ function allstat_get_provider_view(PDO $pdo, int $domainId, int $connectionId, s
                 $metric['tooltip'] = $meta['tooltip'] ?? '';
                 $metrics[] = $metric;
             }
+        }
+
+        if ($providerKey === 'google_merchant') {
+            $currency = allstat_gmc_main_currency($pdo, $connectionId);
+            foreach ($metrics as &$m) {
+                if ($m['key'] === 'conversion_value' && $currency !== '') {
+                    $m['displayMain'] = allstat_number((float) $m['total'], 0);
+                    $m['displaySuffix'] = $currency;
+                    $m['totalLabel'] = $m['displayMain'] . ' ' . $currency;
+                }
+            }
+            unset($m);
         }
 
         // FB doba sledování: API dává milisekundy, dlaždice ukáže „h min“ / „min s“, graf minuty.

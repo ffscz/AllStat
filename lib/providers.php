@@ -75,6 +75,18 @@ function allstat_default_providers(): array
             'docs_url' => 'https://developers.google.com/my-business/content/prereqs',
         ],
         [
+            // Merchant API v1 (lib/google-merchant.php). Scope jen pro čtení Google nemá, čtení hlídá seznam povolených volání.
+            'provider_key' => 'google_merchant',
+            'name' => 'Google Merchant Center',
+            'category' => 'seo',
+            'supports_oauth' => 1,
+            'default_scopes' => 'https://www.googleapis.com/auth/content',
+            'auth_url' => 'https://accounts.google.com/o/oauth2/v2/auth',
+            'token_url' => 'https://oauth2.googleapis.com/token',
+            'api_base_url' => 'https://merchantapi.googleapis.com',
+            'docs_url' => 'https://developers.google.com/merchant/api/guides/quickstart',
+        ],
+        [
             'provider_key' => 'facebook_pages',
             'name' => 'Facebook Pages',
             'category' => 'social',
@@ -344,6 +356,31 @@ function allstat_provider_setup_guide(string $providerKey): array
                 t('HTTP 429 / „quota“ / kvóta 0: projekt nemá schválený přístup k API. Podej nebo zkontroluj žádost „Application for Basic API Access“.'),
                 t('„API has not been used in project“: v Cloud Console nejsou povolená všechna tři API. Povol je a zkus to znovu.'),
                 t('„účet nespravuje žádný profil“: OAuth proběhl jiným Google účtem. Spusť OAuth znovu účtem správce profilu.'),
+            ],
+        ],
+        'google_merchant' => [
+            'console_url' => 'https://console.cloud.google.com/',
+            'console_label' => 'Google Cloud Console',
+            'enable_apis' => ['Merchant API'],
+            'property_id_format' => '1234567890',
+            'property_id_where' => t('Merchant Center (merchants.google.com) → číslo vpravo nahoře u názvu účtu. Jen číslice.'),
+            'pricing_note' => t('API je zdarma. AllStat z Merchant Center jen čte. Stav feedu Google zpětně nedává, jeho vývoj se skládá z denních snímků ode dne napojení.'),
+            'approval_title' => t('Před prvním použitím zaregistruj projekt.'),
+            'approval' => t('Projekt Google Cloud je potřeba jednou zaregistrovat v Merchant Center (volání registerGcp, dělá ho správce účtu). AllStat registraci sám neprovádí, protože jde o zápis do účtu. Bez ní test napojení ohlásí, že projekt není zaregistrovaný.'),
+            'token_note' => t('Používá se stejný OAuth klient jako u GA4 a Search Console (tlačítko „Převzít údaje z …“). Google u Merchant Center nenabízí oprávnění jen pro čtení, proto přihlášení žádá o správu účtu. AllStat volá jen čtecí metody a ostatní odmítne.'),
+            'steps' => [
+                t('V Google Cloud Console ve stejném projektu povol „Merchant API“ (Rozhraní API a služby → Knihovna).'),
+                t('Na obrazovce souhlasu OAuth (Google Auth Platform → Data Access) přidej rozsah „https://www.googleapis.com/auth/content“.'),
+                t('Správce účtu Merchant Center projekt jednou zaregistruje podle návodu developers.google.com/merchant/api/guides/quickstart (část Register as a developer).'),
+                t('V Merchant Center (Nastavení → Lidé a přístup) ověř, že Google účet, kterým se přihlásíš, má roli „Přehled výkonu“ nebo správce.'),
+                t('V AllStatu převezmi Client ID a Client secret z Google napojení (tlačítko „Převzít údaje“), vyplň Merchant Center ID, ulož a klikni „Spustit OAuth“.'),
+                t('Klikni „Otestovat napojení“ a potom „Stáhnout historii“.'),
+            ],
+            'troubleshooting' => [
+                t('„projekt není zaregistrovaný“: chybí registrace projektu Google Cloud v Merchant Center (krok 3).'),
+                t('„chybí role Přehled výkonu“: přihlášený Google účet nemá v Merchant Center dost práv. Přidej mu roli, nebo spusť OAuth jiným účtem.'),
+                t('Kliknutí nesedí na Search Console nebo GA4: každý zdroj měří jinak a čísla se překrývají, proto se nesčítají.'),
+                t('Cena proti trhu chybí: Google ji dává jen účtům s dostatkem dat a zapnutými přehledy trhu.'),
             ],
         ],
         'tiktok_ads' => [
@@ -658,6 +695,16 @@ function allstat_provider_form_schema(string $providerKey): array
                 $clientSecret,
             ],
         ],
+        'google_merchant' => [
+            'connect' => 'oauth',
+            'intro' => t('Kliknutí a zobrazení produktů na Googlu (Nákupy, neplacené záznamy), nejlepší produkty a zdraví produktového feedu z Google Merchant Center. Jen čtení.'),
+            'fields' => [
+                ['name' => 'property_id', 'label' => 'Merchant Center ID', 'type' => 'text', 'placeholder' => '1234567890',
+                 'help' => t('Číslo účtu z Merchant Center (vpravo nahoře u názvu účtu), jen číslice.'), 'required' => true],
+                $googleClientId,
+                $clientSecret,
+            ],
+        ],
         'tiktok_ads' => [
             'connect' => 'oauth',
             'intro' => t('Útrata, zobrazení, prokliky, konverze a kampaně z TikTok Ads.'),
@@ -846,6 +893,11 @@ function allstat_provider_allowed_hosts(string $providerKey): array
             'oauth2.googleapis.com',
             'businessprofileperformance.googleapis.com',
         ],
+        'google_merchant' => [
+            'accounts.google.com',
+            'oauth2.googleapis.com',
+            'merchantapi.googleapis.com',
+        ],
         'tiktok_ads' => [
             'business-api.tiktok.com',
         ],
@@ -961,6 +1013,8 @@ function allstat_provider_icon_svg(string $providerKey): string
         'bing_wmt' => $svg('<path d="M6 2.5 10 4v12.2l5-2.9-2.3-1.1-1.5-3.6L18.5 11v4.6L10 20.5 6 18.3z" fill="#008373"/>'),
         // Business Profile: modrý obchod se stříškou.
         'google_business' => $svg('<path d="M3.5 9.5 5 4h14l1.5 5.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5c0 1.4-1.1 2.5-2.5 2.5S10.5 10.9 10.5 9.5C10.5 10.9 9.4 12 8 12S5.5 10.9 5.5 9.5c0 1.4-1 2.5-2 2.5" fill="#4285F4"/><path d="M5 12.5V20h14v-7.5" fill="none" stroke="#4285F4" stroke-width="2"/>'),
+        // Merchant Center: cenovka v barvách Googlu.
+        'google_merchant' => $svg('<path d="M3 4.5A1.5 1.5 0 0 1 4.5 3H11l10 10-8 8L3 11z" fill="#4285F4"/><path d="M21 13l-8 8-5-5 8-8z" fill="#34A853"/><circle cx="7.5" cy="7.5" r="1.8" fill="#fff"/>'),
         // TikTok: nota s posunutým azurovým a růžovým stínem.
         'tiktok_ads' => $svg('<path d="M13 3h3c.3 2 1.6 3.4 3.5 3.6v3c-1.3 0-2.5-.4-3.5-1.1v6.3a5 5 0 1 1-5-5v3a2 2 0 1 0 2 2z" fill="#25F4EE" transform="translate(-.8 -.6)"/><path d="M13 3h3c.3 2 1.6 3.4 3.5 3.6v3c-1.3 0-2.5-.4-3.5-1.1v6.3a5 5 0 1 1-5-5v3a2 2 0 1 0 2 2z" fill="#FE2C55" transform="translate(.8 .6)"/><path d="M13 3h3c.3 2 1.6 3.4 3.5 3.6v3c-1.3 0-2.5-.4-3.5-1.1v6.3a5 5 0 1 1-5-5v3a2 2 0 1 0 2 2z" fill="#111"/>'),
         'youtube' => $svg('<rect x="2" y="5" width="20" height="14" rx="4" fill="#FF0000"/><path d="M10 9v6l5-3z" fill="#fff"/>'),
