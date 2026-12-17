@@ -137,7 +137,7 @@ $gmcIssueTable = static function (array $issues) use ($gmcNum, $gmcTone): string
 
 <?php if ($gmc['prices'] !== null): ?>
 <section class="card card-clip" id="cena-trhu">
-    <?= allstat_ui_card_head(t('Cena proti trhu'), $gmc['pricesBelow'] ? t('nejvíc pod cenou trhu') : t('nejvíc nad cenou trhu'), $gmcText((string) preg_replace('/ (?=\d)/u', "\u{00A0}", t('Srovnání s cenou, za kterou stejný produkt nabízejí ostatní obchody na Googlu ve stejné zemi. Porovnatelných produktů: {products}, dražší než trh {above}, levnější {below}.', ['products' => $gmcNum($gmc['prices']['products']), 'above' => $gmcNum($gmc['prices']['above']), 'below' => $gmcNum($gmc['prices']['below'])]))),
+    <?= allstat_ui_card_head(t('Cena proti trhu'), $gmc['pricesBelow'] ? t('nejvíc pod cenou trhu') : t('nejvíc nad cenou trhu'), $gmcText((string) preg_replace('/ (?=\d)/u', "\u{00A0}", t('Srovnání s průměrnou cenou stejného produktu v obchodech na Googlu ve stejné zemi. Porovnatelných produktů: {products}, dražší než trh {above}, levnější {below}.', ['products' => $gmcNum($gmc['prices']['products']), 'above' => $gmcNum($gmc['prices']['above']), 'below' => $gmcNum($gmc['prices']['below'])]))),
         '<div class="row-end"><a class="btn btn-ghost btn-sm" href="' . h($gmcUrl(['prices' => $gmc['pricesBelow'] ? null : 'below'], '#cena-trhu')) . '">' . h($gmc['pricesBelow'] ? t('Ukázat nejdražší') : t('Ukázat nejlevnější')) . '</a>' . $gmcDownload . '</div>') ?>
     <div class="table-wrap">
         <table class="table">

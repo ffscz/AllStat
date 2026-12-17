@@ -1112,10 +1112,10 @@ function allstat_gmc_export_products(PDO $pdo, int $connectionId): array
             $extra = in_array(true, array_column($groups, 'extra'), true);
             $notes = array_values(array_filter([
                 t('Jak to číst'),
-                t('Zeleně: tvoje cena je nižší než cena trhu. Červeně: je vyšší. Rozdíl do 1 % a produkty bez ceny trhu jsou bez barvy.'),
-                t('Cena trhu je cena, za kterou stejný produkt nabízejí ostatní obchody na Googlu v dané zemi. Počítá ji Google a má ji jen u části produktů.'),
+                t('Zeleně: tvoje cena je nižší než cena trhu, někdo ale může být ještě levnější. Červeně: je vyšší. Rozdíl do 1 % a produkty bez ceny trhu jsou bez barvy.'),
+                t('Cena trhu je průměrná cena stejného produktu v obchodech na Googlu v dané zemi. Počítá ji Google a má ji jen u části produktů.'),
                 t('Google občas srovná jiný produkt nebo balení. Velký rozdíl si před změnou ceny ověř u konkurence.'),
-                $extra ? t('Listy pojmenované podle země mají jen produkty, u kterých Google zná cenu trhu v té zemi. Země bez takového produktu list nemá.') : null,
+                $extra ? t('Listy, které mají ve sloupci Obsah „jen produkty s cenou trhu“, ukazují tvoje produkty v dalších zemích. Země, pro kterou Google cenu trhu ve stejné měně nemá, list nedostane.') : null,
                 t('Názvy a měna jsou stejné jako ve feedu v Merchant Center. Místní název a měnu ukáže až samostatný feed pro danou zemi.'),
                 t('Data jsou z posledního stažení z Googlu (Stav ke dni). Počty se můžou den ode dne lišit, protože Google ceny trhu přepočítává.'),
             ]));
