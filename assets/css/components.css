@@ -1857,7 +1857,9 @@ td.ellipsis > .post-thumb {
     padding: 4px 0 20px;
 }
 
-/* Tlačítka vpravo v záhlaví se nelámou, ustoupí jim popis. */
+/* Tlačítka vpravo v záhlaví se nelámou: na počítači jim ustoupí popis, na úzkém mobilu jdou pod sebe. */
+.card-head > .row-end { flex-wrap: wrap; align-items: center; }
+.card-head > .row-end > .btn { white-space: nowrap; }
 @media (min-width: 808px) {
     .card-head > .row-end { flex: none; }
 }
