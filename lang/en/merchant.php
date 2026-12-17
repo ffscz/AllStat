@@ -69,7 +69,7 @@ return [
     'Kliknutí na produkty podle země' => 'Product clicks by country',
     'Země, ve které byl zákazník.' => 'The country the customer was in.',
     'Nejlepší produkty' => 'Top products',
-    'Produkty podle kliknutí za období, neplacené i z reklam. Stav schválení mají jen produkty z tvého feedu.' => 'Products by clicks for the period, unpaid and from ads. Only products from your feed have an approval status.',
+    'Produkty podle kliknutí za období, neplacené i z reklam. Stav je poslední známý, schválení mají jen produkty z tvého feedu.' => 'Products by clicks for the period, unpaid and from ads. The status is the latest known, and only products from your feed have an approval.',
     'Z reklam' => 'From ads',
     'Hodnota' => 'Value',
     'Zdraví feedu' => 'Feed health',

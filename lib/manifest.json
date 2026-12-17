@@ -346,8 +346,8 @@
             "h": "2ac9b20bbf36cff797254a240f351ec1eb0b06d7ae8ec8fd4cb7d21f58bf781d"
         },
         "lang/en/merchant.php": {
-            "s": 23768,
-            "h": "4691e6834ec241bc3c7fc65b7f6dd170ee9be7ab366c8dc9614e6d2b3a31fe4b"
+            "s": 23819,
+            "h": "ac0a655709dd441627aa80ffd02b63c31a93eee067c3ae847d0b363c0265fc54"
         },
         "lang/en/sources.php": {
             "s": 113363,
@@ -390,8 +390,8 @@
             "h": "6c5ce09900077c0ff1ac06930269760a503a932a29ece500ab94f9c37d7fdb51"
         },
         "lang/sk/merchant.php": {
-            "s": 23694,
-            "h": "1e2e4422d06c248c14f10dc412ec0f260f80bfdf5aa2588e1536af1227e61d43"
+            "s": 23737,
+            "h": "943e5ae71c6f21afcae3e57e840fa542de9445c78c8e15ee3484ac19a20464e4"
         },
         "lang/sk/sources.php": {
             "s": 113393,
@@ -478,8 +478,8 @@
             "h": "12177e5cc2c9719fd0b1eb55df67bced4039c7e517bff133086d312a7addcafa"
         },
         "lib/google-merchant.php": {
-            "s": 91109,
-            "h": "17d712b788186ab5fb37ac366be391ce3e8e5110b8cf29adcd199957dc9e9c85"
+            "s": 91629,
+            "h": "09bb6fcd5f626ed23b1eed03dc1e1aa1a9702775d9aeae25a6c93f621767aec0"
         },
         "lib/growth.php": {
             "s": 41106,
@@ -570,8 +570,8 @@
             "h": "0790111a952434e5f879c7fe29b54b891f3ec8af814ac35a55a0a32e62727596"
         },
         "lib/share.php": {
-            "s": 201128,
-            "h": "9fca68b0acbf6ed9bea8f93f2e865b95aa5d18c5d562ce22d7c73afd235297dc"
+            "s": 201154,
+            "h": "a697a94d9eff931261ea3d058471c001843f3ddbe636479af1e2956da93ecc46"
         },
         "lib/sites.php": {
             "s": 10088,
@@ -830,8 +830,8 @@
             "h": "1a4617cdcb08aece93aa2e9c114fb82c97aa5469ede14d69a1c00e6c04e9a0f9"
         },
         "views/provider/google_merchant.php": {
-            "s": 16052,
-            "h": "c5e5cb6eccce4888bdaa921f21dc522b60f1b937fbe7914b2904e6ae41944984"
+            "s": 16115,
+            "h": "0aca1db4bd1b5fe18754aab4a9d1a9a7d4303a894ec20f5c42023ce7072f2e38"
         },
         "views/provider/instagram_business.php": {
             "s": 12038,

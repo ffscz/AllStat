@@ -69,7 +69,7 @@ return [
     'Kliknutí na produkty podle země' => 'Kliknutia na produkty podľa krajiny',
     'Země, ve které byl zákazník.' => 'Krajina, v ktorej bol zákazník.',
     'Nejlepší produkty' => 'Najlepšie produkty',
-    'Produkty podle kliknutí za období, neplacené i z reklam. Stav schválení mají jen produkty z tvého feedu.' => 'Produkty podľa kliknutí za obdobie, neplatené aj z reklám. Stav schválenia majú len produkty z tvojho feedu.',
+    'Produkty podle kliknutí za období, neplacené i z reklam. Stav je poslední známý, schválení mají jen produkty z tvého feedu.' => 'Produkty podľa kliknutí za obdobie, neplatené aj z reklám. Stav je posledný známy, schválenie majú len produkty z tvojho feedu.',
     'Z reklam' => 'Z reklám',
     'Hodnota' => 'Hodnota',
     'Zdraví feedu' => 'Zdravie feedu',

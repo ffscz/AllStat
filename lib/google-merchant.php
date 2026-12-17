@@ -769,13 +769,11 @@ function allstat_gmc_store_issue_details(PDO $pdo, int $connectionId, string $da
     }
     unset($group);
     $json = static fn (array $data): string => (string) json_encode(['date' => $date] + $data, $flags);
-    foreach ([5, 2, 0] as $max) {
+    // Příklady u nalezených produktů se ubírají dřív než u vlastních.
+    foreach ([['found', 5], ['found', 2], ['own', 5], ['found', 1], ['own', 2], ['found', 0], ['own', 1], ['own', 0]] as [$name, $max]) {
         if (strlen($json($details)) <= 60000) { break; }
-        foreach ($details as &$group) {
-            foreach ($group as &$detail) { $detail['products'] = array_slice($detail['products'], 0, $max); }
-            unset($detail);
-        }
-        unset($group);
+        foreach ($details[$name] as &$detail) { $detail['products'] = array_slice($detail['products'], 0, $max); }
+        unset($detail);
     }
     while (($details['own'] || $details['found']) && strlen($json($details)) > 60000) { array_pop($details[count($details['own']) >= count($details['found']) ? 'own' : 'found']); }
     $pdo->prepare('INSERT INTO allstat_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
@@ -1138,7 +1136,10 @@ function allstat_get_gmc_top_products(PDO $pdo, int $connectionId, string $start
         $status = [];
         $offer = [];
         $found = [];
+        $known = false;
         if ($rows) {
+            // Bez staženého stavu feedu nejde říct, že produkt v Merchant Center není.
+            $known = allstat_fetch_one($pdo, 'SELECT 1 AS x FROM gmc_products WHERE connection_id = ? LIMIT 1', [$connectionId]) !== null;
             $offers = array_map(static fn (array $r): string => (string) $r['offer_id'], $rows);
             $rank = array_flip(['eligible', 'limited', 'pending', 'disapproved']);
             foreach (allstat_fetch_all($pdo, "SELECT offer_id, source_kind, status, availability, price, currency FROM gmc_products WHERE connection_id = ? AND offer_id IN (" . implode(',', array_fill(0, count($offers), '?')) . ') ORDER BY feed_label ASC, product_key ASC', [$connectionId, ...$offers]) as $s) {
@@ -1163,6 +1164,7 @@ function allstat_get_gmc_top_products(PDO $pdo, int $connectionId, string $start
         'currency' => $currency,
         'status' => $status[(string) $r['offer_id']] ?? '',
         'found' => !isset($status[(string) $r['offer_id']]) && isset($found[(string) $r['offer_id']]), // jen nalezený Googlem, ne z feedu
+        'missing' => $known && !isset($status[(string) $r['offer_id']]) && !isset($found[(string) $r['offer_id']]), // v posledním stavu feedu není
         'availability' => array_keys($offer[(string) $r['offer_id']]['availability'] ?? []),
         'prices' => array_values($offer[(string) $r['offer_id']]['prices'] ?? []),
     ], $rows);

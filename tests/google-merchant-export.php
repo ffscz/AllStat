@@ -177,6 +177,12 @@ try {
     $details = $all['found'];
     check(array_keys($details) === ["$mismatch|shipping", 'neco_noveho|shipping'] && $details["$mismatch|shipping"]['countries'] === ['DE' => 1, 'AT' => 1] && $details["$mismatch|shipping"]['currencies'] === ['CZK' => 1] && $details["$mismatch|shipping"]['products'][0]['offer_id'] === 'f1', 'u problému je měna, země i konkrétní produkt');
     check($all['own'] === [], 'vlastní produkty bez problému nic nehlásí');
+    $click = $pdo->prepare("INSERT INTO gmc_product_daily (domain_id, connection_id, metric_date, offer_id, title, marketing_method, currency, clicks) VALUES (901, ?, ?, ?, 'T', 'ORGANIC', 'CZK', 1)");
+    foreach ([[4, 'f1'], [4, 'uz_neni'], [996, 'x1']] as [$cid, $offer]) { $click->execute([$cid, $day, $offer]); }
+    $origin = [];
+    foreach ([4, 996] as $cid) { foreach (allstat_get_gmc_top_products($pdo, $cid, $day, $day) as $p) { $origin[$p['offer_id']] = [$p['status'], $p['found'], $p['missing']]; } }
+    check($origin['f1'] === ['', true, false] && $origin['uz_neni'] === ['', false, true] && $origin['x1'] === ['', false, false], 'nejlepší produkty: nalezený, chybějící, a bez staženého feedu nic netvrdí');
+    $pdo->exec('DELETE FROM gmc_product_daily WHERE connection_id IN (4, 996)');
     check(allstat_get_gmc_issue_details($pdo, 4, '2020-01-01') === ['own' => [], 'found' => []], 'ke staršímu snímku se dnešní produkty neukážou');
     $pdo->exec("DELETE FROM allstat_settings WHERE setting_key = 'gmc.issue_details.4'");
     check(allstat_get_gmc_issue_details($pdo, 4, $day) == $all, 'před první synchronizací se souhrn spočítá z produktů stejně');
