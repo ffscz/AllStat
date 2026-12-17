@@ -1,10 +1,10 @@
 {
-    "version": "1.7.0",
-    "published": "2026-12-17T11:48:16Z",
-    "zip_url": "https://github.com/ffscz/AllStat/releases/download/v1.7.0/allstat-1.7.0.zip",
-    "sha256": "9d932dfbf0a8af936f86e30492f2d76fe14c5f30bd1a932265d121aab41fab34",
-    "signature": "MEYCIQD83TkmJcDp1jT2aul1o9tLm2jSdZpK+GtwrPKEeM+rLwIhAOJivsT+cXgd6VKg+ChCeMd4bm8dv0btT4wpuitrBgok",
+    "version": "1.7.1",
+    "published": "2026-12-17T17:30:39Z",
+    "zip_url": "https://github.com/ffscz/AllStat/releases/download/v1.7.1/allstat-1.7.1.zip",
+    "sha256": "274c7a3e801983f6442c0ba0e9f668c602f1a49b023e370c35aed85db644e0d1",
+    "signature": "MEYCIQDz+RYRuxc8t9W6b4wdLbpS1OF++hRY+7Bcds5s/mcrewIhANNm5cgYypThczYFsjBsAN1D/yB0Ik9uKqO3WuL3tZOH",
     "min_php": "8.1",
-    "html_url": "https://github.com/ffscz/AllStat/releases/tag/v1.7.0",
-    "notes": "* Nové: zdroj Google Merchant Center. Kliknutí a zobrazení produktů na Googlu po dnech\n   (neplacené záznamy i reklamy), kliknutí podle země a produktu a kliknutí na odkazy\n   e-shopu. AllStat z účtu jen čte, produkty, ceny ani reklamy nemění.\n * Merchant Center, zdraví feedu: denní snímek schválených, omezených a neschválených\n   produktů a produkty, které brzy vyprší. Každý problém má vysvětlení: co je špatně,\n   proč, čeho se týká a jak ho opravit. Produkty, které Google našel na webu sám, jsou\n   zvlášť.\n * Merchant Center, cena proti trhu: nejdražší a nejlevnější produkty proti průměrné\n   ceně trhu. Ukáže se, když ceny trhu Google účtu dává.\n * Merchant Center, stažení do XLSX: všechny vlastní produkty s cenou, cenou trhu\n   a stavem, každý feed a země na vlastním listu, se souhrnem a vysvětlivkami. Zvlášť jde\n   stáhnout seznam produktů, které Google našel sám.\n * Upozornění: přibyly neschválené produkty, produkty, které brzy vyprší, a feed, jehož\n   stav se nedaří stáhnout.\n * Merchant Center je i v Přehledu, v cílech, v reportu Analyzovat s AI a v AI konektoru\n   (MCP). Kliknutí se překrývají se Search Console a GA4, proto se nikde nesčítají.\n * Před prvním použitím musí správce účtu jednou zaregistrovat projekt Google Cloud\n   v Merchant Center. Postup je v návodu v kapitole Google Merchant Center.\n * Přehled: poznámka na kartě metriky už nekončí osamoceným slovem na posledním řádku.\n * Databáze: 3 nové tabulky pro Merchant Center, vytvoří se samy po aktualizaci."
+    "html_url": "https://github.com/ffscz/AllStat/releases/tag/v1.7.1",
+    "notes": "* Nové: zdroj WooCommerce. Objednávky a tržby přímo z e-shopu, typická objednávka\n   (medián i průměr), tržby bez DPH a dopravy, vrácené peníze, zdroje návštěv,\n   stavy a měny. Stačí klíč jen pro čtení, v e-shopu se nic neinstaluje ani nemění.\n * Noví a stálí zákazníci: kolik objednávek a tržeb udělali ti, kteří nakoupili poprvé,\n   a ti, kteří se vrátili.\n * Zákazníci za celou dobu: kolik jich nakoupilo víckrát, za jak dlouho přichází druhý\n   nákup, kdo už nenakupuje a kolik zákazník utratí do 90, 180 a 365 dní.\n * Odkud objednávky přišly: konkrétní zdroj (Google, Seznam, Facebook, ChatGPT…),\n   nejen jeho typ. Neznámý název se ukáže až od pěti objednávek.\n * Kontrola měření: kolik skutečných objednávek zachytil Google Analytics.\n * WooCommerce je i v Přehledu, v cílech, v reportu Analyzovat s AI a v AI konektoru.\n * Soukromí: jména, e-maily, adresy ani telefony se neukládají. Zákazníka AllStat pozná\n   podle otisku e-mailu. Smazáním napojení zmizí i všechny jeho objednávky.\n * Databáze: 1 nová tabulka pro objednávky, vytvoří se sama po aktualizaci."
 }
