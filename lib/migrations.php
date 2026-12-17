@@ -11,7 +11,7 @@ require_once __DIR__ . '/providers.php';
  * v allstat_default_providers, nové výchozí settings) ZVEDNI tuhle konstantu – jinak se změna na
  * produkci neprovede. Formát: YYYY-MM-DD.N.
  */
-const ALLSTAT_SCHEMA_VERSION = '2026-12-17.1';
+const ALLSTAT_SCHEMA_VERSION = '2026-12-17.2';
 
 function allstat_schema_is_current(PDO $pdo): bool
 {
@@ -998,6 +998,32 @@ function allstat_migrate(PDO $pdo): void
         CONSTRAINT gmc_product_prices_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
 
+    // WooCommerce (lib/woocommerce.php): objednávky e-shopu bez osobních údajů, zákazník a číslo objednávky jen jako otisk.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS shop_orders (
+        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        domain_id INT UNSIGNED NOT NULL,
+        connection_id INT UNSIGNED NOT NULL,
+        order_ref CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+        customer_ref CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NULL,
+        ordered_at DATETIME NOT NULL,
+        status VARCHAR(30) NOT NULL DEFAULT '',
+        is_paid TINYINT(1) NOT NULL DEFAULT 0,
+        purchase_no INT UNSIGNED NULL,
+        currency VARCHAR(3) NOT NULL DEFAULT '',
+        total DECIMAL(14,2) NOT NULL DEFAULT 0,
+        tax DECIMAL(14,2) NOT NULL DEFAULT 0,
+        shipping DECIMAL(14,2) NOT NULL DEFAULT 0,
+        refunded DECIMAL(14,2) NOT NULL DEFAULT 0,
+        country VARCHAR(2) NOT NULL DEFAULT '',
+        source_type VARCHAR(20) NOT NULL DEFAULT '',
+        created_via VARCHAR(20) NOT NULL DEFAULT '',
+        seen_at DATETIME NOT NULL,
+        UNIQUE KEY shop_orders_unique (connection_id, order_ref),
+        KEY shop_orders_date_idx (connection_id, ordered_at),
+        KEY shop_orders_customer_idx (connection_id, customer_ref, ordered_at),
+        CONSTRAINT shop_orders_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+
     // Doručování zpráv (1.6.0, lib/delivery.php): profily odesílání, přiřazení k webům, odběry a fronta.
     allstat_migrate_delivery($pdo);
 
@@ -1272,6 +1298,16 @@ function allstat_run_light_maintenance(PDO $pdo): void
         } catch (Throwable $exception) {
             // Jen úklid: chyba nesmí zastavit migraci, která běží na každé stránce.
             error_log('AllStat: úklid souhrnů Merchant Center selhal: ' . $exception->getMessage());
+        }
+    }
+    // Objednávky e-shopu nemají retenci podle dne (bez první objednávky by se z vracejícího zákazníka stal nový),
+    // zmizí hned s napojením.
+    if (allstat_table_exists($pdo, 'shop_orders') && allstat_table_exists($pdo, 'domain_sources')) {
+        allstat_batched_delete($pdo, 'DELETE FROM shop_orders WHERE connection_id NOT IN (SELECT id FROM domain_sources)', []);
+        try {
+            $pdo->exec("DELETE FROM allstat_settings WHERE setting_key LIKE 'woocommerce.%' AND CAST(SUBSTRING_INDEX(setting_key, '.', -1) AS UNSIGNED) NOT IN (SELECT id FROM domain_sources)");
+        } catch (Throwable $exception) {
+            error_log('AllStat: úklid nastavení WooCommerce selhal: ' . $exception->getMessage());
         }
     }
     // Přidělené weby po smazaném uživateli nebo webu (mazání je uklízí samo, tohle je pojistka).

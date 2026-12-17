@@ -31,7 +31,7 @@ const ALLSTAT_GOALS_MAX_PER_DOMAIN = 300;
 const ALLSTAT_GOALS_NOTE_LENGTH = 255;
 const ALLSTAT_GOALS_TARGET_MAX = 1000000000000.0;
 /** Reklama a e-mail zapisují řádek jen ve dnech s provozem: chybějící den do poslední synchronizace je skutečná nula. */
-const ALLSTAT_GOALS_ZERO_FILL = ['meta_ads', 'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads', 'leadhub', 'ecomail'];
+const ALLSTAT_GOALS_ZERO_FILL = ['meta_ads', 'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads', 'leadhub', 'ecomail', 'woocommerce'];
 /** Reklamní služby: jejich cíle ukazuje pohled Reklamy a report pro AI z Reklam. */
 const ALLSTAT_GOALS_ADS_PROVIDERS = ['meta_ads', 'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads'];
 /** Stavová hodnota na začátku období: poslední snímek nejvýš tolik dní před začátkem. */
@@ -103,6 +103,16 @@ function allstat_goal_metrics(): array
         'new_subscribers' => ['label' => 'Noví odběratelé e-mailu', 'group' => 'source', 'kind' => 'sum', 'providers' => ['ecomail' => 'new_contacts'], 'unit' => 'count', 'direction' => 'up'],
         'subscribers' => ['label' => 'Odběratelé seznamu (stav)', 'group' => 'source', 'kind' => 'state', 'providers' => $email('subscribers'), 'unit' => 'count', 'direction' => 'up',
             'help' => 'Přihlášení odběratelé největšího seznamu ke konci období, nesčítá se.'],
+
+        // E-shop (WooCommerce).
+        'shop_revenue' => ['label' => 'Tržby e-shopu', 'group' => 'source', 'kind' => 'sum', 'providers' => ['woocommerce' => 'revenue'], 'unit' => 'money', 'direction' => 'up',
+            'help' => 'Tržby z objednávek v hlavní měně e-shopu včetně DPH a dopravy, po odečtení vrácených peněz.'],
+        'shop_orders' => ['label' => 'Objednávky v e-shopu', 'group' => 'source', 'kind' => 'sum', 'providers' => ['woocommerce' => 'orders'], 'unit' => 'count', 'direction' => 'up'],
+        'shop_new_customers' => ['label' => 'Noví zákazníci e-shopu', 'group' => 'source', 'kind' => 'sum', 'providers' => ['woocommerce' => 'new_customers'], 'unit' => 'count', 'direction' => 'up',
+            'help' => 'Zákazníci, kteří nakoupili poprvé, podle e-mailu v objednávce.'],
+        'shop_returning_orders' => ['label' => 'Objednávky stálých zákazníků', 'group' => 'source', 'kind' => 'sum', 'providers' => ['woocommerce' => 'returning_orders'], 'unit' => 'count', 'direction' => 'up'],
+        'shop_returning_share' => ['label' => 'Podíl objednávek stálých zákazníků', 'group' => 'source', 'kind' => 'ratio', 'ratio' => ['shop_returning_orders', 'shop_orders', 100.0], 'unit' => 'percent', 'direction' => 'up',
+            'help' => 'Kolik procent objednávek udělali zákazníci, kteří už dřív nakoupili.'],
 
         // Vyhledávače a firemní profil mimo Google Search Console, Clarity.
         'bing_clicks' => ['label' => 'Kliknutí z Bing hledání', 'group' => 'source', 'kind' => 'sum', 'providers' => ['bing_wmt' => 'clicks'], 'unit' => 'count', 'direction' => 'up'],
@@ -568,6 +578,7 @@ function allstat_goal_flow_keys(string $providerKey): array
         'youtube' => ['views'],
         'clarity' => ['sessions'],
         'leadhub', 'ecomail' => ['emails_sent', 'orders', 'new_contacts'],
+        'woocommerce' => ['orders'],
         default => [],
     };
 }

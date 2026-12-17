@@ -62,6 +62,7 @@ function allstat_source_badge(string $providerKey): array
         'seznam_wmt' => ['SZ', 'src-sz'],
         'leadhub' => ['LH', 'src-lh'],
         'ecomail' => ['EC', 'src-ec'],
+        'woocommerce' => ['WC', 'src-wc'],
     ];
     [$code, $class] = $map[$providerKey] ?? [strtoupper(substr($providerKey, 0, 2)), ''];
 

@@ -168,6 +168,18 @@ function allstat_default_providers(): array
             'docs_url' => 'https://business-api.tiktok.com/portal/docs',
         ],
         [
+            // REST API e-shopu klíčem jen pro čtení (lib/woocommerce.php). Adresa obchodu je v property_id, api_base_url zůstává prázdné.
+            'provider_key' => 'woocommerce',
+            'name' => 'WooCommerce',
+            'category' => 'shop',
+            'supports_oauth' => 0,
+            'default_scopes' => '',
+            'auth_url' => '',
+            'token_url' => '',
+            'api_base_url' => '',
+            'docs_url' => 'https://woocommerce.com/document/woocommerce-rest-api/',
+        ],
+        [
             'provider_key' => 'meta_ads',
             'name' => 'Meta Ads',
             'category' => 'ppc',
@@ -453,6 +465,27 @@ function allstat_provider_setup_guide(string $providerKey): array
             'troubleshooting' => [
                 t('„API klíč neplatí“: klíč se v Ecomailu změnil. Zkopíruj aktuální a ulož ho do napojení.'),
                 t('Vývoj počtu odběratelů vzniká až od napojení, Ecomail historii počtů nedává.'),
+            ],
+        ],
+        'woocommerce' => [
+            'console_url' => 'https://woocommerce.com/document/woocommerce-rest-api/',
+            'console_label' => t('Návod WooCommerce'),
+            'enable_apis' => [],
+            'property_id_format' => 'https://www.example.cz',
+            'property_id_where' => t('Adresa, na které e-shop opravdu běží, po případném přesměrování (s www, nebo bez www).'),
+            'pricing_note' => t('API je součástí WooCommerce, nic dalšího se neinstaluje. AllStat jen čte objednávky po stovkách s pauzou mezi nimi, e-shop tím nezatíží.'),
+            'steps' => [
+                t('V administraci e-shopu otevři WooCommerce → Nastavení → Pokročilé → REST API a klikni na „Přidat klíč“.'),
+                t('Popis dej třeba AllStat, uživatele nech správce obchodu a oprávnění nastav na „Číst“. AllStat nic nezapisuje, víc práv mu nedávej.'),
+                t('Klikni na „Generovat klíč API“ a hned zkopíruj Consumer key i Consumer secret. WooCommerce je ukáže jen jednou.'),
+                t('Vyplň adresu e-shopu a oba klíče, ulož a klikni „Otestovat napojení“.'),
+                t('„Stáhnout historii“ načte všechny objednávky. Je potřeba celá: podle první objednávky AllStat pozná, kdo je nový a kdo se vrací. Pak běží denní synchronizace.'),
+            ],
+            'troubleshooting' => [
+                t('„Klíč nemá právo číst objednávky“: uživatel klíče musí být správce obchodu. Některé hostingy hlavičku Authorization zahodí, pak ji musí povolit.'),
+                t('HTTP 403: požadavek zastavila ochrana webu (bezpečnostní plugin, Cloudflare). Povol v ní adresu /wp-json/wc/v3/ pro server AllStatu.'),
+                t('AllStat neukládá jména, e-maily, adresy ani telefony. Zákazníka pozná podle otisku e-mailu, ze kterého se e-mail zpátky nedá přečíst. I otisk je ale osobní údaj: uveď AllStat v přehledu zpracování údajů e-shopu.'),
+                t('Vymazání osobních údajů zákazníka v e-shopu se do AllStatu propíše nejpozději do týdne.'),
             ],
         ],
         'facebook_pages', 'instagram_business', 'meta_ads' => [
@@ -750,6 +783,20 @@ function allstat_provider_form_schema(string $providerKey): array
                  'help' => t('Ecomail → Správa účtu → Pro vývojáře. Ukládá se šifrovaně.'), 'required' => true],
             ],
         ],
+        'woocommerce' => [
+            'connect' => 'token',
+            'intro' => t('Objednávky a tržby přímo z e-shopu, noví a vracející se zákazníci, jejich útrata za celou dobu a kontrola, kolik nákupů zachytil Google Analytics. Jen čtení, bez jmen a e-mailů zákazníků.'),
+            'fields' => [
+                ['name' => 'property_id', 'label' => t('Adresa e-shopu'), 'type' => 'text', 'placeholder' => 'https://www.example.cz',
+                 'help' => t('Úvodní stránka e-shopu s WooCommerce. U existujícího napojení nejde změnit na jiný e-shop.'), 'required' => true],
+                ['name' => 'client_id', 'label' => 'Consumer key', 'type' => 'text', 'placeholder' => 'ck_…',
+                 'help' => t('WooCommerce → Nastavení → Pokročilé → REST API, klíč s oprávněním „Číst“.'), 'required' => true],
+                ['name' => 'access_token', 'label' => 'Consumer secret', 'type' => 'password', 'secret' => 'access_token_enc',
+                 'help' => t('Začíná na cs_. WooCommerce ho ukáže jen při vytvoření klíče. Ukládá se šifrovaně.'), 'required' => true],
+                ['name' => 'paid_statuses', 'label' => t('Stavy, které se počítají jako nákup'), 'type' => 'text', 'config' => 'paid_statuses', 'placeholder' => 'processing, completed',
+                 'help' => t('Nech prázdné pro výchozí: zpracovává se a dokončeno. Když prodáváš na převod a chceš počítat i nezaplacené, přidej on-hold; vlastní stavy napiš jejich kódem. Změna se projeví při další synchronizaci.'), 'required' => false],
+            ],
+        ],
         'facebook_pages', 'instagram_business', 'meta_ads' => [
             'connect' => 'meta',
             'intro' => match ($providerKey) {
@@ -842,6 +889,7 @@ function allstat_provider_categories(): array
         'social' => t('Social'),
         'ppc' => 'PPC',
         'email' => t('E-mail'),
+        'shop' => t('E-shop'),
     ];
 }
 
@@ -1022,6 +1070,8 @@ function allstat_provider_icon_svg(string $providerKey): string
         'leadhub' => $svg('<rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="#16A34A"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>'),
         // Ecomail: tyrkysová obálka.
         'ecomail' => $svg('<rect x="2.5" y="5" width="19" height="14" rx="2.5" fill="#00A5A0"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/>'),
+        // WooCommerce: fialová nákupní taška.
+        'woocommerce' => $svg('<path d="M4 8h16l1 13H3z" fill="#7F54B3"/><path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" fill="none" stroke="#7F54B3" stroke-width="2" stroke-linecap="round"/><path d="M8 10.5V8h8v2.5" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>'),
         'seznam_wmt' => $svg('<circle cx="12" cy="12" r="9.5" fill="#CC0000"/><path d="M15.6 8.4c-.8-.8-2-1.2-3.4-1.2-2.3 0-3.9 1.2-3.9 3 0 3.4 5.6 2.3 5.6 4.1 0 .7-.7 1.1-1.8 1.1-1.2 0-2.3-.5-3.1-1.3l-1.3 1.7c1.1 1 2.7 1.6 4.4 1.6 2.4 0 4-1.2 4-3 0-3.5-5.6-2.5-5.6-4.2 0-.6.6-1 1.6-1 1 0 1.9.4 2.6 1z" fill="#fff"/>'),
         default => $svg('<path d="M4 19V5m0 14h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m7 14 4-4 3 3 5-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
     };

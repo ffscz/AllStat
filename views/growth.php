@@ -100,11 +100,13 @@ $groupOf = [
     'facebook_pages' => 'social', 'instagram_business' => 'social', 'linkedin_company' => 'social', 'youtube' => 'social',
     'meta_ads' => 'ads', 'google_ads' => 'ads', 'microsoft_ads' => 'ads', 'openai_ads' => 'ads', 'tiktok_ads' => 'ads',
     'leadhub' => 'email', 'ecomail' => 'email',
+    'woocommerce' => 'shop',
 ];
 $groups = [
     'web' => ['title' => t('Web'), 'desc' => t('Návštěvnost a vyhledávání'), 'icon' => 'globe', 'items' => []],
     'social' => ['title' => t('Sociální sítě'), 'desc' => t('Dosah, zobrazení a sledující'), 'icon' => 'share-2', 'items' => []],
     'ads' => ['title' => t('Reklama'), 'desc' => t('Placené kampaně v měně účtu'), 'icon' => 'megaphone', 'items' => []],
+    'shop' => ['title' => t('E-shop'), 'desc' => t('Objednávky a tržby přímo z e-shopu'), 'icon' => 'activity', 'items' => []],
     'email' => ['title' => t('E-mail'), 'desc' => t('Odeslané e-maily z kampaní a tržby'), 'icon' => 'activity', 'items' => []],
 ];
 foreach ($growth['channels'] as $c) {
@@ -115,7 +117,7 @@ $groups = array_filter($groups, static fn (array $g): bool => $g['items'] !== []
 // Barva čáry kanálu v grafu Vývoj v čase: barva popředí dlaždice služby (--src-*-fg), stejně ji bere assets/js/growth.js.
 $lineToken = static fn (string $color): string => '--src-' . match ($color) {
     'ga4' => 'ga', 'gsc' => 'sc', 'clarity' => 'cl', 'youtube' => 'yt', 'facebook' => 'fb',
-    'linkedin' => 'li', 'instagram' => 'ig', 'bing' => 'bw', 'gbp' => 'gb', 'gmc' => 'gm', 'seznam' => 'sz', 'leadhub' => 'lh', 'ecomail' => 'ec', default => 'ma',
+    'linkedin' => 'li', 'instagram' => 'ig', 'bing' => 'bw', 'gbp' => 'gb', 'gmc' => 'gm', 'seznam' => 'sz', 'leadhub' => 'lh', 'ecomail' => 'ec', 'woocommerce' => 'wc', default => 'ma',
 } . '-fg';
 
 // Souhrnné dlaždice: stavové kanály (Seznam Webmaster, počet stránek v indexu) do nich nevstupují, stejně jako do žebříčku.

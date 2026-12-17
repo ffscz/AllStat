@@ -81,6 +81,10 @@ function allstat_changes_series(PDO $pdo, int $domainId, string $from, string $t
         if ($pk === 'leadhub' && !empty($def['revenue'])) {
             $keys[(string) $def['revenue']] = ['Tržby z e-mailů', true];
         }
+        if ($pk === 'woocommerce') {
+            $keys['revenue'] = ['Tržby e-shopu', true];
+            $keys['new_customers'] = ['Noví zákazníci e-shopu', true];
+        }
         $ph = implode(',', array_fill(0, count($keys), '?'));
         $byKey = [];
         foreach (allstat_fetch_all($pdo, "SELECT metric_key, metric_date, SUM(metric_value) AS v FROM provider_metrics_daily
@@ -99,7 +103,7 @@ function allstat_changes_series(PDO $pdo, int $domainId, string $from, string $t
                 'source' => (string) $def['name'] . ($account !== '' ? ' (' . $account . ')' : ''),
                 'unit' => match ($key) {
                     $def['spend'] ?? null => 'v měně účtu',
-                    $def['revenue'] ?? null => allstat_currency_label(allstat_email_currency($pdo, (int) $c['id'])),
+                    $def['revenue'] ?? null => allstat_currency_label($pk === 'woocommerce' ? allstat_ads_currency($pdo, $pk, (int) $c['id']) : allstat_email_currency($pdo, (int) $c['id'])),
                     default => (string) $def['short'],
                 },
                 // Reklama zapisuje jen dny s provozem: den bez řádku je nula, ne výpadek.

@@ -128,6 +128,7 @@ $pmCatMeta = [
     'analytics' => ['tab' => 'MS Clarity', 'title' => t('MS Clarity (chování na webu)'), 'desc' => t('Chování návštěvníků na webu z Microsoft Clarity, relace, boti, čas na webu, scroll.')],
     'ppc' => ['tab' => t('Reklama (PPC)'), 'title' => t('Reklama (PPC)'), 'desc' => t('Výkon placených kampaní (Meta Ads…), útrata, zobrazení, prokliky, konverze.')],
     'email' => ['tab' => t('E-mailový marketing'), 'title' => t('E-mailový marketing'), 'desc' => t('Odeslané e-maily, otevření, prokliky, odhlášení a objednávky připsané e-mailovým kampaním (Leadhub, Ecomail).')],
+    'shop' => ['tab' => t('E-shop'), 'title' => t('E-shop'), 'desc' => t('Objednávky, tržby a noví zákazníci přímo z e-shopu (WooCommerce).')],
     'seo' => ['tab' => t('SEO nástroje'), 'title' => t('SEO nástroje'), 'desc' => t('Indexace a viditelnost z napojených SEO nástrojů.')],
     'other' => ['tab' => t('Další služby'), 'title' => t('Další služby'), 'desc' => t('Metriky z ostatních napojených služeb.')],
 ];

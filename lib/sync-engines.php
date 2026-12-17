@@ -19,6 +19,7 @@ require_once __DIR__ . '/google-merchant.php';
 require_once __DIR__ . '/tiktok-ads.php';
 require_once __DIR__ . '/leadhub.php';
 require_once __DIR__ . '/ecomail.php';
+require_once __DIR__ . '/woocommerce.php';
 
 require_once __DIR__ . '/oauth.php';
 require_once __DIR__ . '/microsoft-ads.php';
@@ -184,6 +185,12 @@ function allstat_sync_recipe(string $providerKey): ?array
             'resumable' => true,
             'metrics' => [],
         ],
+        'woocommerce' => [
+            'engine' => 'woocommerce',
+            'single_shot' => true,
+            'resumable' => true,
+            'metrics' => [],
+        ],
         'youtube' => [
             'engine' => 'youtube',
             // YouTube Analytics (dimensions=day) → lokální klíče; všechno denní COUNTY kromě
@@ -238,6 +245,7 @@ function allstat_run_engine(string $engine, PDO $pdo, array $config, array $conn
         'youtube' => allstat_engine_youtube($pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
         'leadhub' => allstat_email_locked($pdo, $connection, static fn (): array => allstat_engine_leadhub($pdo, $config, $connection, $token, $startDate, $endDate, $recipe)),
         'ecomail' => allstat_email_locked($pdo, $connection, static fn (): array => allstat_engine_ecomail($pdo, $config, $connection, $token, $startDate, $endDate, $recipe)),
+        'woocommerce' => allstat_email_locked($pdo, $connection, static fn (): array => allstat_engine_woocommerce($pdo, $config, $connection, $token, $startDate, $endDate, $recipe)),
         default => throw new RuntimeException('Neznámý engine: ' . $engine),
     };
 }

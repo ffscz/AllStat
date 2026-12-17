@@ -4,6 +4,7 @@ require_once __DIR__ . '/demo-data.php';
 require_once __DIR__ . '/ai-sources.php';
 require_once __DIR__ . '/social-thumbs.php';
 require_once __DIR__ . '/google-merchant.php';
+require_once __DIR__ . '/woocommerce.php';
 // Události webu (značky v grafech, report pro AI, MCP).
 require_once __DIR__ . '/annotations.php';
 
@@ -2164,6 +2165,16 @@ function allstat_provider_metric_meta(string $providerKey): array
     return match ($providerKey) {
         // E-mailové zdroje (lib/email.php): součty z jednorázových kampaní podle dne odeslání, objednávky
         // podle dne objednávky (Leadhub) nebo odeslání (Ecomail); subscribers je stav k datu.
+        // E-shop (lib/woocommerce.php): počítané objednávky podle dne objednávky, částky v hlavní měně po odečtení vrácení.
+        'woocommerce' => [
+            'orders' => ['label' => t('Objednávky'), 'icon' => 'activity', 'color' => 'violet', 'tooltip' => t('Objednávky, které se počítají jako nákup (výchozí: zpracovává se a dokončeno), všechny měny. Zrušené, neúspěšné a celé vrácené tu nejsou.')],
+            'revenue' => ['label' => t('Tržby'), 'icon' => 'trending-up', 'color' => 'green', 'tooltip' => t('Součet objednávek v hlavní měně e-shopu včetně DPH a dopravy, po odečtení vrácených peněz. Vrácení se odečítá ode dne původní objednávky.')],
+            'average_order' => ['label' => t('Průměrná objednávka'), 'icon' => 'target', 'color' => 'cyan', 'tooltip' => t('Tržby děleno objednávkami v hlavní měně. Pár velkých objednávek průměr zvedne, typickou objednávku ukazuje medián níže.')],
+            'new_customers' => ['label' => t('Noví zákazníci'), 'icon' => 'users', 'color' => 'blue', 'tooltip' => t('Zákazníci, kteří v období nakoupili poprvé. Zákazník se pozná podle e-mailu v objednávce, ne podle registrace.')],
+            'returning_orders' => ['label' => t('Objednávky stálých zákazníků'), 'icon' => 'refresh-cw', 'color' => 'amber', 'tooltip' => t('Druhá a každá další objednávka téhož zákazníka, i když první nákup byl před začátkem období.')],
+            'returning_share' => ['label' => t('Podíl stálých zákazníků'), 'icon' => 'activity', 'color' => 'orange', 'tooltip' => t('Kolik procent objednávek udělali zákazníci, kteří už někdy dřív nakoupili.')],
+            'refunds' => ['label' => t('Vrácené peníze'), 'icon' => 'history', 'color' => 'rose', 'tooltip' => t('Peníze vrácené z objednávek v období, hlavní měna. Z tržeb už jsou odečtené.')],
+        ],
         'leadhub', 'ecomail' => [
             'emails_sent' => ['label' => t('Odeslané e-maily'), 'icon' => 'activity', 'color' => 'blue', 'tooltip' => t('Kolik e-mailů odešlo v jednorázových kampaních s datem odeslání v období. Automatizace jsou ve vlastní tabulce.')],
             'delivered' => ['label' => t('Doručené'), 'icon' => 'check-circle-2', 'color' => 'green', 'tooltip' => t('Kolik e-mailů z kampaní v období bylo doručeno.')],
@@ -2409,6 +2420,11 @@ function allstat_get_provider_view(PDO $pdo, int $domainId, int $connectionId, s
         }
     }
 
+    // E-shop: průměrná objednávka a podíl stálých zákazníků jdou spočítat jen ze součtů, ne průměrem dnů.
+    if ($providerKey === 'woocommerce') {
+        $metrics = allstat_woo_derived_metrics($pdo, $connectionId, $start, $end, $granularity, $periodKeys, $metrics);
+    }
+
     // Curated providers (Facebook/Instagram/Meta Ads…): keep only whitelisted keys, in map order,
     // as labelled tiles with icon/color/tooltip; hides raw or deprecated keys from older syncs.
     $metaMap = allstat_provider_metric_meta($providerKey);
@@ -2429,10 +2445,10 @@ function allstat_get_provider_view(PDO $pdo, int $domainId, int $connectionId, s
             }
         }
 
-        if ($providerKey === 'google_merchant') {
-            $currency = allstat_gmc_main_currency($pdo, $connectionId);
+        if (in_array($providerKey, ['google_merchant', 'woocommerce'], true)) {
+            $currency = $providerKey === 'woocommerce' ? allstat_currency_label(allstat_woo_currency($pdo, $connectionId)) : allstat_gmc_main_currency($pdo, $connectionId);
             foreach ($metrics as &$m) {
-                if ($m['key'] === 'conversion_value' && $currency !== '') {
+                if (in_array($m['key'], ['conversion_value', 'revenue', 'average_order', 'refunds'], true) && $currency !== '') {
                     $m['displayMain'] = allstat_number((float) $m['total'], 0);
                     $m['displaySuffix'] = $currency;
                     $m['totalLabel'] = $m['displayMain'] . ' ' . $currency;

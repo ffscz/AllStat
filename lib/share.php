@@ -464,6 +464,15 @@ function allstat_share_instructions(string $providerKey, int $viewSourceId): str
             . "- Vývoj v čase, zlepšuje se, nebo klesá index coverage?\n"
             . "Piš česky, stručně, v odrážkách, prioritizovaně, s konkrétními technickými kroky. Pozn.: tohle je Seznam, ne Google; data jsou o indexaci, ne o kliknutích/dotazech, pro ty použij Search Console.",
 
+        'woocommerce' => "Jsi analytik e-shopu se zaměřením na zákazníky a jejich hodnotu. Níže jsou objednávky přímo z e-shopu (WooCommerce) za období a souhrn zákazníků za celou historii. Zhodnoť, jak se prodeji daří, a navrhni prioritizované kroky. Zaměř se na:\n"
+            . "- Vývoj tržeb, objednávek a typické objednávky proti předchozímu období: táhne změnu počet objednávek, nebo jejich velikost? Přednost dej mediánu, průměr zkreslí pár velkých zakázek.\n"
+            . "- Noví a stálí zákazníci: roste přísun nových, nebo e-shop žije ze stálých? Jak velkou část tržeb stálí dělají?\n"
+            . "- Druhý nákup: kdy obvykle přichází a kolik zákazníků se vůbec vrátí. Navrhni, kdy a čím zákazníka po prvním nákupu oslovit (e-mail, doplňkové zboží, servis).\n"
+            . "- Hodnota zákazníka: útrata do 90, 180 a 365 dní podle měsíce prvního nákupu říká, kolik se dá nejvýš dát za získání nového zákazníka. Marži AllStat nezná, vždy to napiš a řekni si o ni. Pomlčka = dny ještě neuplynuly nebo je skupina příliš malá, není to nula.\n"
+            . "- Kdo přestal nakupovat: kolik jich je a zda stojí za návratovou kampaň.\n"
+            . "- Měření: když Google Analytics zachytil výrazně méně nákupů než e-shop, je oprava měření první krok a čísla z GA4 a reklam nejsou úplná.\n"
+            . "Tržby jsou včetně DPH a dopravy po odečtení vrácených peněz, měny se nesčítají. Tytéž objednávky vidí i GA4, reklama a e-maily: nikdy je nesčítej. Piš česky, stručně, v odrážkách, s konkrétními čísly z dat; co data neukazují, označ jako domněnku.",
+
         'leadhub', 'ecomail' => "Jsi specialista na e-mailový marketing. Níže jsou data jednoho e-mailového nástroje (" . ($providerKey === 'ecomail' ? 'Ecomail' : 'Leadhub') . ") za období. Cíl e-mailů (prodej, registrace, vztah se zákazníky) vyčti z KONTEXTU ORGANIZACE. Zhodnoť, jak e-maily fungují, a navrhni prioritizované kroky. Zaměř se na:\n"
             . "- Objem a frekvenci: kolik kampaní a e-mailů odešlo a jak se to změnilo proti předchozímu období (souhrn a vývoj po týdnech nebo měsících).\n"
             . "- Zájem: přednostně míru prokliku a proklik z otevření (CTOR); míru otevření ber jen orientačně, Apple Mail a některé schránky ji nadsazují.\n"
@@ -572,6 +581,9 @@ function allstat_share_build(PDO $pdo, array $config, array $share): array
     } elseif ($providerKey === 'google_merchant') {
         allstat_share_section_generic($pdo, $domainId, $viewSourceId, $start, $end, $granularity, $providerKey, $payload);
         allstat_share_section_merchant($pdo, $domainId, $viewSourceId, $start, $end, $payload, max(20, min(200, (int) ($share['list_limit'] ?? 200))));
+    } elseif ($providerKey === 'woocommerce') {
+        allstat_share_section_generic($pdo, $domainId, $viewSourceId, $start, $end, $granularity, $providerKey, $payload);
+        allstat_share_section_woocommerce($pdo, $domainId, $viewSourceId, $start, $end, $payload);
     } elseif ($providerKey === 'clarity') {
         allstat_share_section_clarity($pdo, $domainId, $viewSourceId, $start, $end, $payload);
     } elseif ($providerKey === 'seznam_wmt') {
@@ -747,6 +759,7 @@ function allstat_share_source_info(string $providerKey): ?array
         'clarity' => ['label' => 'Microsoft Clarity', 'typical' => 'nejvýš 1 den', 'max_lag' => 2],
         'leadhub' => ['label' => 'Leadhub', 'typical' => 'nejvýš 1 den', 'max_lag' => 2],
         'ecomail' => ['label' => 'Ecomail', 'typical' => 'nejvýš 1 den', 'max_lag' => 2],
+        'woocommerce' => ['label' => 'WooCommerce', 'typical' => 'nejvýš 1 den', 'max_lag' => 2],
         default => null,
     };
 }
@@ -769,6 +782,7 @@ function allstat_share_flow_keys(string $providerKey): array
         'youtube' => ['views'],
         'clarity' => ['sessions'],
         'leadhub', 'ecomail' => ['emails_sent', 'orders'],
+        'woocommerce' => ['orders', 'cancelled_orders', 'failed_orders'],
         default => [],
     };
 }
@@ -794,8 +808,8 @@ function allstat_share_latest_data_date(PDO $pdo, int $domainId, string $provide
             . ($providerKey === 'youtube' ? ' AND metric_value > 0' : '') . ' AND metric_date <= ?',
             array_merge([$domainId, $connectionId], $keys, [$end]));
         $latest = !empty($row['d']) ? (string) $row['d'] : null;
-        if (in_array($providerKey, ['meta_ads', 'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads', 'leadhub', 'ecomail'], true)) {
-            // Reklama a e-mail zapisují řádek jen ve dnech s provozem (útrata, odeslaná kampaň, objednávka): bez kampaně
+        if (in_array($providerKey, ['meta_ads', 'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads', 'leadhub', 'ecomail', 'woocommerce'], true)) {
+            // Reklama, e-mail a e-shop zapisují řádek jen ve dnech s provozem (útrata, odeslaná kampaň, objednávka): bez kampaně
             // nic nechybí. Důkazem, že se stahovalo, je den poslední synchronizace.
             $sync = allstat_fetch_one($pdo, 'SELECT DATE(last_sync_at) AS d FROM domain_sources WHERE id = ?', [$connectionId]);
             $syncDay = !empty($sync['d']) ? (string) $sync['d'] : null;
@@ -938,6 +952,9 @@ function allstat_share_data_targets(PDO $pdo, int $domainId, int $viewSourceId, 
         }
         if (in_array($providerKey, ['leadhub', 'ecomail'], true) && !empty($byProvider['ga4'])) {
             $targets[] = ['ga4', null, ' (sekce „Web z e-mailů")'];
+        }
+        if ($providerKey === 'woocommerce' && !empty($byProvider['ga4'])) {
+            $targets[] = ['ga4', null, ' (sekce „Kontrola měření")'];
         }
     }
 
@@ -2398,6 +2415,95 @@ function allstat_share_section_generic(PDO $pdo, int $domainId, int $viewSourceI
 }
 
 /**
+ * E-shop: všechno, co AllStat o objednávkách a zákaznících ukazuje. Jen souhrny; skupiny s méně než
+ * ALLSTAT_WOO_MIN_GROUP zákazníky útratu nemají (stará se o to lib/woocommerce.php).
+ */
+function allstat_share_section_woocommerce(PDO $pdo, int $domainId, int $viewSourceId, string $start, string $end, array &$payload): void
+{
+    $period = allstat_get_woo_period($pdo, $viewSourceId, $start, $end);
+    $currency = $period['currency'];
+    $payload['meta']['poznamka_metriky'] = 'Hlavní měna ' . ($currency !== '' ? $currency : 'neznámá') . '. Tržby jsou včetně DPH a dopravy po odečtení vrácených peněz, vrácení se odečítá ode dne původní objednávky. Zákazník = e-mail v objednávce. '
+        . 'Tytéž objednávky vidí i GA4, reklama a e-maily, nesčítat. Zákazníci za celou dobu nezávisí na zvoleném období.';
+    $n = static fn (float|int|null $v): string => $v === null ? '–' : allstat_number((float) $v, 0);
+    $pct = static fn (float $part, float $total): string => $total > 0 ? allstat_percent($part / $total * 100, 1) : '–';
+    $month = static fn (string $ym): string => (int) substr($ym, 5) . '/' . substr($ym, 0, 4);
+    $add = static function (string $title, array $cols, array $rows) use (&$payload): void {
+        if ($rows) { $payload['sections'][] = ['title' => $title, 'cols' => $cols, 'rows' => array_values($rows)]; }
+    };
+
+    $days = (int) (new DateTimeImmutable($start))->diff(new DateTimeImmutable($end))->days + 1;
+    $prevEnd = (new DateTimeImmutable($start))->modify('-1 day')->format('Y-m-d');
+    $prevStart = (new DateTimeImmutable($start))->modify('-' . $days . ' days')->format('Y-m-d');
+    $first = allstat_fetch_one($pdo, 'SELECT MIN(ordered_at) AS d FROM shop_orders WHERE connection_id = ?', [$viewSourceId]);
+    $covered = !empty($first['d']) && substr((string) $first['d'], 0, 10) <= $prevStart;
+    $prev = $covered ? allstat_get_woo_period($pdo, $viewSourceId, $prevStart, $prevEnd) : null;
+    $of = static function (?array $p) use ($currency): array {
+        $c = $p['currencies'][$currency] ?? null;
+
+        return $p === null ? [] : ['orders' => $p['orders'], 'revenue' => $c['revenue'] ?? 0.0, 'net' => $c['net'] ?? 0.0, 'refunded' => $c['refunded'] ?? 0.0, 'median' => $c['median'] ?? null, 'average' => $c['average'] ?? null,
+            'new' => $p['new'], 'returning' => $p['returning'], 'unknown' => $p['unknown'], 'new_revenue' => $c['new_revenue'] ?? 0.0, 'returning_revenue' => $c['returning_revenue'] ?? 0.0];
+    };
+    $now = $of($period);
+    $before = $of($prev);
+    $rows = [];
+    foreach (['orders' => 'Objednávky', 'revenue' => 'Tržby ' . $currency, 'net' => 'Tržby bez DPH a dopravy ' . $currency, 'refunded' => 'Vrácené peníze ' . $currency, 'median' => 'Medián objednávky ' . $currency,
+        'average' => 'Průměrná objednávka ' . $currency, 'new' => 'Noví zákazníci', 'returning' => 'Objednávky stálých zákazníků', 'unknown' => 'Objednávky bez známého zákazníka', 'new_revenue' => 'Tržby od nových ' . $currency,
+        'returning_revenue' => 'Tržby od stálých ' . $currency] as $key => $label) {
+        $b = $before[$key] ?? null;
+        $rows[] = [trim($label), $n($now[$key]), $n($b), $b === null || $b <= 0 || $now[$key] === null ? '–' : ($now[$key] >= $b ? '+' : '−') . allstat_percent(abs($now[$key] - $b) / $b * 100, 1)];
+    }
+    $add('Srovnání s předchozím obdobím (' . allstat_iso_to_cz_date($start) . ' – ' . allstat_iso_to_cz_date($end) . ' vs. ' . allstat_iso_to_cz_date($prevStart) . ' – ' . allstat_iso_to_cz_date($prevEnd) . ($covered ? '' : ', předchozí období historie e-shopu nepokrývá') . ')',
+        ['Metrika', 'Období', 'Předchozí období', 'Změna'], $rows);
+    $months = allstat_get_woo_months($pdo, $viewSourceId, $start, $end);
+    if (count($months) > 1) {
+        $add('Vývoj po měsících (první a poslední měsíc může být neúplný podle období)', ['Měsíc', 'Objednávky', 'Noví zákazníci', 'Objednávky stálých', 'Tržby ' . $currency, 'Tržby od nových', 'Tržby od stálých'],
+            array_map(static fn (array $m): array => [$month($m['month']), $n($m['orders']), $n($m['new_customers']), $n($m['returning_orders']), $n($m['revenue']), $n($m['new_revenue']), $n($m['returning_revenue'])], $months));
+    } else {
+        $weekly = allstat_share_weekly_section($pdo, $domainId, $viewSourceId, ['orders' => 'Objednávky', 'revenue' => 'Tržby ' . $currency, 'new_customers' => 'Noví zákazníci', 'returning_orders' => 'Objednávky stálých'], $start, $end);
+        if ($weekly) { $payload['sections'][] = $weekly; }
+    }
+    $main = $period['currencies'][$currency] ?? null;
+    if ($main !== null) {
+        $add('Rozložení objednávek podle velikosti (' . $currency . ')', ['Objednávka', 'Objednávky', 'Podíl objednávek', 'Podíl tržeb'],
+            array_map(static fn (array $b): array => [$b['to'] === null ? 'od ' . $n($b['from']) : $n($b['from']) . ' – ' . $n($b['to']), $n($b['orders']), $pct($b['orders'], $main['orders']), $pct($b['revenue'], $main['revenue'])], $main['baskets']));
+    }
+    if (count($period['currencies']) > 1) {
+        $add('Objednávky podle měny (měny nesčítat)', ['Měna', 'Objednávky', 'Tržby', 'Medián objednávky', 'Průměrná objednávka', 'Noví zákazníci', 'Objednávky stálých'],
+            array_map(static fn (string $c, array $r): array => [$c !== '' ? $c : '–', $n($r['orders']), $n($r['revenue']), $n($r['median']), $n($r['average']), $n($r['new']), $n($r['returning'])], array_keys($period['currencies']), $period['currencies']));
+    }
+    $add('Odkud objednávky přišly (podle návštěvy, ukládá WooCommerce)', ['Zdroj', 'Objednávky', 'Podíl'],
+        array_map(static fn (array $s): array => [allstat_woo_source_label($s['key']), $n($s['orders']), $pct($s['orders'], $period['orders'])], $period['sources']));
+    $add('Objednávky podle země', ['Země', 'Objednávky', 'Podíl'],
+        array_map(static fn (array $s): array => [$s['key'] !== '' ? allstat_gmc_country_label($s['key']) : '–', $n($s['orders']), $pct($s['orders'], $period['orders'])], array_slice($period['countries'], 0, 20)));
+    $add('Objednávky podle stavu', ['Stav', 'Počítá se jako nákup', 'Objednávky'],
+        array_map(static fn (array $s): array => [allstat_woo_status_label($s['status']), $s['paid'] ? 'ano' : 'ne', $n($s['orders'])], $period['statuses']));
+
+    $customers = allstat_get_woo_customers($pdo, $viewSourceId);
+    if ($customers !== null) {
+        $cur = $customers['currency'];
+        $add('Zákazníci za celou historii e-shopu (stav k ' . allstat_iso_to_cz_date($customers['as_of']) . ')', ['Ukazatel', 'Hodnota'], [
+            ['Zákazníků celkem', $n($customers['customers'])],
+            ['Nakoupili aspoň dvakrát', $n($customers['repeat']) . ' (' . $pct($customers['repeat'], $customers['customers']) . ')'],
+            ['Podíl opakovaných zákazníků na tržbách', $customers['repeat_revenue'] === null ? '–' : $pct($customers['repeat_revenue'], $customers['revenue'])],
+            ['Útrata zákazníka, medián ' . $cur, $n($customers['spend_median'])],
+            ['Útrata zákazníka, průměr ' . $cur, $n($customers['spend_avg'])],
+            ['Druhý nákup, medián dní od prvního', $n($customers['second_median'])],
+            ['Druhý nákup, do kolika dní ho udělají tři čtvrtiny vracejících se', $n($customers['second_p75'])],
+            ['Přestali nakupovat (poslední objednávka starší než ' . $customers['lapsed_after'] . ' dní' . ($customers['lapsed_from_data'] ? ', do té doby přijde 9 z 10 opakovaných nákupů' : ', pevná hranice, opakovaných nákupů je málo') . ')', $n($customers['lapsed']) . ' (' . $pct($customers['lapsed'], $customers['customers']) . ')'],
+        ]);
+        $add('Kolikrát zákazníci nakoupili', ['Počet objednávek', 'Zákazníci', 'Podíl zákazníků', 'Podíl tržeb'],
+            array_map(static fn (array $f): array => [$f['orders'], $n($f['customers']), $pct($f['customers'], $customers['customers']), $f['revenue'] === null ? '–' : $pct($f['revenue'], $customers['revenue'])], $customers['frequency']));
+        $add('Průměrná útrata zákazníka podle měsíce prvního nákupu (' . $cur . '; pomlčka = dny ještě neuplynuly nebo je ve skupině méně než ' . ALLSTAT_WOO_MIN_GROUP . ' zákazníků)', ['První nákup', 'Zákazníci', 'Vrátili se', 'Do 90 dní', 'Do 180 dní', 'Do 365 dní', 'Dosud'],
+            array_map(static fn (array $c): array => [$month($c['month']), $n($c['customers']), $pct($c['repeat'], $c['customers']), $n($c['d90']), $n($c['d180']), $n($c['d365']), $n($c['total'])], $customers['cohorts']));
+    }
+    $m = allstat_get_woo_measurement($pdo, $domainId, $viewSourceId, $start, $end);
+    if ($m !== null) {
+        $add('Kontrola měření: nákupy v Google Analytics proti objednávkám v e-shopu (' . allstat_iso_to_cz_date($m['start']) . ' – ' . allstat_iso_to_cz_date($m['end']) . '; ručně založené objednávky a obnovená předplatná, které GA4 vidět nemůže: ' . $m['manual'] . ')', ['Měsíc', 'E-shop', 'GA4', 'Zachyceno'],
+            array_merge(array_map(static fn (array $r): array => [$month($r['month']), $n($r['shop']), $n($r['ga4']), $pct($r['ga4'], $r['shop'])], $m['months']), [['Celkem', $n($m['shop']), $n($m['ga4']), $pct($m['ga4'], $m['shop'])]]));
+    }
+}
+
+/**
  * Merchant Center: všechno, co AllStat o napojení má. Srovnání s předchozím obdobím, vývoj, způsoby, země, měny, produkty,
  * stav feedu a jeho vývoj, trhy a dostupnost, problémy i konkrétní produkty, vypršení a cena proti trhu.
  */
@@ -2663,7 +2769,8 @@ function allstat_share_section_growth(PDO $pdo, int $domainId, string $start, st
         $payload['recommendations'][] = ['level' => 'bad', 'title' => 'Nejvíc klesá ' . $name($g['worst']), 'detail' => 'růst ' . allstat_growth_pct($g['worst']['growth']) . ' (' . $how . ')' . $yoyNote($g['worst']) . '.'];
     }
     $payload['recommendations'][] = ['level' => 'info', 'title' => 'Metodika', 'detail' => 'Počítají se jen uzavřené měsíce. Růst = typický měsíc (medián průměrů na den), jeden mimořádný měsíc (kampaň, výpadek) ho neotočí; u reklamy a e-mailu průměr (dny bez kampaně jsou skutečné nuly). Změna do ±10 % = stabilní. „Kolísá" = průměr a medián ukazují opačný směr a změna typického měsíce je pod 50 %, trend z dat nelze spolehlivě určit. Meziročně = typický měsíc posledních 3 uzavřených měsíců proti stejným měsícům loni (stejná sezóna, bez vlivu léta); jen kde jsou loňská data, měsíce s nulou před startem kanálu se nepočítají. Při hodnocení vývoje dávej meziročnímu srovnání přednost před srovnáním různých sezón. Dosah na Facebooku a Instagramu je součet denního dosahu (ne unikátní lidé za měsíc). Meta Ads = kliknutí na placené reklamy, jejich vývoj řídí rozpočet. E-mail = odeslané e-maily jednorázových kampaní podle dne odeslání (bez automatizací a SMS), jejich vývoj řídí počet kampaní a velikost seznamu; vedle je tržba z e-mailů za poslední uzavřený měsíc. Seznam Webmaster = počet stránek v indexu Seznamu ke konci měsíce (stav, ne návštěvnost ani součet; růst porovnává stavy bez přepočtu na den a do nejrychleji rostoucích/klesajících kanálů nevstupuje).'
-        . (in_array('google_merchant', array_column($g['channels'], 'provider'), true) ? ' Google Merchant Center = kliknutí na produkty a e-shop na Googlu; překrývá se se Search Console a GA4, tyto kanály nikdy nesčítej.' : '')];
+        . (in_array('google_merchant', array_column($g['channels'], 'provider'), true) ? ' Google Merchant Center = kliknutí na produkty a e-shop na Googlu; překrývá se se Search Console a GA4, tyto kanály nikdy nesčítej.' : '')
+        . (in_array('woocommerce', array_column($g['channels'], 'provider'), true) ? ' WooCommerce = objednávky přímo z e-shopu; tytéž objednávky vidí i GA4, reklama a e-maily, nikdy je nesčítej.' : '')];
 }
 
 function allstat_share_to_md(array $payload): string

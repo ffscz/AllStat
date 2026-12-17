@@ -1,0 +1,353 @@
+<?php
+
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+
+/**
+ * Run: ALLSTAT_TEST_SOURCE_DB=allstat php tests/woocommerce.php
+ * WooCommerce proti simulovanému REST API (žádná síť, žádné klíče): jen čtení, stahování po stránkách i s mazáním
+ * uprostřed, noví a stálí zákazníci, vrácení, měny, vymazaní zákazníci, kontrola měření, cíle, AI report a MCP.
+ * Založí dočasnou databázi a na konci ji smaže.
+ */
+foreach (['helpers', 'i18n', 'database', 'oauth', 'sync', 'sync-engines', 'migrations', 'repository', 'admin-repository', 'growth', 'insights', 'goals', 'share', 'mcp-tools', 'layout', 'notify-generators'] as $file) {
+    require_once __DIR__ . '/../lib/' . $file . '.php';
+}
+
+function check(bool $condition, string $message): void
+{
+    if (!$condition) { throw new RuntimeException($message); }
+    echo "  ok  $message\n";
+}
+
+function fails(callable $fn, string $needle, string $message): void
+{
+    try {
+        $fn();
+    } catch (Throwable $e) {
+        check(str_contains($e->getMessage(), $needle), $message . ' [' . $e->getMessage() . ']');
+        return;
+    }
+    throw new RuntimeException($message . ': nevyhodilo chybu');
+}
+
+date_default_timezone_set('Europe/Prague');
+allstat_locale('cs');
+
+$today = new DateTimeImmutable('today');
+$day = static fn (int $ago): string => $today->modify('-' . $ago . ' days')->format('Y-m-d');
+
+/* Simulovaný e-shop: $shop['orders'] drží objednávky, testy je mezi kroky mění. */
+$shop = ['orders' => [], 'status' => 200, 'body' => null, 'plain' => false, 'on_page' => null, 'limit_calls' => null];
+$calls = [];
+$GLOBALS['allstat_dns_mock'] = static fn (string $host): array => match ($host) { 'vnitrni.example.com' => ['10.0.0.5'], 'neexistuje.example.com' => [], default => ['93.184.216.34'] };
+$GLOBALS['allstat_http_mock'] = static function (string $method, string $url, array $headers, ?string $body) use (&$shop, &$calls): array {
+    parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+    $calls[] = ['method' => $method, 'url' => $url, 'q' => $q, 'auth' => $headers['Authorization'] ?? '', 'body' => $body];
+    if ($shop['status'] !== 200) { return ['status' => $shop['status'], 'json' => $shop['body'], 'body' => '', 'headers' => []]; }
+    if ($shop['plain'] && !isset($q['rest_route'])) { return ['status' => 404, 'json' => null, 'body' => '<html>', 'headers' => []]; }
+    $utc = new DateTimeZone('UTC');
+    $rows = array_filter($shop['orders'], static function (array $o) use ($q, $utc): bool {
+        return (empty($q['after']) || $o['date_created_gmt'] > $q['after']) && (empty($q['modified_after']) || $o['date_modified_gmt'] > $q['modified_after']);
+    });
+    usort($rows, static fn (array $a, array $b): int => [$a['date_created'], $a['id']] <=> [$b['date_created'], $b['id']]);
+    $per = (int) ($q['per_page'] ?? 10);
+    $page = (int) ($q['page'] ?? 1);
+    $slice = array_slice($rows, ($page - 1) * $per, $per);
+    if ($shop['on_page']) { ($shop['on_page'])(count($calls)); }
+
+    return ['status' => 200, 'json' => $slice, 'body' => '', 'headers' => ['x-wp-total' => (string) count($rows), 'x-wp-totalpages' => (string) (int) ceil(count($rows) / $per)]];
+};
+$nextId = 1000;
+$order = static function (string $at, string $email, float $total, array $more = []) use (&$shop, &$nextId): int {
+    $id = $more['id'] ?? ++$nextId;
+    $local = new DateTimeImmutable(strlen($at) === 10 ? $at . ' 12:00:00' : $at, new DateTimeZone('Europe/Prague'));
+    $gmt = $local->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s');
+    $shop['orders'][$id] = array_replace([
+        'id' => $id, 'status' => 'completed', 'currency' => 'CZK', 'total' => number_format($total, 2, '.', ''), 'total_tax' => '0.00', 'shipping_total' => '0.00', 'refunds' => [],
+        'date_created' => $local->format('Y-m-d\TH:i:s'), 'date_created_gmt' => $gmt, 'date_modified_gmt' => $gmt, 'created_via' => 'checkout',
+        'billing' => ['email' => $email, 'country' => 'CZ'], 'meta_data' => [['id' => 1, 'key' => '_wc_order_attribution_source_type', 'value' => 'organic']],
+    ], $more);
+
+    return $id;
+};
+$touch = static function (int $id, array $change) use (&$shop): void {
+    $shop['orders'][$id] = array_replace($shop['orders'][$id], $change, ['date_modified_gmt' => gmdate('Y-m-d\TH:i:s')]);
+};
+
+echo "Adresa a nastavení\n";
+check(allstat_woo_shop_url(' www.Example.cz/wp-json/wc/v3 ') === 'https://www.example.cz' && allstat_woo_shop_url('https://example.cz/obchod/') === 'https://example.cz/obchod' && allstat_woo_shop_url('') === '', 'adresa se srovná');
+foreach (['http://example.cz' => 'https://', 'https://user:pw@example.cz' => 'jméno', 'https://127.0.0.1' => 'místní sítě', 'https://localhost' => 'místní sítě', '' => 'vyplň'] as $url => $needle) {
+    check(str_contains((string) allstat_woo_url_error((string) $url), $needle), 'odmítnuto: ' . ($url ?: '(prázdné)'));
+}
+check(allstat_woo_url_error('https://www.example.cz') === null, 'veřejná adresa projde');
+check(allstat_woo_same_shop('https://www.example.cz', 'example.cz/') && !allstat_woo_same_shop('https://example.cz', 'https://jiny.cz') && !allstat_woo_same_shop('https://example.cz', 'https://example.cz/b'), 'stejný obchod s www i bez');
+check(allstat_woo_paid_statuses([]) === ['processing', 'completed'], 'výchozí stavy');
+check(allstat_woo_paid_statuses(['config_json' => '{"paid_statuses":"wc-completed, on-hold; trash"}']) === ['completed', 'on-hold'], 'vlastní stavy');
+
+echo "Otisk zákazníka\n";
+$salt = str_repeat('s', 32);
+$ref = allstat_woo_customer_ref($salt, 1, 'Jana@Example.cz ');
+check($ref === allstat_woo_customer_ref($salt, 1, 'jana@example.cz') && strlen((string) $ref) === 32 && !str_contains((string) $ref, 'jana'), 'velikost písmen a mezery nerozhodují');
+check($ref !== allstat_woo_customer_ref($salt, 2, 'jana@example.cz') && $ref !== allstat_woo_customer_ref(str_repeat('t', 32), 1, 'jana@example.cz'), 'jiné napojení nebo klíč = jiný otisk');
+check(allstat_woo_customer_ref($salt, 1, 'deleted@site.invalid') === null && allstat_woo_customer_ref($salt, 1, '') === null, 'vymazaný zákazník zůstává bez otisku');
+
+echo "Percentil a rozložení\n";
+check(allstat_woo_percentile([], 0.5) === null && allstat_woo_percentile([3, 1, 2], 0.5) === 2.0 && allstat_woo_percentile([1, 2, 3, 4], 0.5) === 2.5, 'medián');
+$baskets = allstat_woo_baskets([100, 900, 1000, 1100, 5000, 20000]);
+check(array_sum(array_column($baskets, 'orders')) === 6 && $baskets[0]['from'] === 0.0 && end($baskets)['to'] === null && allstat_woo_baskets([]) === [] && allstat_woo_baskets([0, 0]) === [], 'každá objednávka padne do jednoho pásma');
+
+$dbName = 'allstat_test_woo_' . getmypid();
+$root = new PDO(getenv('ALLSTAT_TEST_DSN') ?: 'mysql:host=127.0.0.1;charset=utf8mb4', getenv('ALLSTAT_TEST_USER') ?: 'root', getenv('ALLSTAT_TEST_PASS') ?: '',
+    [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+$root->exec("CREATE DATABASE `$dbName` CHARACTER SET utf8mb4 COLLATE utf8mb4_czech_ci");
+try {
+    $pdo = $root;
+    $pdo->exec("USE `$dbName`");
+    $srcDb = getenv('ALLSTAT_TEST_SOURCE_DB') ?: 'allstat';
+    foreach ($pdo->query("SELECT table_name AS t FROM information_schema.tables WHERE table_schema = " . $pdo->quote($srcDb) . " AND table_name <> 'shop_orders'")->fetchAll() as $t) {
+        $pdo->exec("CREATE TABLE `{$t['t']}` LIKE `$srcDb`.`{$t['t']}`");
+    }
+    $pdo->exec("INSERT INTO data_sources SELECT * FROM `$srcDb`.data_sources");
+
+    echo "Migrace a katalog\n";
+    allstat_migrate($pdo);
+    $pdo->exec("UPDATE allstat_settings SET setting_value = 'x' WHERE setting_key = 'schema.version'");
+    allstat_migrate($pdo);
+    check((int) $pdo->query("SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = '$dbName' AND table_name = 'shop_orders'")->fetchColumn() === 1, 'tabulka vznikla, migrace jde pustit znovu');
+    $source = $pdo->query("SELECT * FROM data_sources WHERE provider_key = 'woocommerce'")->fetch();
+    check($source && (int) $source['supports_oauth'] === 0 && (string) $source['api_base_url'] === '' && $source['category'] === 'shop', 'zdroj v katalogu');
+
+    $pdo->exec("INSERT INTO domains (id, name, url) VALUES (1, 'E-shop', 'example.org')");
+    $sid = (int) $source['id'];
+    $config = ['security' => ['encryption_key' => str_repeat('k', 32)]];
+    $form = ['domain_id' => 1, 'source_id' => $sid, 'property_id' => 'www.example.cz/', 'client_id' => 'ck_test', 'access_token' => 'cs_test', 'is_enabled' => 1, 'status' => 'warning'];
+    echo "Uložení napojení\n";
+    $saved = allstat_save_connection($pdo, $config, null, ['property_id' => 'http://example.cz'] + $form);
+    check(!$saved['ok'], 'adresa bez https se neuloží');
+    $saved = allstat_save_connection($pdo, $config, null, $form);
+    check($saved['ok'], 'napojení uloženo: ' . $saved['message']);
+    $cid = (int) $saved['id'];
+    $row = $pdo->query("SELECT property_id, access_token_enc FROM domain_sources WHERE id = $cid")->fetch();
+    check($row['property_id'] === 'https://www.example.cz' && !str_contains((string) $row['access_token_enc'], 'cs_test'), 'adresa srovnaná, tajný klíč zašifrovaný');
+    check(!allstat_save_connection($pdo, $config, null, ['id' => $cid, 'property_id' => 'https://utocnik.cz', 'access_token' => ''] + $form)['ok'], 'uložený klíč nejde přesměrovat na jiný server');
+    check(allstat_save_connection($pdo, $config, null, ['id' => $cid, 'property_id' => 'https://example.cz', 'access_token' => ''] + $form)['ok'], 'změna www na bez www projde');
+    allstat_save_connection($pdo, $config, null, ['id' => $cid, 'access_token' => ''] + $form);
+    $conn = allstat_get_connection($pdo, $cid);
+    $sync = static function (array $change = []) use ($pdo, $config, $cid): array {
+        return allstat_sync_connection($pdo, $config, array_replace((array) allstat_get_connection($pdo, $cid), $change), '2026-01-01', '2026-01-02');
+    };
+    $state = static fn (): array => allstat_woo_state_get($pdo, $cid);
+    $val = static fn (string $key, string $date = '', string $dim = ''): float => (float) $pdo->query("SELECT COALESCE(SUM(metric_value), 0) FROM provider_metrics_daily WHERE connection_id = $cid AND metric_key = " . $pdo->quote($key) . ' AND dimension = ' . $pdo->quote($dim) . ($date !== '' ? ' AND metric_date = ' . $pdo->quote($date) : ''))->fetchColumn();
+    $count = static fn (string $where = '1=1'): int => (int) $pdo->query("SELECT COUNT(*) FROM shop_orders WHERE connection_id = $cid AND $where")->fetchColumn();
+
+    echo "Test napojení a chyby\n";
+    $order($day(400), 'a@example.cz', 1000);
+    $test = allstat_test_connection($pdo, $config, $conn);
+    check($test['ok'] && str_contains($test['message'], '1'), 'v pořádku: ' . $test['message']);
+    check($calls[0]['auth'] === 'Basic ' . base64_encode('ck_test:cs_test') && !str_contains($calls[0]['url'], 'cs_test'), 'klíč jde v hlavičce, ne v adrese');
+    foreach ([[401, ['code' => 'woocommerce_rest_cannot_view', 'message' => 'x'], 'Authorization'], [401, ['code' => 'woocommerce_rest_authentication_error', 'message' => '<b>Invalid</b> signature'], 'klíč nepřijal'], [403, null, 'ochrana webu'],
+        [404, null, 'není API'], [301, null, 'přesměrovává'], [503, null, 'přetížený'], [500, null, 'HTTP 500'], [0, null, 'spojení']] as [$status, $bodyJson, $needle]) {
+        $shop['status'] = $status;
+        $shop['body'] = $bodyJson;
+        $test = allstat_test_connection($pdo, $config, $conn);
+        check(!$test['ok'] && str_contains($test['message'], $needle) && !str_contains($test['message'], '<b>') && !str_contains($test['message'], 'cs_test'), "HTTP $status: " . $test['message']);
+    }
+    $shop['status'] = 200;
+    $shop['body'] = null;
+    $before = count($calls);
+    check(str_contains(allstat_test_connection($pdo, $config, ['property_id' => 'https://vnitrni.example.com'] + $conn)['message'], 'místní sítě') && str_contains(allstat_test_connection($pdo, $config, ['property_id' => 'https://neexistuje.example.com'] + $conn)['message'], 'DNS') && count($calls) === $before, 'vnitřní síť a chybějící DNS: požadavek vůbec neodejde');
+    $shop['plain'] = true;
+    check(allstat_test_connection($pdo, $config, $conn)['ok'], 'web bez hezkých odkazů přes rest_route');
+    $shop['plain'] = false;
+
+    echo "Celá historie po stránkách\n";
+    // 250 objednávek, z toho 130 ve stejné hodině (import), a smazání objednávky uprostřed stahování.
+    for ($i = 0; $i < 120; $i++) { $order($day(390 - $i), 'hist' . ($i % 60) . '@example.cz', 500 + $i); }
+    for ($i = 0; $i < 130; $i++) { $order($day(200) . sprintf(' 10:%02d:00', $i % 60), 'import' . $i . '@example.cz', 300); }
+    $firstId = array_key_first($shop['orders']);
+    $calls = [];
+    $shop['on_page'] = static function (int $n) use (&$shop, $firstId): void { if ($n === 1) { unset($shop['orders'][$firstId]); } };
+    $result = $sync();
+    $shop['on_page'] = null;
+    check($result['ok'] && $result['stats']['pending'] === 0, 'staženo: ' . $result['message']);
+    check($count() === 251 && $count("seen_at IS NOT NULL") === 251, 'nic se nepřeskočilo, i když objednávka uprostřed zmizela');
+    check(array_unique(array_column($calls, 'method')) === ['GET'] && !array_filter(array_column($calls, 'body')), 'jen GET');
+    $fields = explode(',', (string) $calls[0]['q']['_fields']);
+    check(!array_intersect($fields, ['billing', 'shipping', 'customer_note', 'customer_ip_address', 'line_items']) && in_array('billing.email', $fields, true), 'jména, adresy a telefony se vůbec nevyžádají');
+    check($val('orders') === 251.0 && allstat_woo_currency($pdo, $cid) === 'CZK', 'denní metriky a hlavní měna');
+    $columns = $pdo->query('SELECT * FROM shop_orders LIMIT 1')->fetch();
+    check(!str_contains(json_encode($columns), '@') && !str_contains(json_encode($columns), (string) $firstId), 'v databázi není e-mail ani číslo objednávky');
+
+    echo "Změny a smazané objednávky\n";
+    $calls = [];
+    $result = $sync();
+    check($result['ok'] && count($calls) === 1 && !empty($calls[0]['q']['modified_after']), 'další běh čte jen změny');
+    check($count() === 251, 'smazanou objednávku najde až celá kontrola');
+    allstat_woo_state_put($pdo, $cid, ['full_at' => time() - 8 * 86400] + $state());
+    sleep(1);
+    $result = $sync();
+    check($result['ok'] && $count() === 250 && str_contains($result['message'], '1 smazaných'), 'týdenní kontrola ji odebere: ' . $result['message']);
+    $all = $shop['orders'];
+    $shop['orders'] = array_slice($all, 0, 5, true);
+    allstat_woo_state_put($pdo, $cid, ['full_at' => 0] + $state());
+    sleep(1);
+    $result = $sync();
+    check($result['ok'] && $count() === 250 && str_contains($result['message'], 'POZOR'), 'neúplný výpis z e-shopu nic nesmaže');
+
+    echo "Přerušené stahování\n";
+    $shop['orders'] = $all;
+    $pdo->exec("DELETE FROM shop_orders WHERE connection_id = $cid");
+    allstat_woo_state_put($pdo, $cid, []);
+    $shop['on_page'] = static function (int $n) use (&$shop, &$calls): void { if ($n === 2) { $shop['status'] = 503; } };
+    $calls = [];
+    $result = $sync();
+    check(!$result['ok'] && str_contains($result['message'], 'přetížený') && $count() >= 100, 'chyba uprostřed, hotové stránky zůstaly');
+    $shop['on_page'] = null;
+    $shop['status'] = 200;
+    $calls = [];
+    check($sync()['ok'] && !empty($calls[0]['q']['after']) && $count() === 250, 'další běh naváže tam, kde skončil');
+    $walk = ['after' => '', 'page' => 1, 'started' => 0];
+    $seen = [];
+    $client = allstat_woo_client($conn, 'cs_test', $config);
+    check(allstat_woo_walk($pdo, $conn, $client, 'x', $walk, microtime(true) - 1, static fn () => null, $seen) === false && count($seen) === 100, 'po vyčerpání času skončí po první stránce');
+    $pdo->exec("DELETE FROM shop_orders WHERE connection_id = $cid AND seen_at IS NOT NULL");
+
+    echo "Noví a stálí zákazníci\n";
+    $shop['orders'] = [];
+    allstat_woo_state_put($pdo, $cid, []);
+    $a1 = $order($day(400), 'Anna@example.cz', 1000, ['total_tax' => '173.55', 'shipping_total' => '100.00']);
+    $a2 = $order($day(20), 'anna@example.cz', 2000);
+    $a3 = $order($day(10) . ' 08:00:00', 'anna@example.cz', 500, ['meta_data' => []]);
+    $b1 = $order($day(20), 'bob@example.cz', 3000, ['status' => 'processing', 'created_via' => 'admin']);
+    $c1 = $order($day(15), 'cyril@example.cz', 100, ['currency' => 'EUR', 'billing' => ['email' => 'cyril@example.cz', 'country' => 'SK']]);
+    $d1 = $order($day(15), 'dana@example.cz', 999, ['status' => 'cancelled']);
+    $d2 = $order($day(14), 'dana@example.cz', 800);
+    $e1 = $order($day(14), 'ema@example.cz', 700, ['status' => 'failed']);
+    $f1 = $order($day(13), 'filip@example.cz', 600, ['status' => 'refunded', 'refunds' => [['id' => 1, 'reason' => 'Jan Novák nechtěl', 'total' => '-600.00']]]);
+    $g1 = $order($day(12), 'deleted@site.invalid', 400);
+    $g2 = $order($day(11), 'deleted@site.invalid', 400);
+    $h1 = $order($day(9), 'hana@example.cz', 1000, ['total_tax' => '200.00', 'shipping_total' => '0.00', 'refunds' => [['id' => 2, 'reason' => '', 'total' => '-250.00']]]);
+    $order($day(8), 'koncept@example.cz', 5, ['status' => 'checkout-draft']);
+    $result = $sync();
+    check($result['ok'] && $count() === 12, 'uloženo 12 objednávek, koncept ne: ' . $result['message']);
+    $start = $day(30);
+    $end = $day(0);
+    $p = allstat_get_woo_period($pdo, $cid, $start, $end);
+    check($p['orders'] === 8 && $p['new'] === 4 && $p['returning'] === 2 && $p['unknown'] === 2, 'období: 8 objednávek, 4 noví, 2 stálých, 2 bez zákazníka');
+    $m = $p['currencies']['CZK'];
+    check(array_key_first($p['currencies']) === 'CZK' && round($m['revenue'], 2) === 7850.0 && round($m['refunded'], 2) === 850.0, 'tržby po odečtení vrácení, vrácené peníze i z celé vrácené objednávky');
+    check(round($m['net'], 2) === round(2000 + 500 + 3000 + 800 + 400 + 400 + 800 * 0.75, 2), 'bez DPH a dopravy poměrně');
+    check(round($m['new_revenue'], 2) === 4550.0 && round($m['returning_revenue'], 2) === 2500.0, 'tržby nových a stálých');
+    check($p['currencies']['EUR']['orders'] === 1 && $p['currencies']['EUR']['revenue'] === 100.0, 'eura zvlášť');
+    check((int) $pdo->query("SELECT purchase_no FROM shop_orders WHERE connection_id = $cid AND ordered_at LIKE '" . $day(14) . "%' AND is_paid = 1")->fetchColumn() === 1, 'zrušená objednávka z nového zákazníka stálého neudělá');
+    check($val('new_customers', $day(20)) === 1.0 && $val('returning_orders', $day(20)) === 1.0 && $val('cancelled_orders') === 1.0 && $val('failed_orders') === 1.0, 'denní metriky');
+    check($val('revenue', $day(15), 'EUR') === 100.0 && $val('revenue', $day(15)) === 0.0 && $val('orders_source', '', 'organic') === 8.0 && $val('orders_source', '', 'unknown') === 1.0, 'jiná měna a zdroj jako dimenze');
+
+    echo "Pozdní změny přečíslují nákupy\n";
+    $touch($a1, ['status' => 'cancelled']);
+    $touch($h1, ['billing' => ['email' => 'deleted@site.invalid', 'country' => 'CZ']]);
+    $sync();
+    $p = allstat_get_woo_period($pdo, $cid, $start, $end);
+    check($p['new'] === 4 && $p['returning'] === 1 && $p['unknown'] === 3, 'po zrušení první objednávky je první ta další; vymazaný zákazník ztratil otisk');
+    $touch($a1, ['status' => 'completed']);
+    $touch($h1, ['billing' => ['email' => 'hana@example.cz', 'country' => 'CZ']]);
+    $sync();
+    check(allstat_get_woo_period($pdo, $cid, $start, $end)['returning'] === 2, 'a zpátky');
+    $sync(['config_json' => '{"paid_statuses":"completed"}']);
+    check(allstat_get_woo_period($pdo, $cid, $start, $end)['orders'] === 7, 'jen dokončené: objednávka ve zpracování se nepočítá');
+    $sync();
+
+    echo "Dlaždice\n";
+    $pv = allstat_get_provider_view($pdo, 1, $cid, $start, $end, 'day', 'woocommerce');
+    $tiles = array_column($pv['metrics'], null, 'key');
+    check(array_keys($tiles) === ['orders', 'revenue', 'average_order', 'new_customers', 'returning_orders', 'returning_share', 'refunds'], 'pořadí dlaždic');
+    check(round($tiles['average_order']['total'], 2) === round(7850 / 7, 2) && str_contains($tiles['revenue']['totalLabel'], 'Kč'), 'průměr jen z korunových objednávek: ' . $tiles['average_order']['totalLabel']);
+    check($tiles['returning_share']['total'] === 25.0 && count($tiles['returning_share']['series']) === count($pv['labels']), 'podíl stálých ze všech objednávek');
+
+    echo "Zákazníci za celou dobu\n";
+    $c = allstat_get_woo_customers($pdo, $cid);
+    check($c['customers'] === 5 && $c['repeat'] === 1 && $c['unknown_orders'] === 2, '5 zákazníků, 1 opakovaně, vymazaní se neslili do jednoho');
+    check($c['repeat_revenue'] === null && $c['frequency'][0]['revenue'] === null && !array_filter(array_column($c['cohorts'], 'total')), 'malé skupiny útratu neukážou');
+    check($c['lapsed_after'] === ALLSTAT_WOO_LAPSED_DEFAULT && $c['lapsed_from_data'] === false, 'málo dat = pevná hranice');
+    // Výpočet na větší skupině: 10 zákazníků začalo před 400 dny, polovina se vrátila po 60 a pak po 100 dnech.
+    $stats = allstat_woo_stats_begin('CZK');
+    for ($i = 0; $i < 10; $i++) {
+        $list = [[$day(400), 'CZK', 1000.0]];
+        if ($i < 5) { $list[] = [$day(340), 'CZK', 500.0]; $list[] = [$day(240), 'EUR', 50.0]; $list[] = [$day(239), 'CZK', 100.0]; }
+        allstat_woo_stats_customer($stats, $list);
+    }
+    allstat_woo_stats_customer($stats, []);
+    $f = allstat_woo_stats_finish($stats);
+    $cohort = $f['cohorts'][0];
+    check($f['customers'] === 10 && $f['repeat'] === 5 && $f['second_median'] === 60.0 && $f['revenue'] === 13000.0 && $f['repeat_revenue'] === 8000.0, 'podíl opakovaných a doba do druhého nákupu');
+    check($cohort['d90'] === 1250.0 && $cohort['d180'] === 1300.0 && $cohort['total'] === 1300.0, 'útrata do 90 a 180 dní, eura se nepřičetla');
+    $stats = allstat_woo_stats_begin('CZK');
+    for ($i = 0; $i < 10; $i++) { allstat_woo_stats_customer($stats, [[$day(100), 'CZK', 1000.0]]); }
+    $cohort = allstat_woo_stats_finish($stats)['cohorts'][0];
+    check($cohort['d180'] === null && $cohort['d365'] === null && $cohort['total'] === 1000.0, 'neuplynulé dny jsou prázdné, ne nula');
+
+    echo "Kontrola měření\n";
+    check(allstat_get_woo_measurement($pdo, 1, $cid, $start, $end) === null, 'bez GA4 se nesrovnává');
+    foreach ([25, 20, 15, 10, 1] as $ago) { $pdo->exec("INSERT INTO metrics_daily (domain_id, metric_date, visits) VALUES (1, '{$day($ago)}', 50)"); }
+    $pdo->exec("INSERT INTO events_daily (domain_id, metric_date, event_name, event_count) VALUES (1, '{$day(20)}', 'purchase', 2), (1, '{$day(15)}', 'purchase', 1), (1, '{$day(15)}', 'page_view', 99)");
+    $g = allstat_get_woo_measurement($pdo, 1, $cid, $start, $end);
+    check($g['shop'] === 7 && $g['manual'] === 1 && $g['ga4'] === 3 && round($g['share'], 1) === 42.9 && $g['start'] === $day(25), 'ruční objednávka zvlášť, jen dny, kdy GA4 měřil');
+
+    echo "Přehled, cíle, výkyvy\n";
+    $growthDef = allstat_growth_defs()['woocommerce'];
+    check($growthDef['key'] === 'orders' && $growthDef['zeroFill'], 'kanál v Přehledu růstu');
+    foreach (['shop_revenue', 'shop_orders', 'shop_new_customers', 'shop_returning_orders', 'shop_returning_share'] as $k) {
+        check(allstat_goal_metric_providers($k) === ['woocommerce'], 'cíl ' . $k);
+    }
+    allstat_get_channel_growth($pdo, 1, 12);
+    check(allstat_source_badge('woocommerce') === ['code' => 'WC', 'class' => 'src-wc'] && allstat_help_anchor_for_provider('woocommerce') === 'woocommerce', 'štítek a odkaz na návod');
+
+    echo "Analyzovat s AI\n";
+    $share = ['id' => 0, 'domain_id' => 1, 'provider_key' => 'woocommerce', 'view_source_id' => $cid, 'range_start' => $start, 'range_end' => $end, 'granularity' => 'day'];
+    $payload = ['sections' => [], 'meta' => []];
+    allstat_share_section_woocommerce($pdo, 1, $cid, $start, $end, $payload);
+    $titles = implode("\n", array_column($payload['sections'], 'title'));
+    foreach (['Srovnání s předchozím obdobím', 'Rozložení objednávek', 'podle měny', 'Odkud objednávky přišly', 'podle země', 'podle stavu', 'Zákazníci za celou historii', 'Kolikrát zákazníci nakoupili', 'podle měsíce prvního nákupu', 'Kontrola měření'] as $needle) {
+        check(str_contains($titles, $needle), 'sekce: ' . $needle);
+    }
+    foreach ($payload['sections'] as $s) {
+        foreach ($s['rows'] as $r) { if (count($r) !== count($s['cols'])) { throw new RuntimeException('počet sloupců nesedí: ' . $s['title']); } }
+    }
+    $json = json_encode($payload, JSON_UNESCAPED_UNICODE);
+    check(!str_contains($json, '@') && !preg_match('/[0-9a-f]{32}/', $json) && !str_contains($json, 'Novák'), 'report nenese e-mail, otisk ani důvod vrácení');
+
+    echo "MCP\n";
+    $detail = allstat_mcp_tool_shop_detail($pdo, 1, $cid, $start, $end);
+    $json = json_encode($detail, JSON_UNESCAPED_UNICODE);
+    check($detail['by_currency'][0]['currency'] === 'CZK' && $detail['customers_all_time']['customers'] === 5 && $detail['ga4_purchase_tracking']['ga4'] === 3, 'get_source_metrics má zákazníky i kontrolu měření');
+    check(!str_contains($json, '@') && !preg_match('/[0-9a-f]{32}/', $json), 'bez e-mailu a otisku');
+
+    echo "Stránka\n";
+    require_once __DIR__ . '/../views/_ui.php';
+    $render = static function () use ($pdo, $cid, $start, $end): string {
+        $woo = ['period' => allstat_get_woo_period($pdo, $cid, $start, $end), 'months' => allstat_get_woo_months($pdo, $cid, $start, $end), 'customers' => allstat_get_woo_customers($pdo, $cid), 'measurement' => allstat_get_woo_measurement($pdo, 1, $cid, $start, $end)];
+        ob_start();
+        try { require __DIR__ . '/../views/provider/woocommerce.php'; } finally { $html = str_replace(["\u{00A0}", "\u{2060}"], [' ', ''], (string) ob_get_clean()); }
+        return $html;
+    };
+    $html = $render();
+    foreach (['Typická objednávka', 'Noví a stálí zákazníci', 'Zákazníci za celou dobu', 'Kolik nákupů vidí Google Analytics', 'Objednávky, které se nepočítají', 'Objednávky podle měny'] as $needle) {
+        check(str_contains($html, $needle), 'karta: ' . $needle);
+    }
+    foreach (['en', 'sk'] as $locale) {
+        allstat_locale($locale);
+        check(!str_contains($render(), 'Kolik nákupů vidí'), 'překlad ' . $locale);
+    }
+    allstat_locale('cs');
+
+    echo "Retence a smazání\n";
+    $pdo->exec("UPDATE allstat_settings SET setting_value = '30' WHERE setting_key = 'storage.metric_retention_days'");
+    $pdo->exec("DELETE FROM allstat_settings WHERE setting_key = 'storage.last_maintenance_date'");
+    allstat_run_light_maintenance($pdo);
+    check($count() === 12 && allstat_get_woo_period($pdo, $cid, $start, $end)['returning'] === 2, 'retence nesmaže první objednávky, stálý zákazník zůstane stálým');
+    allstat_delete_connection($pdo, null, $cid);
+    check($count() === 0 && (int) $pdo->query("SELECT COUNT(*) FROM allstat_settings WHERE setting_key LIKE 'woocommerce.%'")->fetchColumn() === 0, 'smazané napojení smaže objednávky i souhrny zákazníků');
+
+    echo "\nHotovo: všechny kontroly prošly.\n";
+} finally {
+    $root->exec("DROP DATABASE IF EXISTS `$dbName`");
+}

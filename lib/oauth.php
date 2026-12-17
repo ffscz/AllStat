@@ -293,6 +293,11 @@ function allstat_test_connection(PDO $pdo, array $config, array $connection): ar
         return $providerKey === 'leadhub' ? allstat_leadhub_test($connection, $key) : allstat_ecomail_test($connection, $key);
     }
 
+    if ($providerKey === 'woocommerce') {
+        require_once __DIR__ . '/woocommerce.php';
+        return allstat_woo_test($connection, (string) allstat_decrypt_secret($connection['access_token_enc'] ?? null, $config), $config);
+    }
+
     if ($providerKey === 'seznam_wmt') {
         // Seznam nemá testovací endpoint; stejné volání jako sync: 200 = data, 204 = platný klíč bez dat, 401 = neplatný klíč.
         $key = (string) allstat_decrypt_secret($connection['access_token_enc'] ?? null, $config);

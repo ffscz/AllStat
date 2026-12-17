@@ -466,6 +466,18 @@ function allstat_webhook_raw_post(array $target, string $body, int $timeout): ar
     if (PHP_SAPI === 'cli' && isset($GLOBALS['allstat_webhook_http_mock']) && is_callable($GLOBALS['allstat_webhook_http_mock'])) {
         return ($GLOBALS['allstat_webhook_http_mock'])($target, $body);
     }
+
+    return allstat_delivery_raw_request('POST', $target, ['Content-Type' => 'application/json; charset=utf-8', 'Accept' => 'application/json, text/plain, */*'], $body, $timeout, 65536);
+}
+
+/**
+ * HTTP požadavek na IP z $target (scheme, host, port, path, ip) bez přesměrování; odpověď nejvýš $maxBytes, delší se
+ * ořízne. $headers = [název => hodnota] navíc k Host a User-Agent.
+ *
+ * @return array{status: int, headers: array<string, string>, body: string, error: string}
+ */
+function allstat_delivery_raw_request(string $method, array $target, array $headers, ?string $body, int $timeout, int $maxBytes): array
+{
     $ip = (string) $target['ip'];
     $ipHost = str_contains($ip, ':') ? '[' . $ip . ']' : $ip;
     $defaultPort = $target['scheme'] === 'https' ? 443 : 80;
@@ -473,9 +485,9 @@ function allstat_webhook_raw_post(array $target, string $body, int $timeout): ar
     $version = function_exists('allstat_app_version') ? (string) allstat_app_version() : '';
     $context = stream_context_create([
         'http' => [
-            'method' => 'POST',
-            'header' => implode("\r\n", ['Host: ' . $hostHeader, 'Content-Type: application/json; charset=utf-8', 'Accept: application/json, text/plain, */*', 'User-Agent: AllStat' . ($version !== '' ? '/' . $version : ''), 'Connection: close']),
-            'content' => $body,
+            'method' => $method,
+            'header' => implode("\r\n", ['Host: ' . $hostHeader, ...array_map(static fn (string $k, string $v): string => $k . ': ' . $v, array_keys($headers), $headers), 'User-Agent: AllStat' . ($version !== '' ? '/' . $version : ''), 'Connection: close']),
+            'content' => (string) $body,
             'timeout' => $timeout,
             'ignore_errors' => true,
             'follow_location' => 0,
@@ -500,7 +512,7 @@ function allstat_webhook_raw_post(array $target, string $body, int $timeout): ar
     // Celková lhůta na tělo odpovědi: server, který odpověď pomalu kape, nesmí držet cron a zámek fronty.
     $deadline = microtime(true) + $timeout;
     $response = '';
-    while (!feof($handle) && strlen($response) < 65536 && ($left = $deadline - microtime(true)) > 0) {
+    while (!feof($handle) && strlen($response) < $maxBytes && ($left = $deadline - microtime(true)) > 0) {
         stream_set_timeout($handle, max(1, (int) ceil($left)));
         $chunk = fread($handle, 8192);
         if ($chunk === false || ($chunk === '' && !empty(stream_get_meta_data($handle)['timed_out']))) {
@@ -511,7 +523,7 @@ function allstat_webhook_raw_post(array $target, string $body, int $timeout): ar
         }
         $response .= $chunk;
     }
-    $response = substr($response, 0, 65536);
+    $response = substr($response, 0, $maxBytes);
     fclose($handle);
     $status = 0;
     $headers = [];

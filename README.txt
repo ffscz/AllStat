@@ -4,7 +4,7 @@ AllStat
 Přehledný nástroj, který na jednom místě sbírá statistiky vašeho webu a sociálních sítí
 (Google Analytics 4, Search Console, Bing Webmaster Tools, Google Business Profile,
 Google Merchant Center, Microsoft Clarity, Facebook, Instagram, LinkedIn, YouTube, Meta Ads,
-Google Ads, Microsoft Ads, TikTok Ads, OpenAI Ads, Leadhub, Ecomail) a ukládá je do vaší vlastní databáze. Data zůstávají u vás na hostingu.
+Google Ads, Microsoft Ads, TikTok Ads, OpenAI Ads, WooCommerce, Leadhub, Ecomail) a ukládá je do vaší vlastní databáze. Data zůstávají u vás na hostingu.
 Umí i cíle s tempem plnění, události v grafech, upozornění a týdenní souhrny e-mailem nebo do
 Teams, Slacku a Discordu. Součástí je i připojení AI: asistenti Claude a ChatGPT si z AllStatu
 mohou číst data (jen ke čtení, zapíná a ruší ho administrátor).

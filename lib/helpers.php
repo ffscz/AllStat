@@ -344,6 +344,7 @@ function allstat_help_anchor_for_provider(string $providerKey): string
         'clarity' => 'clarity',
         'leadhub' => 'leadhub',
         'ecomail' => 'ecomail',
+        'woocommerce' => 'woocommerce',
         default => 'sluzby',
     };
 }

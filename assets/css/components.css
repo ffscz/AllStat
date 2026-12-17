@@ -324,6 +324,7 @@
 .src-ec { background: var(--src-ec-bg); color: var(--src-ec-fg); }
 .src-gb { background: var(--src-gb-bg); color: var(--src-gb-fg); }
 .src-gm { background: var(--src-gm-bg); color: var(--src-gm-fg); }
+.src-wc { background: var(--src-wc-bg); color: var(--src-wc-fg); }
 .src-sz { background: var(--src-sz-bg); color: var(--src-sz-fg); }
 
 /* ===================== Štítky ===================== */
@@ -1279,6 +1280,8 @@ td.ellipsis > .post-thumb {
 }
 
 /* ===================== Měřáky (seznam s pruhem podílu) ===================== */
+.stats + .meters { margin-top: 20px; }
+
 .meters {
     display: flex;
     flex-direction: column;

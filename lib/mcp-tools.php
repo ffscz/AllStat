@@ -2240,6 +2240,32 @@ function allstat_mcp_tool_email_payload(PDO $pdo, int $cid, string $providerKey,
     return $out;
 }
 
+/** E-shop: zákazníci, velikost objednávek a kontrola měření pro get_source_metrics. Jen souhrny, žádný jednotlivý zákazník. */
+function allstat_mcp_tool_shop_detail(PDO $pdo, int $domainId, int $cid, string $start, string $end): array
+{
+    $period = allstat_get_woo_period($pdo, $cid, $start, $end);
+    $measurement = allstat_get_woo_measurement($pdo, $domainId, $cid, $start, $end);
+
+    return [
+        'currency' => $period['currency'] !== '' ? $period['currency'] : null,
+        'by_currency' => array_map(static fn (string $c, array $r): array => [
+            'currency' => $c, 'orders' => $r['orders'], 'revenue' => round($r['revenue'], 2), 'revenue_without_tax_and_shipping' => round($r['net'], 2), 'refunded' => round($r['refunded'], 2),
+            'median_order' => round($r['median'], 2), 'average_order' => round($r['average'], 2), 'new_customers' => $r['new'], 'returning_orders' => $r['returning'],
+            'new_revenue' => round($r['new_revenue'], 2), 'returning_revenue' => round($r['returning_revenue'], 2), 'order_size_distribution' => $r['baskets'],
+        ], array_keys($period['currencies']), $period['currencies']),
+        'orders_without_known_customer' => $period['unknown'],
+        'orders_by_status' => array_map(static fn (array $s): array => ['status' => allstat_mcp_tool_sanitize($s['status'], 30), 'counts_as_purchase' => $s['paid'], 'orders' => $s['orders']], $period['statuses']),
+        'orders_by_visit_source' => array_map(static fn (array $s): array => ['source_type' => $s['key'] !== '' ? allstat_mcp_tool_sanitize($s['key'], 20) : 'unknown', 'orders' => $s['orders']], $period['sources']),
+        'orders_by_country' => array_map(static fn (array $s): array => ['country' => $s['key'] !== '' ? $s['key'] : null, 'orders' => $s['orders']], array_slice($period['countries'], 0, 20)),
+        'months' => allstat_get_woo_months($pdo, $cid, $start, $end),
+        'customers_all_time' => allstat_get_woo_customers($pdo, $cid),
+        'ga4_purchase_tracking' => $measurement,
+        'note' => 'Objednávky přímo z e-shopu. Tržby včetně DPH a dopravy po odečtení vrácených peněz; metriky revenue, refunds a average_order jsou v hlavní měně (currency), měny se nesčítají. Zákazník = e-mail v objednávce; new_customers = první nákup, returning_orders = druhý a další. '
+            . 'customers_all_time je za celou historii k as_of a na období nezávisí: frequency = kolikrát nakoupili, cohorts = měsíc prvního nákupu, d90, d180, d365 = průměrná útrata zákazníka do tolika dní (null = dny ještě neuplynuly, nebo je skupina menší než ' . ALLSTAT_WOO_MIN_GROUP . ' zákazníků, není to nula), lapsed = poslední objednávka starší než lapsed_after dní. '
+            . 'ga4_purchase_tracking srovnává objednávky z pokladny (shop) s událostí purchase v GA4; share = kolik procent GA4 zachytil. Tytéž objednávky vidí i GA4, reklama a e-maily, nikdy je nesčítejte.',
+    ];
+}
+
 /** Merchant Center: rozpad kliknutí, nejlepší produkty a stav feedu pro get_source_metrics. */
 function allstat_mcp_tool_merchant_detail(PDO $pdo, int $cid, string $start, string $end): array
 {
@@ -2490,6 +2516,9 @@ function allstat_mcp_tool_get_source_metrics(PDO $pdo, array $config, array $a):
             }
             if ($pk === 'google_merchant') {
                 $data += allstat_mcp_tool_merchant_detail($pdo, $cid, $start, $end);
+            }
+            if ($pk === 'woocommerce') {
+                $data += allstat_mcp_tool_shop_detail($pdo, $id, $cid, $start, $end);
             }
             if (in_array($pk, ['facebook_pages', 'instagram_business'], true)) {
                 // Různí lidé za okna, která AllStat zná (jako Business Suite „Diváci“ / „Dosah“), a u IG rozpad za 28 dní.
@@ -2991,6 +3020,9 @@ function allstat_mcp_tool_get_sync_status(PDO $pdo, array $config, array $a): ar
     }
     if (array_intersect(['leadhub', 'ecomail'], array_column($sources, 'provider'))) {
         $hints[] = 'U e-mailových zdrojů (Leadhub, Ecomail) je latest_data_date den poslední odeslané kampaně nebo připsané objednávky, ne den synchronizace: dny bez kampaně nejsou výpadek. Aktuálnost ukazuje last_sync.';
+    }
+    if (in_array('woocommerce', array_column($sources, 'provider'), true)) {
+        $hints[] = 'U e-shopu (WooCommerce) je latest_data_date den poslední objednávky, ne den synchronizace: den bez objednávky není výpadek. Aktuálnost ukazuje last_sync.';
     }
     if (!$rows) {
         $hints[] = 'Web nemá žádný napojený zdroj dat.';

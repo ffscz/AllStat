@@ -145,6 +145,9 @@ function allstat_growth_defs(): array
         // Tržby z e-mailů jsou jen doplňující údaj: u Ecomailu se ke dni odeslání dopočítávají ještě týdny po něm.
         'leadhub' => ['name' => 'Leadhub', 'metric' => t('Odeslané e-maily'), 'short' => t('e-mailů'), 'color' => 'leadhub', 'key' => 'emails_sent', 'revenue' => 'revenue', 'zeroFill' => true],
         'ecomail' => ['name' => 'Ecomail', 'metric' => t('Odeslané e-maily'), 'short' => t('e-mailů'), 'color' => 'ecomail', 'key' => 'emails_sent', 'revenue' => 'revenue', 'zeroFill' => true],
+        // E-shop: počítané objednávky podle dne objednávky; den bez objednávky je skutečná nula.
+        'woocommerce' => ['name' => 'WooCommerce', 'metric' => t('Objednávky v e-shopu'), 'short' => t('objednávek'), 'color' => 'woocommerce', 'key' => 'orders', 'revenue' => 'revenue', 'zeroFill' => true,
+            'note' => t('Tytéž objednávky měří i GA4, reklama a e-maily, nesčítat.')],
     ];
 }
 
@@ -602,9 +605,9 @@ function allstat_get_channel_growth(PDO $pdo, int $domainId, int $months, ?DateT
             $extra = $spendText;
         } elseif (!empty($def['revenue'])) {
             [$revenue] = $byConn[$cid][$def['revenue']][$last['ym']] ?? [0.0, 0];
-            $revenueCurrency = allstat_currency_label(allstat_email_currency($pdo, $cid));
+            $revenueCurrency = allstat_currency_label($pk === 'woocommerce' ? allstat_ads_currency($pdo, $pk, $cid) : allstat_email_currency($pdo, $cid));
             $revenueAmount = (float) $revenue;
-            $revenueText = t('Tržby z e-mailů za {month} {amount}', ['month' => preg_replace('/ \d{4}$/', '', $last['longLabel']), 'amount' => allstat_number($revenue)]) . ' ' . $revenueCurrency;
+            $revenueText = t($pk === 'woocommerce' ? 'Tržby za {month} {amount}' : 'Tržby z e-mailů za {month} {amount}', ['month' => preg_replace('/ \d{4}$/', '', $last['longLabel']), 'amount' => allstat_number($revenue)]) . ' ' . $revenueCurrency;
             $extra = $revenueText;
         } else {
             $extra = $range;

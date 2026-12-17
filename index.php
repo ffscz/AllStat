@@ -187,6 +187,7 @@ $bingQueries = [];
 $bingPages = [];
 $gbpKeywords = null;
 $gmc = null;
+$woo = null;
 $emailCampaigns = [];
 $emailAutomations = [];
 $emailLists = [];
@@ -276,6 +277,23 @@ if ($isGenericView) {
             'periodKeys' => $pv['periodKeys'] ?? [],
             'metrics' => $pv['metrics'],
             'chartKeys' => ['clicks', 'impressions'],
+            'showChart' => count($pv['labels']) > 1,
+            'hasData' => $pv['hasData'],
+        ];
+    } elseif (($selectedProvider['provider_key'] ?? '') === 'woocommerce') {
+        // E-shop (lib/woocommerce.php): období z uložených objednávek, zákazníci za celou dobu ze souhrnu poslední synchronizace.
+        $woo = [
+            'period' => allstat_get_woo_period($pdo, $viewSourceId, $start, $end),
+            'months' => allstat_get_woo_months($pdo, $viewSourceId, $start, $end),
+            'customers' => allstat_get_woo_customers($pdo, $viewSourceId),
+            'measurement' => allstat_get_woo_measurement($pdo, (int) $domainId, $viewSourceId, $start, $end),
+        ];
+        $pv = allstat_get_provider_view($pdo, (int) $domainId, $viewSourceId, $start, $end, $granularity, 'woocommerce');
+        $providerPayload = [
+            'labels' => $pv['labels'],
+            'periodKeys' => $pv['periodKeys'] ?? [],
+            'metrics' => $pv['metrics'],
+            'chartKeys' => ['orders', 'revenue'],
             'showChart' => count($pv['labels']) > 1,
             'hasData' => $pv['hasData'],
         ];

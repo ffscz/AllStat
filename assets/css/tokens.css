@@ -113,6 +113,7 @@
     --src-ec-bg: #DDF5F4; --src-ec-fg: #046C69;
     --src-gb-bg: #EAF0FA; --src-gb-fg: #1D4F91;
     --src-gm-bg: #EEF4D9; --src-gm-fg: #4D6410;
+    --src-wc-bg: #F1EAFB; --src-wc-fg: #6A3FA0;
     --src-sz-bg: #FDEDE8; --src-sz-fg: #C4320A;
 
     /* Písmo a rozměry */
@@ -197,5 +198,6 @@
     --src-ec-bg: #0A2B2A; --src-ec-fg: #5EE0DA;
     --src-gb-bg: #142540; --src-gb-fg: #A9C5F2;
     --src-gm-bg: #262E0E; --src-gm-fg: #C9DC7A;
+    --src-wc-bg: #2A1B42; --src-wc-fg: #CDB2F5;
     --src-sz-bg: #3A1B10; --src-sz-fg: #F9A07A;
 }

@@ -341,6 +341,19 @@ function allstat_save_connection(PDO $pdo, array $config, ?int $actorId, array $
         $propertyId = 'properties/' . $propertyId;
     }
 
+    if ($providerKey === 'woocommerce') {
+        require_once __DIR__ . '/woocommerce.php';
+        $urlError = allstat_woo_url_error($propertyId, $config);
+        if ($urlError !== null) {
+            return ['ok' => false, 'message' => $urlError];
+        }
+        // Uložený klíč patří tomuto obchodu, jinému serveru se poslat nesmí. A historie dvou obchodů by se smíchala.
+        if ($existing && trim((string) ($existing['property_id'] ?? '')) !== '' && !allstat_woo_same_shop((string) $existing['property_id'], $propertyId)) {
+            return ['ok' => false, 'message' => t('WooCommerce: adresu na jiný e-shop u existujícího napojení změnit nejde. Založ pro něj nové napojení.')];
+        }
+        $propertyId = allstat_woo_shop_url($propertyId);
+    }
+
     $values = [
         'domain_id' => $domainId,
         'source_id' => $sourceId,
@@ -421,6 +434,9 @@ function allstat_delete_connection(PDO $pdo, ?int $actorId, int $id): array
             static fn (string $pk): string => $pk . '.currency.' . $id,
             ['microsoft_ads', 'openai_ads', 'google_ads', 'meta_ads', 'tiktok_ads']
         ));
+        // Objednávky e-shopu (otisky zákazníků) zmizí hned s napojením, denní souhrny zůstanou podle retence.
+        $pdo->prepare('DELETE FROM shop_orders WHERE connection_id = ?')->execute([$id]);
+        $pdo->prepare('DELETE FROM allstat_settings WHERE setting_key IN (?, ?, ?)')->execute(array_map(static fn (string $k): string => 'woocommerce.' . $k . '.' . $id, ['currency', 'customers', 'state']));
 
         allstat_audit($pdo, $actorId, null, 'source_connection_deleted', (string) $id);
         $pdo->commit();
