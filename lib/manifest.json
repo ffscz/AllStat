@@ -178,8 +178,8 @@
             "h": "79949d8468b77692012aa7542c2274ca80428ab0d451649027a72266fb9705ff"
         },
         "assets/css/components.css": {
-            "s": 66219,
-            "h": "02379420fdab609ffb7d95ed0ac55f421b4b1d12628c083a128a035440278f32"
+            "s": 67807,
+            "h": "ce6faed3d912d9496fd9e5e09a10c388a3d6a29b22c00d5bfede327ed6bfdbd1"
         },
         "assets/css/layout.css": {
             "s": 9184,
@@ -302,8 +302,8 @@
             "h": "6e239e1562bf3bae9a2efbaf0719765da9860f7327b140212d20afd4dda0e29b"
         },
         "index.php": {
-            "s": 28926,
-            "h": "8f2e834fe22aeb90c7a11e79c7b27dde6eb7e8427130e42b9764df286d70e388"
+            "s": 29421,
+            "h": "285825aa2201140619c9fa9e63161ad029d77399f6a2679705b879cf51f0d1ef"
         },
         "install.php": {
             "s": 1987,
@@ -346,8 +346,8 @@
             "h": "2ac9b20bbf36cff797254a240f351ec1eb0b06d7ae8ec8fd4cb7d21f58bf781d"
         },
         "lang/en/merchant.php": {
-            "s": 19099,
-            "h": "faddfcf49b5b544dea6bc663086fd9f2f3c28d568ebe41eb624e41795ad55552"
+            "s": 23684,
+            "h": "6ec4788b5621ca2a5a1d4d0923bbb70c814c3732d04f14a25004522e571dc444"
         },
         "lang/en/sources.php": {
             "s": 113363,
@@ -390,8 +390,8 @@
             "h": "6c5ce09900077c0ff1ac06930269760a503a932a29ece500ab94f9c37d7fdb51"
         },
         "lang/sk/merchant.php": {
-            "s": 19115,
-            "h": "7ed0cf2e19fa0a2c474820772ab319c2e7ee52c83deede66244855ed943df1e6"
+            "s": 23601,
+            "h": "f8b82bdbc71e1830da57e4f62d9f2d797cdf58e387e2138bf7d7ac003b11b38e"
         },
         "lang/sk/sources.php": {
             "s": 113393,
@@ -478,8 +478,8 @@
             "h": "12177e5cc2c9719fd0b1eb55df67bced4039c7e517bff133086d312a7addcafa"
         },
         "lib/google-merchant.php": {
-            "s": 76097,
-            "h": "c68164b60e7b521bb0e4ad4564f778146b35c27cb24f60e23f7b30377ea65da5"
+            "s": 87868,
+            "h": "e1a424f7c1e5bf949ccc7f2b9623f644f7f10ef800c4e762f7a80814b2b03ba6"
         },
         "lib/growth.php": {
             "s": 41106,
@@ -514,8 +514,8 @@
             "h": "9f3e42d355aaf48cdd0e6a3569efe5b8b527f6ed2f4301b9428ea4180ec975fc"
         },
         "lib/mcp-query.php": {
-            "s": 74372,
-            "h": "6e1f154fa82bc93848c453a33bafa52a45279a2fc17a20a8f0a78a4d6a60723a"
+            "s": 74723,
+            "h": "fd5d26f9cc2b0fb47c9c94030251703f7105d67c719e7624328cb26092489c2b"
         },
         "lib/mcp-server.php": {
             "s": 38359,
@@ -534,8 +534,8 @@
             "h": "57f3f8360988bd4c7b98967cb9bb26188f0912a322842d61af132ead25e05b28"
         },
         "lib/migrations.php": {
-            "s": 83467,
-            "h": "71c6c8f10f45adfee2089bead75457ffda302f6a15ad04bd2c4c7908fc8e21ca"
+            "s": 83652,
+            "h": "22886935ac27f03039958b12b1a44379788922bdcbb480b0410825ec27179dc9"
         },
         "lib/notify-generators.php": {
             "s": 82414,
@@ -570,8 +570,8 @@
             "h": "0790111a952434e5f879c7fe29b54b891f3ec8af814ac35a55a0a32e62727596"
         },
         "lib/share.php": {
-            "s": 200720,
-            "h": "239c7077952713b08e332b119dfe2f00ae91efe64ebd2303b5516b2342c7b759"
+            "s": 201041,
+            "h": "ab4cefedb5aacf1d3d789e471dd6fed5781fbf58892ca431e7389984a783b293"
         },
         "lib/sites.php": {
             "s": 10088,
@@ -830,8 +830,8 @@
             "h": "1a4617cdcb08aece93aa2e9c114fb82c97aa5469ede14d69a1c00e6c04e9a0f9"
         },
         "views/provider/google_merchant.php": {
-            "s": 12837,
-            "h": "7a1deb6e99d73c172a34e476369cbc64486c41578636dd00cfa55d6c443fd7ae"
+            "s": 15924,
+            "h": "24d26c471ecafad02fe9e549a3e34a9c870b93b7fb28be20a95be424951e9e9d"
         },
         "views/provider/instagram_business.php": {
             "s": 12038,

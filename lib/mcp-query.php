@@ -1235,10 +1235,13 @@ function allstat_mcp_query_merchant_issues(PDO $pdo, array $q): array
     }
     arsort($totals);
     $issueTotals = [];
+    $texts = allstat_gmc_issue_texts($pdo, $cid);
     foreach (array_slice($totals, 0, 50, true) as $key => $count) {
         [$severity, $issue] = explode("\0", (string) $key, 2);
         [$code, $attribute] = array_pad(explode('|', $issue, 2), 2, null);
-        $issueTotals[] = ['code' => allstat_mcp_tool_sanitize($code), 'attribute' => allstat_mcp_tool_sanitize_or_null($attribute, 40), 'severity' => $severity, 'products' => $count];
+        $guide = allstat_gmc_issue_guide($issue, $texts);
+        $issueTotals[] = ['code' => allstat_mcp_tool_sanitize($code), 'attribute' => allstat_mcp_tool_sanitize_or_null($attribute, 40), 'severity' => $severity, 'products' => $count,
+            'title' => allstat_mcp_tool_sanitize($guide['title'], 200), 'why' => allstat_mcp_tool_sanitize($guide['why'], 400), 'fix' => allstat_mcp_tool_sanitize($guide['fix'], 400), 'help_url' => $guide['url'] !== '' ? $guide['url'] : null];
     }
     $page = array_slice($items, (int) $q['offset'], (int) $q['limit']);
     $checked = allstat_fetch_one($pdo, 'SELECT MAX(checked_on) AS d FROM gmc_products WHERE connection_id = ?', [$cid]);

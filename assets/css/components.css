@@ -1747,8 +1747,8 @@ td.ellipsis > .post-thumb {
     display: flex;
     align-items: center;
     gap: 12px;
-    height: 56px;
-    padding: 0 24px;
+    min-height: 56px;
+    padding: 10px 24px;
     font-size: 14px;
     line-height: 20px;
     font-weight: 600;
@@ -1909,6 +1909,102 @@ td.ellipsis > .post-thumb {
     color: var(--text);
 }
 
+/* Problémy s vysvětlením (views/provider/google_merchant.php): co, proč, čeho se týká, jak opravit. */
+.issues {
+    display: flex;
+    flex-direction: column;
+    color: var(--text-2);
+    font-size: 13px;
+    line-height: 21px;
+}
+
+.issue {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 18px 0;
+    border-top: 1px solid var(--border);
+}
+
+.issue:last-child {
+    border-bottom: 1px solid var(--border);
+}
+
+.issue-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+
+.issue-title {
+    margin: 0;
+    color: var(--text);
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+}
+
+.issue-count {
+    color: var(--text);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.issue-facts {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 0;
+}
+
+.issue-facts dt {
+    color: var(--text);
+    font-weight: 600;
+}
+
+.issue-facts dd {
+    margin: 0;
+    text-wrap: pretty;
+}
+
+.issue-products > summary {
+    width: fit-content;
+    color: var(--text);
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.note-body .issue-products ul,
+.issue-products ul {
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.note-body .btn {
+    text-decoration: none;
+}
+
+.issue-id,
+.issue-code {
+    color: var(--muted);
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.issue-code {
+    margin: 0;
+}
+
+@media (min-width: 640px) {
+    .issue-facts > div {
+        display: grid;
+        grid-template-columns: 110px minmax(0, 1fr);
+        gap: 12px;
+    }
+}
+
 /* ===================== Výzva a hlášky ===================== */
 /* .callout = informační blok; s tónem (.tone-up/-down/-warn) slouží jako hláška po akci. */
 .callout {
@@ -1935,13 +2031,13 @@ td.ellipsis > .post-thumb {
 }
 
 /* Odkaz uvnitř textu: v popisech a nápovědách akcentem, v hlášce barvou hlášky */
-:where(.card-desc, .card-foot, .section-desc, .page-sub, .block-desc, .field-help, .auth-desc, .note-body, .empty-desc) a,
+:where(.card-desc, .card-foot, .section-desc, .page-sub, .block-desc, .field-help, .auth-desc, .note-body, .issue-facts, .empty-desc) a,
 .callout a {
     text-decoration: underline;
     text-underline-offset: 3px;
 }
 
-:where(.card-desc, .card-foot, .section-desc, .page-sub, .block-desc, .field-help, .auth-desc, .note-body, .empty-desc) a,
+:where(.card-desc, .card-foot, .section-desc, .page-sub, .block-desc, .field-help, .auth-desc, .note-body, .issue-facts, .empty-desc) a,
 :where(.table td) > a:not([class]) {
     color: var(--accent-text);
 }

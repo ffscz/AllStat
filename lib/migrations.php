@@ -1267,6 +1267,7 @@ function allstat_run_light_maintenance(PDO $pdo): void
     }
     if (allstat_table_exists($pdo, 'gmc_product_prices') && allstat_table_exists($pdo, 'domain_sources')) {
         allstat_batched_delete($pdo, 'DELETE FROM gmc_product_prices WHERE connection_id NOT IN (SELECT id FROM domain_sources)', []);
+        $pdo->exec("DELETE FROM allstat_settings WHERE setting_key LIKE 'gmc.issue\\_texts.%' AND CAST(SUBSTRING(setting_key, 17) AS UNSIGNED) NOT IN (SELECT id FROM domain_sources)");
     }
     // Přidělené weby po smazaném uživateli nebo webu (mazání je uklízí samo, tohle je pojistka).
     if (allstat_table_exists($pdo, 'allstat_user_domains')) {

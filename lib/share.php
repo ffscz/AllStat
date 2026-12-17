@@ -2466,9 +2466,10 @@ function allstat_share_section_merchant(PDO $pdo, int $domainId, int $viewSource
             array_merge([['Z vlastních zdrojů', ...$statuses($feed['own'])]], ($feed['found']['total'] ?? 0) > 0 ? [['Našel Google sám (neřešit)', ...$statuses($feed['found'])]] : []));
         $trend = allstat_share_snapshot_trend_section($pdo, $domainId, $viewSourceId, ['feed_total' => 'Celkem', 'feed_eligible' => 'Schválené', 'feed_limited' => 'Omezené', 'feed_pending' => 'Čeká na kontrolu', 'feed_disapproved' => 'Neschválené', 'feed_expiring' => 'Brzy vyprší'], $start, $end, 'Vývoj feedu (vlastní zdroje)');
         if ($trend) { $payload['sections'][] = $trend; }
-        $issue = static fn (array $i): array => [$i['label'], allstat_gmc_severity_label($i['severity']), $n($i['products'])];
-        $add('Problémy ve feedu (vlastní zdroje; kódy Googlu, jeden produkt může mít víc problémů)', ['Problém', 'Dopad', 'Produkty'], array_map($issue, $feed['issues']));
-        $add('Problémy produktů, které našel Google sám (jen pro úplnost, obvykle neřešit)', ['Problém', 'Dopad', 'Produkty'], array_map($issue, $feed['foundIssues']));
+        $issueTexts = allstat_gmc_issue_texts($pdo, $viewSourceId);
+        $issue = static function (array $i) use ($n, $issueTexts): array { $guide = allstat_gmc_issue_guide($i['key'], $issueTexts); return [$i['label'], allstat_gmc_severity_label($i['severity']), $n($i['products']), $guide['title'] . '. ' . $guide['why'], $guide['fix']]; };
+        $add('Problémy ve feedu (vlastní zdroje; kódy Googlu, jeden produkt může mít víc problémů)', ['Problém', 'Dopad', 'Produkty', 'Co to znamená', 'Jak to opravit'], array_map($issue, $feed['issues']));
+        $add('Problémy produktů, které našel Google sám (řešit jen když se mají zobrazovat, jinak stačí vlastní feed)', ['Problém', 'Dopad', 'Produkty', 'Co to znamená', 'Jak to opravit'], array_map($issue, $feed['foundIssues']));
     }
     $markets = allstat_get_gmc_markets($pdo, $viewSourceId);
     $checked = $markets ? ', poslední stav k ' . allstat_iso_to_cz_date((string) max(array_column($markets, 'checked_on'))) . ($feed === null || $feed['sourceKnown'] ? '' : ', mohou tu být i produkty nalezené Googlem') : '';

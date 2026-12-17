@@ -530,10 +530,12 @@ function allstat_gmc_product_key(string $language, string $feedLabel, string $of
 
 /**
  * Odkud produkty jsou: [klíč produktu => 'own' | 'found' | ''] (found = Google je našel na webu sám, zdroj AUTOFEED, '' = neznámý zdroj).
- * Sestava product_view to neříká, proto se čte seznam produktů a zdrojů dat.
+ * Sestava product_view to neříká, proto se čte seznam produktů a zdrojů dat. Ze stejného seznamu se do $texts uloží
+ * popisy problémů od Googlu (sestava dává jen kód): [kód|pole => název, popis, odkaz].
  */
-function allstat_gmc_source_kinds(string $token, string $accountId): array
+function allstat_gmc_source_kinds(string $token, string $accountId, ?array &$texts = null): array
 {
+    $texts = [];
     $list = static function (string $path, string $field, string $fields, int $pageSize, callable $onItem) use ($token): void {
         $pageToken = '';
         for ($page = 0; $page < ALLSTAT_GMC_MAX_PAGES; $page++) {
@@ -558,7 +560,12 @@ function allstat_gmc_source_kinds(string $token, string $accountId): array
         $inputs[(string) ($source['name'] ?? '')] = (string) ($source['input'] ?? '');
     });
     $kinds = [];
-    $list('/products/v1/accounts/' . $accountId . '/products', 'products', 'products(offerId,contentLanguage,feedLabel,dataSource)', 1000, static function (array $product) use (&$kinds, $inputs): void {
+    $list('/products/v1/accounts/' . $accountId . '/products', 'products', 'products(offerId,contentLanguage,feedLabel,dataSource,productStatus/itemLevelIssues(code,attribute,description,detail,documentation))', 1000, static function (array $product) use (&$kinds, &$texts, $inputs): void {
+        foreach ($product['productStatus']['itemLevelIssues'] ?? [] as $issue) {
+            $code = trim((string) ($issue['code'] ?? ''));
+            $textKey = allstat_gmc_issue_text_key($code, (string) ($issue['attribute'] ?? ''));
+            if ($code !== '' && !isset($texts[$textKey])) { $texts[$textKey] = allstat_gmc_issue_text($issue); }
+        }
         $key = allstat_gmc_product_key((string) ($product['contentLanguage'] ?? ''), (string) ($product['feedLabel'] ?? ''), (string) ($product['offerId'] ?? ''));
         $input = $inputs[(string) ($product['dataSource'] ?? '')] ?? '';
         if ($input === '') {
@@ -625,6 +632,186 @@ function allstat_gmc_issue_label(string $key): string
 }
 
 /**
+ * Vysvětlení problému: co je špatně, proč a jak to opravit, s nápovědou Googlu. Platí pro jakýkoli e-shop a feed.
+ * Časté kódy mají vlastní text v jazyce rozhraní, ostatní popis od Googlu (anglicky, allstat_gmc_issue_texts()).
+ *
+ * @param array<string, array{title: string, detail: string, url: string}> $texts
+ * @return array{title: string, why: string, fix: string, url: string}
+ */
+function allstat_gmc_issue_guide(string $key, array $texts = []): array
+{
+    [$code, $attribute] = array_pad(explode('|', $key, 2), 2, '');
+    // Stejný kód může mít víc polí („chybí barva“, „chybí velikost“): bez shody pole platí popis, jen když je pro kód jediný.
+    $sameCode = array_filter($texts, static fn (string $k): bool => str_starts_with($k, $code . '|'), ARRAY_FILTER_USE_KEY);
+    $google = $texts[allstat_gmc_issue_text_key($code, $attribute)] ?? (count($sameCode) === 1 ? reset($sameCode) : ['title' => '', 'detail' => '', 'url' => '']);
+    $help = 'https://support.google.com/merchants/answer/';
+
+    return match ($code) {
+        'missing_shipping_mismatch_of_shipping_method_and_offer_currency' => [
+            'title' => t('Doprava je v jiné měně než cena produktu'),
+            'why' => t('Google chce cenu dopravy ve stejné měně, jakou má cena produktu. Pro tyto země je doprava jen v jiné měně.'),
+            'fix' => t('Přidej pro tyto země dopravu v měně produktu, v Merchant Center nebo ve feedu.'),
+            'url' => $help . '12157544',
+        ],
+        'missing_shipping_no_shipping_service_defined_for_country' => [
+            'title' => t('Pro některé země není nastavená doprava'),
+            'why' => t('Produkt se má zobrazovat i v zemích, pro které žádná doprava není.'),
+            'fix' => t('Posíláš tam? Přidej pro ně dopravu v Merchant Center nebo ve feedu. Neposíláš? Odeber je ze zemí, kde se produkty mají zobrazovat.'),
+            'url' => $help . '12157544',
+        ],
+        'missing_shipping_weight' => [
+            'title' => t('Chybí hmotnost produktu'),
+            'why' => t('Doprava se počítá podle hmotnosti a Google ji u produktu nemá.'),
+            'fix' => t('Doplň produktu hmotnost v e-shopu. U produktů z feedu zkontroluj, že se posílá do Merchant Center.'),
+            'url' => $help . '12468179',
+        ],
+        'missing_potentially_required_attribute' => [
+            'title' => t('Možná chybí povinný údaj: {attribute}', ['attribute' => str_replace('_', ' ', $attribute)]),
+            'why' => t('Google může u tohoto zboží údaj v některých zemích vyžadovat.'),
+            'fix' => t('Doplň údaj u produktu v e-shopu nebo ve feedu.'),
+            'url' => $google['url'],
+        ],
+        'image_too_small_for_high_resolution' => [
+            'title' => t('Obrázek je moc malý'),
+            'why' => t('Google chce obrázek aspoň 500 × 500 px.'),
+            'fix' => t('Nahraj k produktu větší obrázek.'),
+            'url' => $help . '12159030',
+        ],
+        'low_image_quality' => [
+            'title' => t('Nekvalitní obrázek'),
+            'why' => t('Některý z obrázků produktu má podle Googlu nízkou kvalitu.'),
+            'fix' => t('Nahraj k produktu kvalitnější obrázek.'),
+            'url' => $help . '15068449',
+        ],
+        default => [
+            'title' => $google['title'] !== '' ? $google['title'] : ucfirst(allstat_gmc_issue_label($key)),
+            'why' => $google['detail'] !== '' ? $google['detail'] : t('Google k tomuto problému vysvětlení neposlal.'),
+            'fix' => $google['url'] !== '' ? t('Postup je v nápovědě Googlu a v Merchant Center v detailu produktu.') : ($attribute !== ''
+                ? t('Zkontroluj u produktu pole {attribute}. Přesný popis je v Merchant Center v detailu produktu.', ['attribute' => str_replace('_', ' ', $attribute)])
+                : t('Přesný popis a postup je v Merchant Center v detailu produktu.')),
+            'url' => $google['url'],
+        ],
+    };
+}
+
+/**
+ * Popisy problémů, které poslal Google při poslední synchronizaci: [kód|pole => název, popis a odkaz na nápovědu].
+ *
+ * @return array<string, array{title: string, detail: string, url: string}>
+ */
+function allstat_gmc_issue_texts(PDO $pdo, int $connectionId): array
+{
+    try {
+        $row = allstat_fetch_one($pdo, 'SELECT setting_value FROM allstat_settings WHERE setting_key = ?', ['gmc.issue_texts.' . $connectionId]);
+    } catch (Throwable) {
+        return [];
+    }
+    $texts = json_decode((string) ($row['setting_value'] ?? ''), true);
+
+    return is_array($texts) ? $texts : [];
+}
+
+/** Klíč popisu. Pole píše Google někde „shipping_weight“, jinde „shipping weight“. */
+function allstat_gmc_issue_text_key(string $code, string $attribute): string
+{
+    return mb_substr($code, 0, 80) . '|' . mb_substr(str_replace('_', ' ', mb_strtolower(preg_replace('/^n:/', '', $attribute) ?? '')), 0, 38);
+}
+
+/** Popis jednoho problému ze seznamu produktů. Odkaz jen na nápovědu Googlu, jiný se zahodí. @return array{title: string, detail: string, url: string} */
+function allstat_gmc_issue_text(array $issue): array
+{
+    $url = (string) ($issue['documentation'] ?? '');
+
+    return [
+        'title' => mb_substr(trim((string) ($issue['description'] ?? '')), 0, 150),
+        'detail' => mb_substr(trim((string) ($issue['detail'] ?? '')), 0, 400),
+        'url' => preg_match('#^https://support\.google\.com/[A-Za-z0-9/_-]{1,150}$#D', $url) ? $url : '',
+    ];
+}
+
+/** Uloží popisy k napojení. Sloupec pojme 64 kB, proto se přebytečné vynechají. */
+function allstat_gmc_store_issue_texts(PDO $pdo, int $connectionId, array $texts): void
+{
+    $flags = JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
+    while ($texts && strlen((string) json_encode($texts, $flags)) > 60000) { array_pop($texts); }
+    if ($texts) {
+        $pdo->prepare('INSERT INTO allstat_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
+            ->execute(['gmc.issue_texts.' . $connectionId, (string) json_encode($texts, $flags)]);
+    }
+}
+
+/**
+ * Koho se problémy týkají, podle posledního snímku: [klíč problému => jazyky, měny a země (kód => počet produktů)
+ * a první produkty]. Počítá se nejvýš z 1000 produktů, stránka tak nezpomalí ani u velkého e-shopu.
+ *
+ * @return array<string, array{languages: array<string, int>, currencies: array<string, int>, countries: array<string, int>, products: list<array{title: string, offer_id: string, language: string}>}>
+ */
+function allstat_get_gmc_issue_details(PDO $pdo, int $connectionId, bool $found): array
+{
+    try {
+        $rows = allstat_fetch_all($pdo, "SELECT offer_id, title, language, currency, issues_json FROM gmc_products WHERE connection_id = ? AND source_kind " . ($found ? '=' : '<>') . " 'found'
+            AND issues_json IS NOT NULL ORDER BY title ASC, product_key ASC LIMIT 1000", [$connectionId]);
+    } catch (Throwable) {
+        return [];
+    }
+    $out = [];
+    foreach ($rows as $r) {
+        foreach (json_decode((string) $r['issues_json'], true) ?: [] as $i) {
+            $key = allstat_gmc_issue_key((string) $i['code'], (string) $i['attribute']);
+            $out[$key] ??= ['languages' => [], 'currencies' => [], 'countries' => [], 'products' => []];
+            foreach (['languages' => [$r['language']], 'currencies' => [$r['currency']], 'countries' => $i['countries'] ?? []] as $group => $values) {
+                foreach ($values as $value) {
+                    if ((string) $value !== '') { $out[$key][$group][(string) $value] = ($out[$key][$group][(string) $value] ?? 0) + 1; }
+                }
+            }
+            if (count($out[$key]['products']) < 10) {
+                $out[$key]['products'][] = ['title' => (string) $r['title'] !== '' ? (string) $r['title'] : (string) $r['offer_id'], 'offer_id' => (string) $r['offer_id'], 'language' => (string) $r['language']];
+            }
+        }
+    }
+    foreach ($out as &$detail) { arsort($detail['languages']); arsort($detail['currencies']); arsort($detail['countries']); }
+    unset($detail);
+
+    return $out;
+}
+
+/** Produkty, které Google našel sám, s vysvětlením problémů jako XLSX. @return array{0: resource, 1: int, 2: int} soubor, velikost, počet produktů */
+function allstat_gmc_export_found(PDO $pdo, int $connectionId): array
+{
+    require_once __DIR__ . '/xlsx.php';
+    $texts = allstat_gmc_issue_texts($pdo, $connectionId);
+    $rows = static function () use ($pdo, $connectionId, $texts): Generator {
+        $statement = $pdo->prepare("SELECT title, offer_id, language, feed_label, price, currency, status, issues_json, checked_on FROM gmc_products
+            WHERE connection_id = ? AND source_kind = 'found' ORDER BY FIELD(status, 'disapproved', 'pending', 'limited', 'eligible'), title ASC, product_key ASC");
+        $statement->execute([$connectionId]);
+        while (($r = $statement->fetch(PDO::FETCH_ASSOC)) !== false) {
+            $issues = json_decode((string) ($r['issues_json'] ?? ''), true) ?: [];
+            $guides = array_map(static fn (array $i): array => allstat_gmc_issue_guide(allstat_gmc_issue_key((string) $i['code'], (string) $i['attribute']), $texts), $issues);
+            yield [
+                (string) $r['title'] !== '' ? $r['title'] : $r['offer_id'], $r['offer_id'], $r['language'], $r['feed_label'], $r['price'] !== null ? (float) $r['price'] : null, $r['currency'],
+                allstat_gmc_status_label((string) $r['status']), implode('; ', array_column($guides, 'title')), implode(' ', array_column($guides, 'fix')),
+                implode(' ', array_unique(array_merge(...array_map(static fn (array $i): array => $i['countries'] ?? [], array_values($issues))))), $r['checked_on'],
+            ];
+        }
+    };
+    [$file, $size, $counts] = allstat_xlsx_build([['name' => t('Našel Google sám'), 'columns' => [
+        ['label' => t('Produkt'), 'width' => 55, 'type' => 'text'],
+        ['label' => t('ID produktu'), 'width' => 24, 'type' => 'text'],
+        ['label' => t('Jazyk'), 'width' => 8, 'type' => 'text'],
+        ['label' => t('Trh'), 'width' => 8, 'type' => 'text'],
+        ['label' => t('Cena'), 'width' => 12, 'type' => 'money'],
+        ['label' => t('Měna'), 'width' => 8, 'type' => 'text'],
+        ['label' => t('Stav'), 'width' => 16, 'type' => 'text'],
+        ['label' => t('Problém'), 'width' => 70, 'type' => 'text'],
+        ['label' => t('Jak to opravit'), 'width' => 90, 'type' => 'text'],
+        ['label' => t('Země s problémem'), 'width' => 40, 'type' => 'text'],
+        ['label' => t('Stav ke dni'), 'width' => 12, 'type' => 'date'],
+    ], 'rows' => $rows()]]);
+
+    return [$file, $size, $counts[0]];
+}
+
+/**
  * Stav feedu: přepíše gmc_products a uloží denní snímek počtů. Když sestava nedojde celá nebo přijde prázdná,
  * ačkoli produkty dřív byly, nezmění se nic.
  *
@@ -639,7 +826,8 @@ function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, strin
 
     $sourceKnown = true;
     try {
-        $kinds = allstat_gmc_source_kinds($token, $accountId);
+        $kinds = allstat_gmc_source_kinds($token, $accountId, $issueTexts);
+        allstat_gmc_store_issue_texts($pdo, $connectionId, $issueTexts);
     } catch (Throwable $e) {
         $sourceKnown = false;
         $note .= '; zdroj produktů nezjištěn (' . mb_substr($e->getMessage(), 0, 70) . ')';
@@ -846,6 +1034,13 @@ function allstat_gmc_method_label(string $method): string
         'AFFILIATE' => t('Partneři (YouTube)'),
         default => t('Neurčeno'),
     };
+}
+
+function allstat_gmc_language_label(string $code): string
+{
+    $name = class_exists('Locale') ? Locale::getDisplayLanguage($code, allstat_locale()) : '';
+
+    return is_string($name) && $name !== '' ? $name : $code;
 }
 
 function allstat_gmc_country_label(string $code): string

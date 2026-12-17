@@ -109,7 +109,7 @@ try {
             $ok = static fn (array $json): array => ['status' => 200, 'json' => $json, 'body' => '', 'headers' => []];
             if (str_contains($url, '/dataSources')) { return $ok(['dataSources' => [['name' => 'ds/1', 'input' => 'API'], ['name' => 'ds/2', 'input' => 'AUTOFEED']]]); }
             if (str_contains($url, '/products/v1/')) {
-                return $ok(['products' => array_values(array_map(static fn (array $p): array => ['offerId' => $p['offerId'], 'contentLanguage' => $p['languageCode'], 'feedLabel' => $p['feedLabel'], 'dataSource' => $p['ds']], array_filter($products, static fn (array $p): bool => $p['ds'] !== '')))]);
+                return $ok(['products' => array_values(array_map(static fn (array $p): array => ['offerId' => $p['offerId'], 'contentLanguage' => $p['languageCode'], 'feedLabel' => $p['feedLabel'], 'dataSource' => $p['ds']] + (isset($p['texts']) ? ['productStatus' => ['itemLevelIssues' => $p['texts']]] : []), array_filter($products, static fn (array $p): bool => $p['ds'] !== '')))]);
             }
             if (str_contains((string) $body, 'price_competitiveness_product_view')) {
                 return $pricesFail ? ['status' => 403, 'json' => ['error' => ['message' => 'zakázáno']], 'body' => '', 'headers' => []] : $ok(['results' => array_map(static fn (array $r): array => ['priceCompetitivenessProductView' => $r], $prices)]);
@@ -157,6 +157,30 @@ try {
     check($sheets['DE'][1]['A'] === 'Dünger' && $sheets['DE'][1]['K'] === 'EUR' && (float) $sheets['DE'][1]['H'] === 4.0, 'německý feed má německý název a eura');
     check(array_column($sheets[$slovakia], 'B') === ['ID produktu', 'p1', 'p2'] && array_map('floatval', array_slice(array_column($sheets[$slovakia], 'H'), 1)) === [90.0, 300.0], 'Slovensko má vlastní cenu trhu a řazení od nejdražších');
     check(allstat_xlsx_sheet_names(['A/B', 'a:b', 'History', "'", str_repeat('x', 40), str_repeat('x', 40)]) === ['A B', 'a b (2)', 'History (2)', 'List', str_repeat('x', 31), str_repeat('x', 27) . ' (2)'], 'názvy listů jsou platné a každý jiný');
+
+    echo "Vysvětlení problémů\n";
+    $mismatch = 'missing_shipping_mismatch_of_shipping_method_and_offer_currency';
+    $foundIssue = static fn (string $code, array $countries): array => ['type' => ['code' => $code, 'canonicalAttribute' => 'n:shipping'], 'severity' => ['aggregatedSeverity' => 'DISAPPROVED', 'severityPerReportingContext' => [['disapprovedCountries' => $countries]]], 'resolution' => 'MERCHANT_ACTION'];
+    $withIssues = $products;
+    $withIssues[7]['itemIssues'] = [$foundIssue($mismatch, ['DE', 'AT']), $foundIssue('neco_noveho', [])];
+    $withIssues[7]['texts'] = [['code' => 'neco_noveho', 'attribute' => 'color', 'description' => 'Missing color', 'detail' => '', 'documentation' => ''], ['code' => 'neco_noveho', 'attribute' => 'shipping', 'description' => 'Something new', 'detail' => 'Fix the <b>value</b>', 'documentation' => 'https://support.google.com/merchants/answer/123'], ['code' => 'cizi_odkaz', 'description' => 'X', 'detail' => '', 'documentation' => 'https://example.com/x']];
+    $api($withIssues, $prices);
+    $sync();
+    $texts = allstat_gmc_issue_texts($pdo, 4);
+    $guide = allstat_gmc_issue_guide('neco_noveho|shipping', $texts);
+    check([$guide['title'], $guide['why'], $guide['url']] === ['Something new', 'Fix the <b>value</b>', 'https://support.google.com/merchants/answer/123'] && str_contains($guide['fix'], 'nápovědě Googlu'), 'ostatní kódy mají popis a odkaz přímo od Googlu');
+    check($texts['cizi_odkaz|']['url'] === '' && allstat_gmc_issue_guide('neco_noveho|color', $texts)['title'] === 'Missing color' && allstat_gmc_issue_guide('neco_noveho|size', $texts)['title'] === 'Neco noveho (size)' && allstat_gmc_issue_guide('cizi_odkaz|size', $texts)['title'] === 'X' && allstat_gmc_issue_texts($pdo, 999) === [], 'popis patří ke správnému poli, cizí odkaz se zahodí a jiné napojení popisy nevidí');
+    allstat_gmc_store_issue_texts($pdo, 998, array_fill_keys(array_map(static fn (int $n): string => "kod_$n|", range(1, 500)), ['title' => str_repeat('ž', 150), 'detail' => str_repeat('ž', 400), 'url' => '']));
+    check(($n = count(allstat_gmc_issue_texts($pdo, 998))) > 20 && $n < 500, 'příliš mnoho popisů se zkrátí, aby se do databáze vešly');
+    $details = allstat_get_gmc_issue_details($pdo, 4, true);
+    check(array_keys($details) === ["$mismatch|shipping", 'neco_noveho|shipping'] && $details["$mismatch|shipping"]['countries'] === ['DE' => 1, 'AT' => 1] && $details["$mismatch|shipping"]['currencies'] === ['CZK' => 1] && $details["$mismatch|shipping"]['products'][0]['offer_id'] === 'f1', 'u problému je měna, země i konkrétní produkt');
+    check(allstat_get_gmc_issue_details($pdo, 4, false) === [], 'vlastní produkty bez problému nic nehlásí');
+    check(allstat_gmc_issue_guide("$mismatch|shipping")['title'] === 'Doprava je v jiné měně než cena produktu' && str_contains(allstat_gmc_issue_guide('neco_noveho|shipping')['why'], 'vysvětlení neposlal'), 'známý kód má vysvětlení, bez popisu od Googlu to přizná');
+    [$file, , $count] = allstat_gmc_export_found($pdo, 4);
+    $files = unzip((string) stream_get_contents($file));
+    $rows = sheet($files['xl/worksheets/sheet1.xml']);
+    check($count === 2 && count($rows) === 3 && (bool) array_filter($rows, static fn (array $r): bool => ($r['B'] ?? '') === 'f1' && str_contains($r['H'] ?? '', 'jiné měně') && ($r['J'] ?? '') === 'DE AT'), 'seznam nalezených produktů: jen nalezené, s problémem, opravou a zeměmi');
+    check(allstat_gmc_export_found($pdo, 999)[2] === 0, 'bez nalezených produktů vrátí jen záhlaví');
 
     $api($products, $prices, true);
     $note = $sync()['note'];

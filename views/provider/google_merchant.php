@@ -32,13 +32,37 @@ $gmcDownload = '<a class="btn btn-secondary btn-sm" href="' . h($gmcUrl(['downlo
 $gmcFeed = $gmc['feed'];
 $gmcHasConversions = array_filter($gmc['products'], static fn (array $p): bool => $p['conversions'] > 0 || $p['conversion_value'] > 0) !== [];
 $gmcOtherValues = array_slice($gmc['values'], 1, null, true);
-$gmcIssueTable = static function (array $issues) use ($gmcNum, $gmcTone): string {
-    $html = '<div class="table-wrap"><table class="table"><thead><tr><th scope="col">' . h(t('Problém')) . '</th><th class="col-md" scope="col">' . h(t('Dopad')) . '</th><th class="col-num" scope="col">' . h(t('Produkty')) . '</th></tr></thead><tbody>';
+// Problém jako blok: co je špatně, proč, čeho se týká, jak to opravit a první produkty. $details viz allstat_get_gmc_issue_details().
+$gmcList = static function (array $counts, callable $label, int $max): string {
+    $names = array_map($label, array_map('strval', array_keys(array_slice($counts, 0, $max, true))));
+
+    return implode(', ', $names) . (count($counts) > $max ? ' ' . t('a další ({count})', ['count' => count($counts) - $max]) : '');
+};
+$gmcIssues = static function (array $issues, array $details) use ($gmcNum, $gmcTone, $gmcText, $gmcList, $gmc): string {
+    $html = '';
     foreach (array_slice($issues, 0, 15) as $i) {
-        $html .= '<tr><td><span class="post-text">' . h($i['label']) . '</span></td><td><span class="badge ' . $gmcTone($i['severity']) . '">' . h(allstat_gmc_severity_label($i['severity'])) . '</span></td><td class="num is-strong">' . h($gmcNum($i['products'])) . '</td></tr>';
+        $guide = allstat_gmc_issue_guide($i['key'], $gmc['issueTexts']);
+        $d = $details[$i['key']] ?? ['languages' => [], 'currencies' => [], 'countries' => [], 'products' => []];
+        $where = array_filter([
+            $d['currencies'] ? t('cena v {currencies}', ['currencies' => $gmcList($d['currencies'], static fn (string $c): string => $c, 4)]) : '',
+            $d['languages'] ? t('jazyk {languages}', ['languages' => $gmcList($d['languages'], 'allstat_gmc_language_label', 4)]) : '',
+            $d['countries'] ? t('země {countries}', ['countries' => $gmcList($d['countries'], 'allstat_gmc_country_label', 20)]) : '',
+        ]);
+        $facts = [[t('Proč'), $gmcText($guide['why'])]];
+        if ($where) { $facts[] = [t('Čeho se týká'), $gmcText(mb_strtoupper(mb_substr(implode('; ', $where), 0, 1)) . mb_substr(implode('; ', $where), 1) . '.')]; }
+        $facts[] = [t('Jak to opravit'), $gmcText($guide['fix']) . ($guide['url'] !== '' ? ' <a href="' . h($guide['url']) . '" target="_blank" rel="noopener">' . h(t('Nápověda Googlu')) . '</a>' : '')];
+        $html .= '<article class="issue"><header class="issue-head"><h3 class="issue-title">' . $gmcText($guide['title']) . '</h3><span class="badge ' . $gmcTone($i['severity']) . '">' . h(allstat_gmc_severity_label($i['severity'])) . '</span><span class="issue-count">' . h(t('Produkty: {count}', ['count' => $gmcNum($i['products'])])) . '</span></header><dl class="issue-facts">';
+        foreach ($facts as [$term, $text]) { $html .= '<div><dt>' . h($term) . '</dt><dd>' . $text . '</dd></div>'; }
+        $html .= '</dl>';
+        if ($d['products']) {
+            $html .= '<details class="issue-products"><summary>' . h(count($d['products']) < $i['products'] ? t('Ukázat prvních {count} produktů', ['count' => count($d['products'])]) : t('Ukázat produkty')) . '</summary><ul>';
+            foreach ($d['products'] as $p) { $html .= '<li>' . h($p['title']) . ' <span class="issue-id">' . h($p['offer_id'] . ($p['language'] !== '' ? ', ' . $p['language'] : '')) . '</span></li>'; }
+            $html .= '</ul></details>';
+        }
+        $html .= '<p class="issue-code">' . h(t('Kód Googlu: {code}', ['code' => str_replace('|', ', ', $i['key'])])) . '</p></article>';
     }
 
-    return $html . '</tbody></table></div>';
+    return $html;
 };
 ?>
 <div class="callout tone-flat">
@@ -99,17 +123,20 @@ $gmcIssueTable = static function (array $issues) use ($gmcNum, $gmcTone): string
             <?= $gmcStat(t('Brzy vyprší'), $gmcNum($gmcFeed['expiring']), t('Vyprší do {days} dnů. Pluginy e-shopů posílají produkt znovu dřív, takže to obvykle znamená, že odesílání selhává.', ['days' => ALLSTAT_GMC_EXPIRING_DAYS])) ?>
         </div>
     </div>
-    <?= $gmcFeed['issues'] ? $gmcIssueTable($gmcFeed['issues']) : '' ?>
     <?php if ($gmcFeed['issues']): ?>
-        <div class="card-foot"><?= allstat_icon('info', 'icon-sm') ?><span><?= $gmcText(t('Názvy problémů jsou kódy Googlu, v závorce pole produktu. Jeden produkt může mít víc problémů.')) ?></span></div>
+        <div class="card-body issues"><?= $gmcIssues($gmcFeed['issues'], $gmc['issueDetails']['own']) ?></div>
+        <div class="card-foot"><?= allstat_icon('info', 'icon-sm') ?><span><?= $gmcText(t('Jeden produkt může mít víc problémů. AllStat z Merchant Center jen čte, opravu udělej tam nebo v e-shopu.')) ?></span></div>
     <?php endif; ?>
 </section>
 <?php if (($found['total'] ?? 0) > 0): ?>
 <details class="card note">
     <summary><?= allstat_icon('info', 'icon') ?><span><?= $gmcText(t('Produkty, které Google našel sám: {total}, z toho neschválené {disapproved}', ['total' => $gmcNum($found['total']), 'disapproved' => $gmcNum($found['disapproved'] ?? 0)])) ?></span><?= allstat_icon('chevron-down', 'note-chev') ?></summary>
     <div class="note-body">
-        <p><?= $gmcText(t('Google je vytvořil sám podle webu, nejsou z tvého feedu. Bývají skryté nebo neschválené a obvykle je není potřeba řešit, proto do upozornění ani do počtů výše nevstupují.')) ?></p>
-        <?= $gmcFeed['foundIssues'] ? $gmcIssueTable($gmcFeed['foundIssues']) : '' ?>
+        <p><?= $gmcText(t('Google je vytvořil sám podle webu, třeba z jiné jazykové verze. Nejsou z tvého feedu, proto do upozornění ani do počtů výše nevstupují.')) ?></p>
+        <p><strong><?= h(t('Musíš to řešit?')) ?></strong> <?= $gmcText(t('Jen když chceš, aby Google ukazoval i tyhle stránky. Spolehlivější než opravovat nalezené produkty je poslat je ve vlastním feedu se správným jazykem a měnou. Pokud je nechceš, skryj je v Merchant Center: Nastavení, Zdroje dat, Nalezeno Googlem.')) ?> <a href="https://support.google.com/merchants/answer/7538732" target="_blank" rel="noopener"><?= h(t('Nápověda Googlu')) ?></a></p>
+        <?php if ($gmcFeed['foundIssues']): ?><div class="issues"><?= $gmcIssues($gmcFeed['foundIssues'], $gmc['issueDetails']['found']) ?></div><?php endif; ?>
+        <p><?= $gmcText(t('AllStat z Merchant Center jen čte, sám v něm nic neopraví.')) ?></p>
+        <div><a class="btn btn-secondary btn-sm" href="<?= h($gmcUrl(['download' => 'found'])) ?>"><?= allstat_icon('download', 'icon-sm') ?><span><?= h(t('Stáhnout celý seznam (XLSX)')) ?></span></a></div>
     </div>
 </details>
 <?php endif; ?>
