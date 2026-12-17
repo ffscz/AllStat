@@ -2495,7 +2495,11 @@ function allstat_share_section_merchant(PDO $pdo, int $domainId, int $viewSource
             $add('Cena proti trhu, ' . $half . ' nejlevnějších', $cols, array_map($price, allstat_get_gmc_price_comparison($pdo, $viewSourceId, $half, true)['rows'] ?? []));
         }
     }
-    $countries = array_values(array_filter(allstat_gmc_export_groups($pdo, $viewSourceId), static fn (array $g): bool => $g['extra']));
+    try {
+        $countries = array_values(array_filter(allstat_gmc_export_groups($pdo, $viewSourceId), static fn (array $g): bool => $g['extra']));
+    } catch (Throwable) {
+        $countries = [];
+    }
     if ($countries) {
         $add('Cena proti trhu v dalších zemích, kam míří stejné produkty (jen produkty, u kterých Google cenu trhu v té zemi zná)' . $checked, ['Země', 'Porovnatelných produktů', 'Dražší než trh', 'Levnější než trh', 'Měna'],
             array_map(static fn (array $g): array => [$g['name'], $n($g['comparable']), $n($g['above']), $n($g['below']), (string) $g['currency']], $countries));

@@ -529,7 +529,7 @@ function allstat_gmc_product_key(string $language, string $feedLabel, string $of
 }
 
 /**
- * Odkud produkty jsou: [klíč produktu => 'own' | 'found'] (found = Google je našel na webu sám, zdroj AUTOFEED).
+ * Odkud produkty jsou: [klíč produktu => 'own' | 'found' | ''] (found = Google je našel na webu sám, zdroj AUTOFEED, '' = neznámý zdroj).
  * Sestava product_view to neříká, proto se čte seznam produktů a zdrojů dat.
  */
 function allstat_gmc_source_kinds(string $token, string $accountId): array
@@ -561,7 +561,10 @@ function allstat_gmc_source_kinds(string $token, string $accountId): array
     $list('/products/v1/accounts/' . $accountId . '/products', 'products', 'products(offerId,contentLanguage,feedLabel,dataSource)', 1000, static function (array $product) use (&$kinds, $inputs): void {
         $key = allstat_gmc_product_key((string) ($product['contentLanguage'] ?? ''), (string) ($product['feedLabel'] ?? ''), (string) ($product['offerId'] ?? ''));
         $input = $inputs[(string) ($product['dataSource'] ?? '')] ?? '';
-        if ($input === '') { return; }
+        if ($input === '') {
+            $kinds[$key] ??= ''; // v seznamu je, jen nejde poznat zdroj: za nalezený Googlem se nepovažuje
+            return;
+        }
         // Stejný produkt z vlastního zdroje i nalezený Googlem patří k vlastním.
         if (($kinds[$key] ?? '') !== 'own') {
             $kinds[$key] = $input === 'AUTOFEED' ? 'found' : 'own';
@@ -672,10 +675,10 @@ function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, strin
     arsort($byCountry);
     $mainCountry = (string) (array_key_first($byCountry) ?? '');
 
-    // Produkt, který v seznamu produktů ještě není a jeho jazyk a štítek nemá žádný vlastní zdroj, našel Google sám.
+    // Produkt, který v seznamu produktů ještě není a jeho jazyk a štítek tam má nanejvýš nalezené, našel Google sám.
     $ownFeeds = [];
     foreach ($kinds as $kindKey => $kind) {
-        if ($kind === 'own') { $ownFeeds[implode('~', array_slice(explode('~', (string) $kindKey, 3), 0, 2))] = true; }
+        if ($kind !== 'found') { $ownFeeds[implode('~', array_slice(explode('~', (string) $kindKey, 3), 0, 2))] = true; }
     }
 
     $counts = [];
@@ -763,6 +766,10 @@ function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, strin
  */
 function allstat_gmc_store_prices(PDO $pdo, int $domainId, int $connectionId, $file, array $home): void
 {
+    // Cron po nahrání nové verze může běžet dřív než migrace, kterou spouští až první otevřená stránka.
+    if (!allstat_table_exists($pdo, 'gmc_product_prices')) {
+        return;
+    }
     $pdo->prepare('DELETE FROM gmc_product_prices WHERE connection_id = ?')->execute([$connectionId]);
     if ($file === null) {
         return;
@@ -1085,7 +1092,11 @@ function allstat_gmc_export_products(PDO $pdo, int $connectionId): array
     };
 
     // Souhrn a listy musí ukazovat stejný stav, i kdyby je mezitím přepsala synchronizace.
-    $transaction = !$pdo->inTransaction() && $pdo->beginTransaction();
+    $transaction = !$pdo->inTransaction();
+    if ($transaction) {
+        $pdo->exec('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
+        $pdo->beginTransaction();
+    }
     try {
         $groups = allstat_gmc_export_groups($pdo, $connectionId);
         $sheets = $groups === [] ? [['name' => t('Produkty'), 'columns' => $columns, 'rows' => []]] : [];

@@ -158,9 +158,14 @@ try {
     $api($products, $prices, true);
     $note = $sync()['note'];
     check($stored() === [] && str_contains($note, 'ceny trhu se nestáhly') && allstat_gmc_export_products($pdo, 4)[2] === 7, 'bez cen trhu od Googlu staré ceny nezůstanou, hlášení to řekne a export funguje');
+    $api([...$products, $product('pl', 'PL', 'n1', 'Neznámý zdroj', $money(1, 'PLN'), 'ds/9')], $prices);
+    check($sync()['products'] === 8, 'produkt z nevypsaného zdroje zůstává mezi vlastními');
+    $pdo->exec('RENAME TABLE gmc_product_prices TO gmc_product_prices_x');
+    check($sync()['products'] === 8, 'synchronizace projde i před migrací nové tabulky');
+    $pdo->exec('RENAME TABLE gmc_product_prices_x TO gmc_product_prices');
     $api([], []);
     try { $sync(); $failed = false; } catch (RuntimeException) { $failed = true; }
-    check($failed && (int) $pdo->query('SELECT COUNT(*) FROM gmc_products WHERE connection_id = 4')->fetchColumn() === 9, 'prázdná odpověď nechá poslední známý stav');
+    check($failed && (int) $pdo->query('SELECT COUNT(*) FROM gmc_products WHERE connection_id = 4')->fetchColumn() === 10, 'prázdná odpověď nechá poslední známý stav');
     unset($GLOBALS['allstat_http_mock']);
 
     $n = max(1, (int) ($argv[1] ?? 25000));
