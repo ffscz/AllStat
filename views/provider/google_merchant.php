@@ -28,7 +28,7 @@ $gmcMeters = static function (array $rows, callable $label) use ($gmcNum, $gmcPc
 };
 // Odkaz na stejný pohled s jiným parametrem; null parametr odebere.
 $gmcUrl = static fn (array $extra, string $anchor = ''): string => '?' . http_build_query(array_filter(array_merge(array_filter($_GET, 'is_scalar'), ['domain_id' => (int) $data['domain']['id']], $extra), static fn ($v): bool => $v !== null && $v !== '')) . $anchor;
-$gmcDownload = '<a class="btn btn-secondary btn-sm" href="' . h($gmcUrl(['download' => 'products'])) . '" title="' . h(t('Všechny vlastní produkty s cenou, cenou trhu a stavem')) . '">' . allstat_icon('download', 'icon-sm') . '<span>' . h(t('Stáhnout XLSX')) . '</span></a>';
+$gmcDownload = '<a class="btn btn-secondary btn-sm" href="' . h($gmcUrl(['download' => 'products'])) . '" title="' . h(t('Všechny vlastní produkty s cenou, cenou trhu a stavem, každý feed a země na vlastním listu')) . '">' . allstat_icon('download', 'icon-sm') . '<span>' . h(t('Stáhnout XLSX')) . '</span></a>';
 $gmcFeed = $gmc['feed'];
 $gmcHasConversions = array_filter($gmc['products'], static fn (array $p): bool => $p['conversions'] > 0 || $p['conversion_value'] > 0) !== [];
 $gmcOtherValues = array_slice($gmc['values'], 1, null, true);

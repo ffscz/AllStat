@@ -11,7 +11,7 @@ require_once __DIR__ . '/providers.php';
  * v allstat_default_providers, nové výchozí settings) ZVEDNI tuhle konstantu – jinak se změna na
  * produkci neprovede. Formát: YYYY-MM-DD.N.
  */
-const ALLSTAT_SCHEMA_VERSION = '2026-12-16.1';
+const ALLSTAT_SCHEMA_VERSION = '2026-12-17.1';
 
 function allstat_schema_is_current(PDO $pdo): bool
 {
@@ -985,6 +985,18 @@ function allstat_migrate(PDO $pdo): void
         KEY gmc_products_status_idx (connection_id, source_kind, status),
         CONSTRAINT gmc_products_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+    // Ceny trhu v dalších zemích, kam produkt ze stejného feedu míří; cena z domácí země je přímo v gmc_products.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS gmc_product_prices (
+        connection_id INT UNSIGNED NOT NULL,
+        country CHAR(2) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+        product_key VARCHAR(190) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin NOT NULL,
+        domain_id INT UNSIGNED NOT NULL,
+        price DECIMAL(14,2) NOT NULL,
+        benchmark_price DECIMAL(14,2) NOT NULL,
+        currency CHAR(3) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+        PRIMARY KEY (connection_id, country, product_key),
+        CONSTRAINT gmc_product_prices_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
 
     // Doručování zpráv (1.6.0, lib/delivery.php): profily odesílání, přiřazení k webům, odběry a fronta.
     allstat_migrate_delivery($pdo);
@@ -1252,6 +1264,9 @@ function allstat_run_light_maintenance(PDO $pdo): void
     }
     if (allstat_table_exists($pdo, 'gmc_products') && allstat_table_exists($pdo, 'domain_sources')) {
         allstat_batched_delete($pdo, 'DELETE FROM gmc_products WHERE connection_id NOT IN (SELECT id FROM domain_sources)', []);
+    }
+    if (allstat_table_exists($pdo, 'gmc_product_prices') && allstat_table_exists($pdo, 'domain_sources')) {
+        allstat_batched_delete($pdo, 'DELETE FROM gmc_product_prices WHERE connection_id NOT IN (SELECT id FROM domain_sources)', []);
     }
     // Přidělené weby po smazaném uživateli nebo webu (mazání je uklízí samo, tohle je pojistka).
     if (allstat_table_exists($pdo, 'allstat_user_domains')) {

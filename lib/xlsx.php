@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Jednoduchý XLSX soubor o jednom listu: tučné záhlaví, ukotvený první řádek, zapnutý filtr a formáty čísel.
+ * Jednoduchý XLSX soubor s jedním nebo víc listy: tučné záhlaví, ukotvený první řádek, zapnutý filtr a formáty čísel.
  *
  * Nepotřebuje rozšíření zip. List se komprimuje a zapisuje po řádcích (nad 8 MB na disk), takže spotřeba paměti
  * neroste s počtem řádků. Texty jsou vždy textové buňky, nikdy vzorce: název „=1+1“ Excel nespočítá.
@@ -10,7 +10,7 @@
 /** Nejvíc řádků, které Excel na jednom listu otevře (včetně záhlaví). */
 const ALLSTAT_XLSX_MAX_ROWS = 1048576;
 /** Typ sloupce => číslo stylu v xl/styles.xml. 1 je záhlaví. */
-const ALLSTAT_XLSX_STYLES = ['text' => 0, 'money' => 2, 'diff' => 3, 'percent' => 4, 'date' => 5];
+const ALLSTAT_XLSX_STYLES = ['text' => 0, 'money' => 2, 'diff' => 3, 'percent' => 4, 'date' => 5, 'count' => 6];
 
 function allstat_xlsx_text(string $text): string
 {
@@ -40,17 +40,41 @@ function allstat_xlsx_cell(string $ref, mixed $value, string $type): string
 }
 
 /**
- * Sestaví soubor do dočasného úložiště.
+ * Názvy listů, které Excel přijme: bez [ ] : * ? / \ a apostrofu, nejvýš 31 znaků, bez ohledu na velikost písmen každý jiný.
  *
- * @param list<array{label: string, width: int, type: string}> $columns nejvýš 26 sloupců (A až Z)
- * @param iterable<list<mixed>> $rows hodnoty ve stejném pořadí jako sloupce
- * @return array{0: resource, 1: int, 2: int} úložiště převinuté na začátek, velikost v bajtech, počet řádků bez záhlaví
+ * @param list<string> $names
+ * @return list<string>
  */
-function allstat_xlsx_build(string $sheetName, array $columns, iterable $rows): array
+function allstat_xlsx_sheet_names(array $names): array
+{
+    $used = ['history' => true]; // tenhle název si Excel vyhrazuje
+    $out = [];
+    foreach ($names as $name) {
+        $base = mb_substr(trim(preg_replace('#[\[\]:*?/\\\\\'\x00-\x1F]#u', ' ', $name) ?? ''), 0, 31);
+        $base = trim($base) !== '' ? trim($base) : 'List';
+        for ($unique = $base, $i = 2; isset($used[mb_strtolower($unique)]); $i++) {
+            $unique = mb_substr($base, 0, 31 - strlen(" ($i)")) . " ($i)";
+        }
+        $used[mb_strtolower($unique)] = true;
+        $out[] = $unique;
+    }
+
+    return $out;
+}
+
+/**
+ * Sestaví soubor do dočasného úložiště. Řádky listu se čtou, až když na list přijde řada.
+ *
+ * @param non-empty-list<array{name: string, columns: list<array{label: string, width: int, type: string}>, rows: iterable<list<mixed>>}> $sheets
+ *        nejvýš 26 sloupců (A až Z), hodnoty řádku ve stejném pořadí jako sloupce
+ * @return array{0: resource, 1: int, 2: list<int>} úložiště převinuté na začátek, velikost v bajtech, počty řádků listů bez záhlaví
+ */
+function allstat_xlsx_build(array $sheets): array
 {
     $file = fopen('php://temp/maxmemory:8388608', 'w+b');
-    if ($file === false || $columns === [] || count($columns) > 26) {
-        throw new RuntimeException('XLSX: nejde otevřít dočasné úložiště, nebo nesedí počet sloupců.');
+    $columnCounts = array_map(static fn (array $sheet): int => count($sheet['columns']), $sheets);
+    if ($file === false || $sheets === [] || min($columnCounts) < 1 || max($columnCounts) > 26) {
+        throw new RuntimeException('XLSX: nejde otevřít dočasné úložiště, nebo nesedí počet listů či sloupců.');
     }
     $deflate = function_exists('deflate_init'); // bez zlib se soubor uloží nekomprimovaný
     $method = $deflate ? 8 : 0;
@@ -91,59 +115,68 @@ function allstat_xlsx_build(string $sheetName, array $columns, iterable $rows): 
     $office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
     $package = 'http://schemas.openxmlformats.org/package/2006';
     $type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
-    // Název listu: Excel nedovolí [ ] : * ? / \ ani víc než 31 znaků.
-    $sheetName = mb_substr(trim(preg_replace('#[\[\]:*?/\\\\\']#u', ' ', $sheetName) ?? ''), 0, 31) ?: 'List1';
+    $overrides = $list = $relations = '';
+    foreach (allstat_xlsx_sheet_names(array_column($sheets, 'name')) as $i => $name) {
+        $n = $i + 1;
+        $overrides .= '<Override PartName="/xl/worksheets/sheet' . $n . '.xml" ContentType="' . $type . 'worksheet+xml"/>';
+        $list .= '<sheet name="' . allstat_xlsx_text($name) . '" sheetId="' . $n . '" r:id="rId' . $n . '"/>';
+        $relations .= '<Relationship Id="rId' . $n . '" Type="' . $office . '/worksheet" Target="worksheets/sheet' . $n . '.xml"/>';
+    }
 
     $static = [
         '[Content_Types].xml' => '<Types xmlns="' . $package . '/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
-            . '<Override PartName="/xl/workbook.xml" ContentType="' . $type . 'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="' . $type . 'worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="' . $type . 'styles+xml"/></Types>',
+            . '<Override PartName="/xl/workbook.xml" ContentType="' . $type . 'sheet.main+xml"/>' . $overrides . '<Override PartName="/xl/styles.xml" ContentType="' . $type . 'styles+xml"/></Types>',
         '_rels/.rels' => '<Relationships xmlns="' . $package . '/relationships"><Relationship Id="rId1" Type="' . $office . '/officeDocument" Target="xl/workbook.xml"/></Relationships>',
-        'xl/workbook.xml' => '<workbook xmlns="' . $main . '" xmlns:r="' . $office . '"><sheets><sheet name="' . allstat_xlsx_text($sheetName) . '" sheetId="1" r:id="rId1"/></sheets></workbook>',
-        'xl/_rels/workbook.xml.rels' => '<Relationships xmlns="' . $package . '/relationships"><Relationship Id="rId1" Type="' . $office . '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' . $office . '/styles" Target="styles.xml"/></Relationships>',
+        'xl/workbook.xml' => '<workbook xmlns="' . $main . '" xmlns:r="' . $office . '"><sheets>' . $list . '</sheets></workbook>',
+        'xl/_rels/workbook.xml.rels' => '<Relationships xmlns="' . $package . '/relationships">' . $relations . '<Relationship Id="rId' . (count($sheets) + 1) . '" Type="' . $office . '/styles" Target="styles.xml"/></Relationships>',
         'xl/styles.xml' => '<styleSheet xmlns="' . $main . '"><numFmts count="2"><numFmt numFmtId="164" formatCode="+#,##0.00;-#,##0.00;0.00"/><numFmt numFmtId="165" formatCode="+0.0%;-0.0%;0.0%"/></numFmts>'
             . '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
             . '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
-            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
             . '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
-            . implode('', array_map(static fn (int $format): string => '<xf numFmtId="' . $format . '" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>', [4, 164, 165, 14]))
+            . implode('', array_map(static fn (int $format): string => '<xf numFmtId="' . $format . '" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>', [4, 164, 165, 14, 3]))
             . '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
     ];
     foreach ($static as $name => $content) {
         $entry($name, static fn (callable $put) => $put($xml . $content));
     }
 
-    $count = 0;
-    $entry('xl/worksheets/sheet1.xml', static function (callable $put) use ($xml, $main, $columns, $rows, &$count): void {
-        $letters = range('A', 'Z');
-        $widths = '';
-        $head = '';
-        foreach ($columns as $i => $column) {
-            $widths .= '<col min="' . ($i + 1) . '" max="' . ($i + 1) . '" width="' . $column['width'] . '" customWidth="1"/>';
-            $head .= '<c r="' . $letters[$i] . '1" s="1" t="inlineStr"><is><t>' . allstat_xlsx_text($column['label']) . '</t></is></c>';
-        }
-        $put($xml . '<worksheet xmlns="' . $main . '"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' . $widths . '</cols><sheetData><row r="1">' . $head . '</row>');
-        $buffer = '';
-        foreach ($rows as $row) {
-            $line = ++$count + 1;
-            if ($line > ALLSTAT_XLSX_MAX_ROWS) {
-                throw new RuntimeException('XLSX: řádků je víc, než Excel na jednom listu otevře.');
-            }
-            $buffer .= '<row r="' . $line . '">';
+    $counts = [];
+    foreach ($sheets as $index => ['columns' => $columns, 'rows' => $rows]) {
+        $count = 0;
+        $entry('xl/worksheets/sheet' . ($index + 1) . '.xml', static function (callable $put) use ($xml, $main, $columns, $rows, $index, &$count): void {
+            $letters = range('A', 'Z');
+            $widths = '';
+            $head = '';
             foreach ($columns as $i => $column) {
-                $buffer .= allstat_xlsx_cell($letters[$i] . $line, $row[$i] ?? null, $column['type']);
+                $widths .= '<col min="' . ($i + 1) . '" max="' . ($i + 1) . '" width="' . $column['width'] . '" customWidth="1"/>';
+                $head .= '<c r="' . $letters[$i] . '1" s="1" t="inlineStr"><is><t>' . allstat_xlsx_text($column['label']) . '</t></is></c>';
             }
-            $buffer .= '</row>';
-            if (strlen($buffer) > 65536) { $put($buffer); $buffer = ''; }
-        }
-        $put($buffer . '</sheetData><autoFilter ref="A1:' . $letters[count($columns) - 1] . ($count + 1) . '"/></worksheet>');
-    });
+            $put($xml . '<worksheet xmlns="' . $main . '"><sheetViews><sheetView' . ($index === 0 ? ' tabSelected="1"' : '') . ' workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' . $widths . '</cols><sheetData><row r="1">' . $head . '</row>');
+            $buffer = '';
+            foreach ($rows as $row) {
+                $line = ++$count + 1;
+                if ($line > ALLSTAT_XLSX_MAX_ROWS) {
+                    throw new RuntimeException('XLSX: řádků je víc, než Excel na jednom listu otevře.');
+                }
+                $buffer .= '<row r="' . $line . '">';
+                foreach ($columns as $i => $column) {
+                    $buffer .= allstat_xlsx_cell($letters[$i] . $line, $row[$i] ?? null, $column['type']);
+                }
+                $buffer .= '</row>';
+                if (strlen($buffer) > 65536) { $put($buffer); $buffer = ''; }
+            }
+            $put($buffer . '</sheetData><autoFilter ref="A1:' . $letters[count($columns) - 1] . ($count + 1) . '"/></worksheet>');
+        });
+        $counts[] = $count;
+    }
 
     $directoryStart = $offset;
     $write($directory);
     $write("PK\x05\x06" . pack('vvvvVVv', 0, 0, $entries, $entries, strlen($directory), $directoryStart, 0));
     rewind($file);
 
-    return [$file, $offset, $count];
+    return [$file, $offset, $counts];
 }
 
 /** Pošle sestavený soubor ke stažení. Nic dalšího se po něm už vypsat nesmí. @param resource $file */

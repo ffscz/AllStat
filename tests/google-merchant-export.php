@@ -4,12 +4,15 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 
 /**
  * Run: php tests/google-merchant-export.php [počet produktů pro měření, výchozí 25000]
- * Export všech produktů z Merchant Center do XLSX: obsah, řazení, zvláštní znaky, izolace napojení a spotřeba.
+ * Export všech produktů z Merchant Center do XLSX: obsah, řazení, zvláštní znaky, listy podle feedů a zemí, izolace
+ * napojení a spotřeba. Stažení cen trhu podle zemí jede proti podvrženým odpovědím Merchant API, ven nic nejde.
  * Založí si dočasnou databázi ze schema.sql a migrací a na konci ji smaže. Soubor čte vlastním čtením ZIPu,
  * rozšíření zip nepotřebuje. ALLSTAT_TEST_KEEP=<cesta> uloží malý soubor k ruční kontrole v Excelu.
  */
 require_once __DIR__ . '/../lib/helpers.php';
 require_once __DIR__ . '/../lib/database.php';
+require_once __DIR__ . '/../lib/oauth.php';
+require_once __DIR__ . '/../lib/sync-engines.php';
 require_once __DIR__ . '/../lib/migrations.php';
 require_once __DIR__ . '/../lib/repository.php';
 
@@ -82,7 +85,6 @@ try {
     [$file, $size, $count] = allstat_gmc_export_products($pdo, 1);
     $zip = (string) stream_get_contents($file);
     check(strlen($zip) === $size && $count === 5, 'velikost a počet řádků sedí, bez produktů od Googlu a cizího napojení');
-    if ($keep = getenv('ALLSTAT_TEST_KEEP')) { file_put_contents($keep, $zip); }
     $files = unzip($zip);
     foreach ($files as $name => $content) { check((new DOMDocument())->loadXML($content), "$name je platné XML"); }
     $rows = sheet($files['xl/worksheets/sheet1.xml']);
@@ -94,12 +96,78 @@ try {
     check(!isset($rows[5]['H'], $rows[5]['I'], $rows[5]['J']) && !isset($rows[4]['G']) && !isset($rows[4]['I']) && $rows[4]['A'] === 'a5', 'bez ceny je buňka prázdná, bez názvu se ukáže ID');
     check($rows[1]['L'] === '46387', 'datum 31. 12. 2026 je číslo dne Excelu');
     check(str_contains($files['xl/worksheets/sheet1.xml'], '<autoFilter ref="A1:M6"/>'), 'filtr pokrývá všechny řádky');
+    check(str_contains($files['xl/workbook.xml'], '<sheet name="CZ"') && substr_count($files['xl/workbook.xml'], '<sheet ') === 1, 'jeden feed bez dalších zemí: jediný list CZ, bez souhrnu');
     check(allstat_gmc_export_products($pdo, 999)[2] === 0, 'prázdné napojení vrátí jen záhlaví');
+
+    echo "Stažení a listy podle zemí\n";
+    $money = static fn (float $v, string $c): array => ['amountMicros' => (string) (int) round($v * 1000000), 'currencyCode' => $c];
+    $api = static function (array $products, array $prices, bool $pricesFail = false): void {
+        $GLOBALS['allstat_http_mock'] = static function (string $method, string $url, array $headers, ?string $body) use ($products, $prices, $pricesFail): array {
+            $ok = static fn (array $json): array => ['status' => 200, 'json' => $json, 'body' => '', 'headers' => []];
+            if (str_contains($url, '/dataSources')) { return $ok(['dataSources' => [['name' => 'ds/1', 'input' => 'API'], ['name' => 'ds/2', 'input' => 'AUTOFEED']]]); }
+            if (str_contains($url, '/products/v1/')) {
+                return $ok(['products' => array_values(array_map(static fn (array $p): array => ['offerId' => $p['offerId'], 'contentLanguage' => $p['languageCode'], 'feedLabel' => $p['feedLabel'], 'dataSource' => $p['ds']], array_filter($products, static fn (array $p): bool => $p['ds'] !== '')))]);
+            }
+            if (str_contains((string) $body, 'price_competitiveness_product_view')) {
+                return $pricesFail ? ['status' => 403, 'json' => ['error' => ['message' => 'zakázáno']], 'body' => '', 'headers' => []] : $ok(['results' => array_map(static fn (array $r): array => ['priceCompetitivenessProductView' => $r], $prices)]);
+            }
+
+            return $ok(['results' => array_map(static fn (array $p): array => ['productView' => $p], $products)]);
+        };
+    };
+    $product = static fn (string $lang, string $label, string $id, string $title, ?array $price, string $ds = 'ds/1'): array => ['id' => "$lang~$label~$id", 'offerId' => $id, 'feedLabel' => $label, 'languageCode' => $lang, 'title' => $title, 'price' => $price, 'availability' => 'IN_STOCK', 'aggregatedReportingContextStatus' => 'ELIGIBLE', 'ds' => $ds];
+    $market = static fn (string $id, string $country, float $own, float $benchmark, string $c): array => ['id' => $id, 'reportCountryCode' => $country, 'price' => $money($own, $c), 'benchmarkPrice' => $money($benchmark, $c)];
+    $products = [
+        $product('cs', 'CZ', 'p1', 'Hnojivo', $money(100, 'CZK')), $product('cs', 'CZ', 'p2', 'Nůžky', $money(200, 'CZK')), $product('cs', 'CZ', 'p3', 'Bez ceny', null),
+        $product('de', 'DE', 'p1', 'Dünger', $money(5, 'EUR')), $product('de', 'CH', 'p1', 'Dünger CH', $money(6, 'CHF')), $product('fr', 'CH', 'p1', 'Engrais', $money(7, 'CHF')), $product('fr', 'CH', 'p2', 'Sécateur', $money(8, 'EUR')),
+        $product('cs', 'CZ', 'f1', 'Našel Google', $money(9, 'CZK'), 'ds/2'), $product('en', 'US', 'u1', 'Found, not listed yet', $money(1, 'EUR'), ''),
+    ];
+    $prices = [
+        $market('cs~CZ~p1', 'CZ', 100, 80, 'CZK'), $market('cs~CZ~p1', 'DE', 100, 120, 'CZK'), $market('cs~CZ~p1', 'SK', 100, 90, 'CZK'), $market('cs~CZ~p2', 'SK', 200, 300, 'CZK'), $market('cs~CZ~p2', 'SK', 200, 999, 'CZK'),
+        $market('de~DE~p1', 'DE', 5, 4, 'EUR'), $market('de~DE~p1', 'AT', 5, 5, 'EUR'), $market('cs~CZ~f1', 'SK', 9, 1, 'CZK'), $market('en~US~u1', 'US', 1, 2, 'EUR'), $market('cs~CZ~pryc', 'SK', 9, 1, 'CZK'),
+        ['id' => 'cs~CZ~p2', 'reportCountryCode' => 'PL', 'price' => $money(200, 'CZK'), 'benchmarkPrice' => $money(40, 'PLN')],
+    ];
+    $connection = ['id' => 4, 'domain_id' => 901, 'source_id' => (int) $pdo->query("SELECT id FROM data_sources WHERE provider_key = 'google_merchant'")->fetchColumn()];
+    $sync = static fn (): array => allstat_gmc_sync_feed($pdo, $connection, 'token', '1', '2026-12-17');
+    $stored = static fn (): array => $pdo->query("SELECT CONCAT(country, ' ', product_key, ' ', price, ' ', benchmark_price, ' ', currency) FROM gmc_product_prices WHERE connection_id = 4 ORDER BY country, product_key")->fetchAll(PDO::FETCH_COLUMN);
+    $api($products, $prices);
+    check($sync()['products'] === 7, 'vlastních je 7 produktů: nalezený Googlem ani ten, který ještě není v seznamu, se nepočítá');
+    check($stored() === ['AT de~DE~p1 5.00 5.00 EUR', 'DE cs~CZ~p1 100.00 120.00 CZK', 'SK cs~CZ~p1 100.00 90.00 CZK', 'SK cs~CZ~p2 200.00 300.00 CZK'], 'ceny dalších zemí: jen vlastní produkty, bez domácí země, jiné měny a opakovaného řádku');
+    check((float) $pdo->query("SELECT benchmark_price FROM gmc_products WHERE connection_id = 4 AND product_key = 'cs~CZ~p1'")->fetchColumn() === 80.0, 'u produktu zůstává cena trhu z domácí země');
+
+    [$file, $size, $count] = allstat_gmc_export_products($pdo, 4);
+    $zip = (string) stream_get_contents($file);
+    if ($keep = getenv('ALLSTAT_TEST_KEEP')) { file_put_contents($keep, $zip); }
+    $files = unzip($zip);
+    foreach ($files as $name => $content) { check((new DOMDocument())->loadXML($content), "$name je platné XML"); }
+    preg_match_all('/<sheet name="([^"]+)"/', $files['xl/workbook.xml'], $m);
+    $names = array_map('html_entity_decode', $m[1]);
+    $slovakia = allstat_gmc_country_label('SK');
+    check($count === 7 && array_slice($names, 0, 6) === ['Souhrn', 'CZ', 'DE', 'CH de', 'CH fr EUR', 'CH fr CHF'], 'listy: souhrn, pak feedy podle štítku, jazyka a měny (české řazení, CH je za H)');
+    check($names[6] === $slovakia && array_slice($names, 7) === [allstat_gmc_country_label('AT'), allstat_gmc_country_label('DE')], 'další země jsou za feedy, nejdřív ta s nejvíc produkty');
+    $sheets = [];
+    foreach ($names as $i => $name) { $sheets[$name] = sheet($files['xl/worksheets/sheet' . ($i + 1) . '.xml']); }
+    check(array_column($sheets['Souhrn'], 'A') === ['List', ...array_slice($names, 1)], 'souhrn jmenuje všechny listy ve stejném pořadí');
+    check([$sheets['Souhrn'][1]['F'], $sheets['Souhrn'][1]['H'], $sheets['Souhrn'][1]['I'], $sheets['Souhrn'][1]['J']] === ['3', '1', '1', '0'], 'souhrn feedu CZ: 3 produkty včetně toho bez ceny, 1 porovnatelný a dražší');
+    check([$sheets['Souhrn'][6]['F'], $sheets['Souhrn'][6]['H'], $sheets['Souhrn'][6]['I'], $sheets['Souhrn'][6]['J']] === ['2', '2', '1', '1'], 'souhrn Slovenska: 2 produkty, 1 dražší, 1 levnější');
+    check(array_column($sheets['CZ'], 'B') === ['ID produktu', 'p1', 'p3', 'p2'] && !isset($sheets['CZ'][2]['K']), 'produkt bez ceny je na listu svého feedu');
+    check($sheets['DE'][1]['A'] === 'Dünger' && $sheets['DE'][1]['K'] === 'EUR' && (float) $sheets['DE'][1]['H'] === 4.0, 'německý feed má německý název a eura');
+    check(array_column($sheets[$slovakia], 'B') === ['ID produktu', 'p1', 'p2'] && array_map('floatval', array_slice(array_column($sheets[$slovakia], 'H'), 1)) === [90.0, 300.0], 'Slovensko má vlastní cenu trhu a řazení od nejdražších');
+    check(allstat_xlsx_sheet_names(['A/B', 'a:b', 'History', "'", str_repeat('x', 40), str_repeat('x', 40)]) === ['A B', 'a b (2)', 'History (2)', 'List', str_repeat('x', 31), str_repeat('x', 27) . ' (2)'], 'názvy listů jsou platné a každý jiný');
+
+    $api($products, $prices, true);
+    $note = $sync()['note'];
+    check($stored() === [] && str_contains($note, 'ceny trhu se nestáhly') && allstat_gmc_export_products($pdo, 4)[2] === 7, 'bez cen trhu od Googlu staré ceny nezůstanou, hlášení to řekne a export funguje');
+    $api([], []);
+    try { $sync(); $failed = false; } catch (RuntimeException) { $failed = true; }
+    check($failed && (int) $pdo->query('SELECT COUNT(*) FROM gmc_products WHERE connection_id = 4')->fetchColumn() === 9, 'prázdná odpověď nechá poslední známý stav');
+    unset($GLOBALS['allstat_http_mock']);
 
     $n = max(1, (int) ($argv[1] ?? 25000));
     echo "Export $n produktů\n";
     $pdo->beginTransaction();
     for ($i = 1; $i <= $n; $i++) { $add(3, 'gla_' . $i, 'Hnojivo Greenmaster ProLite Autumn 06-05-10 č. ' . $i . ' ' . md5((string) $i), 100 + $i % 9000, $i % 3 ? 100 + $i * 7 % 9000 : null); }
+    $pdo->exec("INSERT INTO gmc_product_prices (connection_id, country, product_key, domain_id, price, benchmark_price, currency) SELECT 3, c.c, product_key, 901, price, benchmark_price + 5, 'CZK' FROM gmc_products JOIN (SELECT 'DE' AS c UNION SELECT 'SK' UNION SELECT 'AT' UNION SELECT 'PL' UNION SELECT 'HU' UNION SELECT 'BE' UNION SELECT 'NL' UNION SELECT 'DK' UNION SELECT 'FR' UNION SELECT 'IT') c WHERE connection_id = 3 AND benchmark_price > 0");
     $pdo->commit();
     $before = memory_get_usage();
     if (function_exists('memory_reset_peak_usage')) { memory_reset_peak_usage(); } // až od PHP 8.2
@@ -107,7 +175,7 @@ try {
     [$file, $size, $count] = allstat_gmc_export_products($pdo, 3);
     $seconds = microtime(true) - $started;
     $peak = (memory_get_peak_usage() - $before) / 1048576;
-    check($count === $n, sprintf('%d řádků, %.2f s, %.2f MB soubor, paměť +%.1f MB', $count, $seconds, $size / 1048576, $peak));
+    check($count === $n, sprintf('%d produktů a dalších 10 zemí, %.2f s, %.2f MB soubor, paměť +%.1f MB', $count, $seconds, $size / 1048576, $peak));
     check($peak < 64 + $n / 1000, 'paměť zůstává nízko');
     $started = microtime(true);
     allstat_get_gmc_price_comparison($pdo, 3, 10);
