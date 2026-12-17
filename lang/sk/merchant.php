@@ -113,4 +113,5 @@ return [
     'není skladem' => 'nie je skladom',
     'předobjednávka' => 'predobjednávka',
     'na objednávku' => 'na objednávku',
+    'Napojení Merchant Center u tohoto webu není. Otevři stránku zdroje a zkus to znovu.' => 'Napojenie Merchant Center pri tomto webe nie je. Otvor stránku zdroja a skús to znova.',
 ];

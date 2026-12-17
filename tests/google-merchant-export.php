@@ -70,7 +70,7 @@ try {
     $insert = $pdo->prepare("INSERT INTO gmc_products (domain_id, connection_id, product_key, offer_id, language, feed_label, title, status, source_kind, availability, expires_on, price, currency, benchmark_price, benchmark_country, checked_on)
         VALUES (901, ?, ?, ?, 'cs', 'CZ', ?, ?, ?, 'IN_STOCK', '2026-12-31', ?, 'CZK', ?, 'CZ', '2026-12-17')");
     $add = static fn (int $cid, string $id, string $title, ?float $price, ?float $market, string $kind = 'own', string $status = 'eligible') => $insert->execute([$cid, 'cs~CZ~' . $id, $id, $title, $status, $kind, $price, $market]);
-    $add(1, 'a1', 'Levnější', 80, 100);
+    $add(1, 'a1', 'Levnější _x0041_', 80, 100);
     $add(1, 'a2', '=HYPERLINK("http://x")', 150, 100);
     $add(1, 'a3', "Žluťoučký & <b>kůň</b> \"5 l\"\x0B 😀", 8144, 4996.45);
     $add(1, 'a4', 'Bez ceny trhu', 10.5, null, 'own', 'disapproved');
@@ -90,6 +90,7 @@ try {
     check($rows[1]['A'] === 'Žluťoučký & <b>kůň</b> "5 l" 😀', 'diakritika, značky, uvozovky i emoji zůstanou, řídicí znak zmizí');
     check($rows[2]['A'] === '=HYPERLINK("http://x")' && !str_contains($files['xl/worksheets/sheet1.xml'], '<f>'), 'text začínající = není vzorec');
     check([$rows[1]['G'], $rows[1]['H'], $rows[1]['I'], $rows[1]['J']] === ['8144.0', '4996.45', '3147.55', '0.63'] || [(float) $rows[1]['G'], (float) $rows[1]['H'], (float) $rows[1]['I'], (float) $rows[1]['J']] === [8144.0, 4996.45, 3147.55, 0.63], 'ceny a rozdíl jsou čísla');
+    check($rows[3]['A'] === 'Levnější _x005F_x0041_', 'zápis _x0041_ Excel nepřečte jako znak A');
     check(!isset($rows[5]['H'], $rows[5]['I'], $rows[5]['J']) && !isset($rows[4]['G']) && !isset($rows[4]['I']) && $rows[4]['A'] === 'a5', 'bez ceny je buňka prázdná, bez názvu se ukáže ID');
     check($rows[1]['L'] === '46387', 'datum 31. 12. 2026 je číslo dne Excelu');
     check(str_contains($files['xl/worksheets/sheet1.xml'], '<autoFilter ref="A1:M6"/>'), 'filtr pokrývá všechny řádky');
@@ -101,7 +102,7 @@ try {
     for ($i = 1; $i <= $n; $i++) { $add(3, 'gla_' . $i, 'Hnojivo Greenmaster ProLite Autumn 06-05-10 č. ' . $i . ' ' . md5((string) $i), 100 + $i % 9000, $i % 3 ? 100 + $i * 7 % 9000 : null); }
     $pdo->commit();
     $before = memory_get_usage();
-    memory_reset_peak_usage();
+    if (function_exists('memory_reset_peak_usage')) { memory_reset_peak_usage(); } // až od PHP 8.2
     $started = microtime(true);
     [$file, $size, $count] = allstat_gmc_export_products($pdo, 3);
     $seconds = microtime(true) - $started;

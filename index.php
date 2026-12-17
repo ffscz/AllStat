@@ -75,7 +75,12 @@ if (!$selectedProvider || empty($selectedProvider['generic'])) { $selectedProvid
 $isGenericView = $selectedProvider !== null;
 
 // Stažení všech produktů z Merchant Center (?source_id=N&download=products). Napojení už prošlo kontrolou přístupu výše.
-if (($_GET['download'] ?? '') === 'products' && ($selectedProvider['provider_key'] ?? '') === 'google_merchant') {
+if (($_GET['download'] ?? '') === 'products') {
+    if (($selectedProvider['provider_key'] ?? '') !== 'google_merchant') {
+        http_response_code(404);
+        header('Content-Type: text/plain; charset=utf-8');
+        exit(t('Napojení Merchant Center u tohoto webu není. Otevři stránku zdroje a zkus to znovu.'));
+    }
     session_write_close(); // ostatní stránky téhož uživatele na soubor nečekají
     try {
         [$xlsxFile, $xlsxSize] = allstat_gmc_export_products($pdo, $viewSourceId);

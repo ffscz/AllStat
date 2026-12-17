@@ -1858,7 +1858,9 @@ td.ellipsis > .post-thumb {
 }
 
 /* Tlačítka vpravo v záhlaví se nelámou, ustoupí jim popis. */
-.card-head > .row-end { flex: none; }
+@media (min-width: 808px) {
+    .card-head > .row-end { flex: none; }
+}
 
 .card-head > .search {
     flex: 0 1 300px;

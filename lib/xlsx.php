@@ -14,6 +14,8 @@ const ALLSTAT_XLSX_STYLES = ['text' => 0, 'money' => 2, 'diff' => 3, 'percent' =
 
 function allstat_xlsx_text(string $text): string
 {
+    // Text tvaru _x0041_ by Excel přečetl jako znak A, proto se jeho podtržítko zapíše kódem.
+    $text = preg_replace('/_(?=x[0-9A-Fa-f]{4}_)/', '_x005F_', $text) ?? '';
     // ENT_SUBSTITUTE opraví neplatné UTF-8; zbylé řídicí znaky XML nedovoluje vůbec a Excel by soubor odmítl.
     return preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x{FFFE}\x{FFFF}]/u', '', htmlspecialchars($text, ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')) ?? '';
 }
