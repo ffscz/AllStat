@@ -46,7 +46,7 @@ Je vždy pro nejnovější verzi a jde vytisknout nebo uložit jako PDF. Tento s
 po instalaci ze serveru smazat.
 
 
-Změny ve verzi 1.8.0
+Změny ve verzi 1.7.1
 --------------------
  * Nové: zdroj WooCommerce. Objednávky a tržby přímo z e-shopu, typická objednávka
    (medián i průměr), tržby bez DPH a dopravy, vrácené peníze, zdroje návštěv,
