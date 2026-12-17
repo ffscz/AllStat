@@ -287,6 +287,7 @@ if ($isGenericView) {
             'months' => allstat_get_woo_months($pdo, $viewSourceId, $start, $end),
             'customers' => allstat_get_woo_customers($pdo, $viewSourceId),
             'measurement' => allstat_get_woo_measurement($pdo, (int) $domainId, $viewSourceId, $start, $end),
+            'ready' => allstat_woo_history_ready($pdo, $viewSourceId),
         ];
         $pv = allstat_get_provider_view($pdo, (int) $domainId, $viewSourceId, $start, $end, $granularity, 'woocommerce');
         $providerPayload = [

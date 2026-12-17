@@ -808,7 +808,8 @@ function allstat_share_latest_data_date(PDO $pdo, int $domainId, string $provide
             . ($providerKey === 'youtube' ? ' AND metric_value > 0' : '') . ' AND metric_date <= ?',
             array_merge([$domainId, $connectionId], $keys, [$end]));
         $latest = !empty($row['d']) ? (string) $row['d'] : null;
-        if (in_array($providerKey, ['meta_ads', 'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads', 'leadhub', 'ecomail', 'woocommerce'], true)) {
+        if (in_array($providerKey, ['meta_ads', 'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads', 'leadhub', 'ecomail', 'woocommerce'], true)
+            && ($providerKey !== 'woocommerce' || allstat_woo_history_ready($pdo, $connectionId))) {
             // Reklama, e-mail a e-shop zapisují řádek jen ve dnech s provozem (útrata, odeslaná kampaň, objednávka): bez kampaně
             // nic nechybí. Důkazem, že se stahovalo, je den poslední synchronizace.
             $sync = allstat_fetch_one($pdo, 'SELECT DATE(last_sync_at) AS d FROM domain_sources WHERE id = ?', [$connectionId]);
@@ -2440,7 +2441,7 @@ function allstat_share_section_woocommerce(PDO $pdo, int $domainId, int $viewSou
     $of = static function (?array $p) use ($currency): array {
         $c = $p['currencies'][$currency] ?? null;
 
-        return $p === null ? [] : ['orders' => $p['orders'], 'revenue' => $c['revenue'] ?? 0.0, 'net' => $c['net'] ?? 0.0, 'refunded' => $c['refunded'] ?? 0.0, 'median' => $c['median'] ?? null, 'average' => $c['average'] ?? null,
+        return $p === null ? [] : ['orders' => $p['orders'], 'revenue' => $c['revenue'] ?? 0.0, 'net' => $c['net'] ?? 0.0, 'refunded' => $p['refunds'][$currency] ?? 0.0, 'median' => $c['median'] ?? null, 'average' => $c['average'] ?? null,
             'new' => $p['new'], 'returning' => $p['returning'], 'unknown' => $p['unknown'], 'new_revenue' => $c['new_revenue'] ?? 0.0, 'returning_revenue' => $c['returning_revenue'] ?? 0.0];
     };
     $now = $of($period);

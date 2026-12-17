@@ -630,7 +630,7 @@ function allstat_goal_latest_flow(PDO $pdo, int $domainId, array $ctx, string $c
                 array_merge([$domainId, $ctx['connectionId']], $ctx['flowKeys'], [$cap]));
             $latest = !empty($row['d']) ? (string) $row['d'] : null;
         }
-        if ($ctx['zeroFill'] && $ctx['lastSync'] !== '') {
+        if ($ctx['zeroFill'] && $ctx['lastSync'] !== '' && !($ctx['provider'] === 'woocommerce' && !allstat_woo_history_ready($pdo, (int) $ctx['connectionId']))) {
             // Reklama a e-mail: důkazem, že se stahovalo, je den poslední synchronizace (den bez kampaně nemá řádek).
             $syncDay = substr($ctx['lastSync'], 0, 10);
             $syncDay = $syncDay < $cap ? $syncDay : $cap;

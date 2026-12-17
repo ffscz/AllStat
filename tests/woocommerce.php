@@ -36,7 +36,7 @@ $today = new DateTimeImmutable('today');
 $day = static fn (int $ago): string => $today->modify('-' . $ago . ' days')->format('Y-m-d');
 
 /* Simulovaný e-shop: $shop['orders'] drží objednávky, testy je mezi kroky mění. */
-$shop = ['orders' => [], 'status' => 200, 'body' => null, 'plain' => false, 'on_page' => null, 'limit_calls' => null];
+$shop = ['orders' => [], 'status' => 200, 'body' => null, 'plain' => false, 'on_page' => null, 'no_offset' => false];
 $calls = [];
 $GLOBALS['allstat_dns_mock'] = static fn (string $host): array => match ($host) { 'vnitrni.example.com' => ['10.0.0.5'], 'neexistuje.example.com' => [], default => ['93.184.216.34'] };
 $GLOBALS['allstat_http_mock'] = static function (string $method, string $url, array $headers, ?string $body) use (&$shop, &$calls): array {
@@ -48,10 +48,10 @@ $GLOBALS['allstat_http_mock'] = static function (string $method, string $url, ar
     $rows = array_filter($shop['orders'], static function (array $o) use ($q, $utc): bool {
         return (empty($q['after']) || $o['date_created_gmt'] > $q['after']) && (empty($q['modified_after']) || $o['date_modified_gmt'] > $q['modified_after']);
     });
-    usort($rows, static fn (array $a, array $b): int => [$a['date_created'], $a['id']] <=> [$b['date_created'], $b['id']]);
+    usort($rows, static fn (array $a, array $b): int => ($q['orderby'] ?? 'date') === 'id' ? $a['id'] <=> $b['id'] : [$a['date_created'], $a['id']] <=> [$b['date_created'], $b['id']]);
     $per = (int) ($q['per_page'] ?? 10);
     $page = (int) ($q['page'] ?? 1);
-    $slice = array_slice($rows, ($page - 1) * $per, $per);
+    $slice = array_slice($rows, isset($q['offset']) && !$shop['no_offset'] ? (int) $q['offset'] : ($page - 1) * $per, $per);
     if ($shop['on_page']) { ($shop['on_page'])(count($calls)); }
 
     return ['status' => 200, 'json' => $slice, 'body' => '', 'headers' => ['x-wp-total' => (string) count($rows), 'x-wp-totalpages' => (string) (int) ceil(count($rows) / $per)]];
@@ -204,12 +204,49 @@ try {
     $shop['on_page'] = null;
     $shop['status'] = 200;
     $calls = [];
-    check($sync()['ok'] && !empty($calls[0]['q']['after']) && $count() === 250, 'další běh naváže tam, kde skončil');
-    $walk = ['after' => '', 'page' => 1, 'started' => 0];
+    check($val('orders') === 250.0 && !allstat_woo_history_ready($pdo, $cid), 'nedostažená historie nepřepíše denní čísla');
+    check($sync()['ok'] && (int) $calls[0]['q']['offset'] > 0 && $count() === 250 && allstat_woo_history_ready($pdo, $cid), 'další běh naváže tam, kde skončil');
+    $walk = ['offset' => 0, 'last_id' => 0, 'started' => 0];
     $seen = [];
     $client = allstat_woo_client($conn, 'cs_test', $config);
     check(allstat_woo_walk($pdo, $conn, $client, 'x', $walk, microtime(true) - 1, static fn () => null, $seen) === false && count($seen) === 100, 'po vyčerpání času skončí po první stránce');
     $pdo->exec("DELETE FROM shop_orders WHERE connection_id = $cid AND seen_at IS NOT NULL");
+
+    echo "Mazání během čtení\n";
+    // Celá kontrola: mezi stránkami zmizí 30 už přečtených objednávek, ostatní se posunou. Nic existujícího se nesmí ztratit.
+    $shop['orders'] = [];
+    for ($i = 0; $i < 450; $i++) { $order($day(50) . sprintf(' 10:%02d:%02d', intdiv($i, 60) % 60, $i % 60), 'hustý' . $i . '@example.cz', 100); }
+    allstat_woo_state_put($pdo, $cid, []);
+    check($sync()['ok'] && $count() === 450, '450 objednávek během pár minut');
+    allstat_woo_state_put($pdo, $cid, ['full_at' => 0] + $state());
+    sleep(1);
+    $calls = [];
+    $victims = array_slice(array_keys($shop['orders']), 0, 30);
+    $shop['on_page'] = static function () use (&$shop, &$calls, $victims): void {
+        if (count($calls) === 3) { foreach ($victims as $id) { unset($shop['orders'][$id]); } }
+    };
+    $result = $sync();
+    $shop['on_page'] = null;
+    $refs = array_column($pdo->query("SELECT order_ref FROM shop_orders WHERE connection_id = $cid")->fetchAll(), 'order_ref');
+    $secretSalt = allstat_email_order_salt($config);
+    $alive = array_map(static fn (array $o): string => (string) allstat_woo_order_row($o, $cid, $secretSalt)['order_ref'], $shop['orders']);
+    check($result['ok'] && !array_diff($alive, $refs), 'žádná existující objednávka nechybí: ' . $result['message']);
+    allstat_woo_state_put($pdo, $cid, ['full_at' => 0] + $state());
+    sleep(1);
+    $sync();
+    check($count() === 420, 'smazané odebere nejpozději další celá kontrola');
+    $shop['no_offset'] = true;
+    allstat_woo_state_put($pdo, $cid, ['full_at' => 0] + $state());
+    $result = $sync();
+    check(!$result['ok'] && $count() === 420 && str_contains($result['message'], 'pořád stejné'), 'web, který posun ignoruje, skončí chybou a nic se nesmaže: ' . $result['message']);
+    $shop['no_offset'] = false;
+    check($sync()['ok'] && $count() === 420, 'po opravě webu se čtení dokončí');
+    $before = $val('revenue');
+    $order($day(40), 'body@example.cz', 5000, ['currency' => 'USDT']);
+    $touch(array_key_last($shop['orders']), []);
+    $sync();
+    check($val('revenue') === $before && $val('revenue', '', '?') === 5000.0, 'neznámá měna se k hlavní nepřičte');
+    $pdo->exec("DELETE FROM shop_orders WHERE connection_id = $cid");
 
     echo "Noví a stálí zákazníci\n";
     $shop['orders'] = [];
@@ -287,10 +324,13 @@ try {
 
     echo "Kontrola měření\n";
     check(allstat_get_woo_measurement($pdo, 1, $cid, $start, $end) === null, 'bez GA4 se nesrovnává');
-    foreach ([25, 20, 15, 10, 1] as $ago) { $pdo->exec("INSERT INTO metrics_daily (domain_id, metric_date, visits) VALUES (1, '{$day($ago)}', 50)"); }
+    for ($ago = 25; $ago >= 1; $ago--) {
+        if ($ago === 11) { continue; } // výpadek měření, ten den vznikla jedna objednávka
+        $pdo->exec("INSERT INTO metrics_daily (domain_id, metric_date, visits) VALUES (1, '{$day($ago)}', 50)");
+    }
     $pdo->exec("INSERT INTO events_daily (domain_id, metric_date, event_name, event_count) VALUES (1, '{$day(20)}', 'purchase', 2), (1, '{$day(15)}', 'purchase', 1), (1, '{$day(15)}', 'page_view', 99)");
     $g = allstat_get_woo_measurement($pdo, 1, $cid, $start, $end);
-    check($g['shop'] === 7 && $g['manual'] === 1 && $g['ga4'] === 3 && round($g['share'], 1) === 42.9 && $g['start'] === $day(25), 'ruční objednávka zvlášť, jen dny, kdy GA4 měřil');
+    check($g['shop'] === 6 && $g['manual'] === 1 && $g['ga4'] === 3 && round($g['share'], 1) === 50.0 && $g['start'] === $day(25), 'ruční objednávka zvlášť, jen dny, kdy GA4 měřil');
 
     echo "Přehled, cíle, výkyvy\n";
     $growthDef = allstat_growth_defs()['woocommerce'];
@@ -320,6 +360,10 @@ try {
     $json = json_encode($detail, JSON_UNESCAPED_UNICODE);
     check($detail['by_currency'][0]['currency'] === 'CZK' && $detail['customers_all_time']['customers'] === 5 && $detail['ga4_purchase_tracking']['ga4'] === 3, 'get_source_metrics má zákazníky i kontrolu měření');
     check(!str_contains($json, '@') && !preg_match('/[0-9a-f]{32}/', $json), 'bez e-mailu a otisku');
+
+    $call = allstat_mcp_tool_call($pdo, [], 'query_data', ['website_id' => 1, 'dataset' => 'source_breakdown', 'source_id' => $cid, 'metric_key' => 'revenue', 'start' => $start, 'end' => $end, 'compare' => 'previous']);
+    $b = $call['structuredContent'] ?? [];
+    check(empty($call['isError']) && ($b['rows'][0]['name'] ?? '') === 'EUR' && !isset($b['totals']) && !isset($b['totals_previous']) && !isset($b['rows'][0]['share_pct']) && str_contains($b['note'] ?? '', 'nesčítejte'), 'rozpad tržeb měny nesčítá: ' . mb_substr((string) json_encode($call, JSON_UNESCAPED_UNICODE), 0, 300));
 
     echo "Stránka\n";
     require_once __DIR__ . '/../views/_ui.php';

@@ -485,7 +485,7 @@ function allstat_provider_setup_guide(string $providerKey): array
                 t('„Klíč nemá právo číst objednávky“: uživatel klíče musí být správce obchodu. Některé hostingy hlavičku Authorization zahodí, pak ji musí povolit.'),
                 t('HTTP 403: požadavek zastavila ochrana webu (bezpečnostní plugin, Cloudflare). Povol v ní adresu /wp-json/wc/v3/ pro server AllStatu.'),
                 t('AllStat neukládá jména, e-maily, adresy ani telefony. Zákazníka pozná podle otisku e-mailu, ze kterého se e-mail zpátky nedá přečíst. I otisk je ale osobní údaj: uveď AllStat v přehledu zpracování údajů e-shopu.'),
-                t('Vymazání osobních údajů zákazníka v e-shopu se do AllStatu propíše nejpozději do týdne.'),
+                t('Vymazání osobních údajů zákazníka v e-shopu se do AllStatu propíše při další synchronizaci.'),
             ],
         ],
         'facebook_pages', 'instagram_business', 'meta_ads' => [

@@ -19,7 +19,9 @@ $periodLabel = allstat_ui_period_label($data['range']['start'], $data['range']['
         <span class="empty-icon tone-flat"><?= allstat_icon('database', 'icon') ?></span>
         <span class="empty-title"><?= h(t('Za zvolené období zatím nejsou data')) ?></span>
         <?php $sourcesLink = '<a class="link-more" href="admin/sources.php">' . h(t('Zdroje dat')) . '</a>'; ?>
-        <?php if ($provKey === 'clarity'): ?>
+        <?php if ($provKey === 'woocommerce' && empty($woo['ready'])): ?>
+        <p class="empty-desc"><?= t('Historie e-shopu se ještě stahuje. Čísla se ukážou, až bude celá, dřív nejde poznat nové zákazníky od stálých. Urychlíš to tlačítkem „Stáhnout historii“: {sources_link}.', ['sources_link' => $sourcesLink]) ?></p>
+        <?php elseif ($provKey === 'clarity'): ?>
         <p class="empty-desc"><?= t('{group}, tento zdroj zatím nemá data za zvolené období. Napoj a synchronizuj ho ve {sources_link}, nebo nahraj denní CSV přes {import_link}, případně zvol jiné období.', ['group' => h($provGroup), 'sources_link' => $sourcesLink, 'import_link' => '<a class="link-more" href="admin/clarity-import.php?domain_id=' . (int) $data['domain']['id'] . '">' . h(t('Import Clarity CSV')) . '</a>']) ?></p>
         <?php else: ?>
         <p class="empty-desc"><?= t('{group}, tento zdroj zatím nemá data za zvolené období. Napoj a synchronizuj ho ve {sources_link}, případně zvol jiné období.', ['group' => h($provGroup), 'sources_link' => $sourcesLink]) ?></p>

@@ -103,6 +103,7 @@ function allstat_changes_series(PDO $pdo, int $domainId, string $from, string $t
                 'source' => (string) $def['name'] . ($account !== '' ? ' (' . $account . ')' : ''),
                 'unit' => match ($key) {
                     $def['spend'] ?? null => 'v měně účtu',
+                    'new_customers' => t('zákazníků'),
                     $def['revenue'] ?? null => allstat_currency_label($pk === 'woocommerce' ? allstat_ads_currency($pdo, $pk, (int) $c['id']) : allstat_email_currency($pdo, (int) $c['id'])),
                     default => (string) $def['short'],
                 },

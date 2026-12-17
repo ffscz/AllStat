@@ -709,6 +709,12 @@ function allstat_mcp_query_source_breakdown(PDO $pdo, array $q): array
     $q['metrics'] = [];
     $result = allstat_mcp_query_grouped($pdo, $q, $ds, ['connection_id = ?', 'metric_key = ?', "dimension <> ''"], [$cid, $mk]);
     unset($result['group_by']);
+    if ($mk === 'revenue') {
+        // Rozpad tržeb (e-shop, e-maily) = vedlejší měny: součet ani podíl přes různé měny nedává smysl.
+        unset($result['totals'], $result['totals_previous'], $result['totals_change_pct'], $result['share_of']);
+        $result['rows'] = array_map(static fn (array $r): array => array_diff_key($r, ['share_pct' => 1]), $result['rows'] ?? []);
+        $result['note'] = 'name = měna. Jsou tu jen tržby ve vedlejších měnách, hlavní měna je v metrice revenue v source_metrics. Měny nesčítejte.';
+    }
 
     return ['metric_key' => $mk, 'aggregation' => 'sum'] + $result;
 }

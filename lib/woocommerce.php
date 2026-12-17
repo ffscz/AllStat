@@ -31,8 +31,8 @@ const ALLSTAT_WOO_MAX_BYTES = 16777216;
 const ALLSTAT_WOO_FULL_DAYS = 7;
 /** Změněné objednávky se čtou s přesahem, aby nevadily rozdílné hodiny serverů. */
 const ALLSTAT_WOO_OVERLAP = 86400;
-/** Kurzor podle času objednávky se vrací o hodinu zpět: místní čas se při přechodu na zimní hodinu opakuje. */
-const ALLSTAT_WOO_CURSOR_OVERLAP = 3601;
+/** O kolik objednávek se stránky překrývají, viz allstat_woo_walk. */
+const ALLSTAT_WOO_PAGE_OVERLAP = 5;
 /** Objednávky, které nevznikly nebo ještě nejsou nákupem, se neukládají. */
 const ALLSTAT_WOO_SKIP_STATUSES = ['checkout-draft', 'auto-draft', 'trash', 'draft'];
 const ALLSTAT_WOO_DEFAULT_STATUSES = ['processing', 'completed'];
@@ -303,17 +303,23 @@ function allstat_woo_state_put(PDO $pdo, int $connectionId, array $state): void
     allstat_email_setting_put($pdo, 'woocommerce.state.' . $connectionId, (string) json_encode($state));
 }
 
+/** Je stažená celá historie? Do té doby nejde poznat nové od stálých a dny bez objednávek nejsou skutečné nuly. */
+function allstat_woo_history_ready(PDO $pdo, int $connectionId): bool
+{
+    return !empty(allstat_woo_state_get($pdo, $connectionId)['synced']);
+}
+
 /**
- * Projde objednávky od nejstarší, po každé stránce uloží, kde je. Kurzor je čas objednávky, ne číslo stránky:
- * smazaná objednávka by jinak posunula stránky a jedna by se přeskočila. Číslo stránky se zvyšuje jen uvnitř
- * jedné hodiny, kam se víc než stovka objednávek nevejde najednou (hromadný import).
- * $walk = [after, page, modified_after?], $seen sbírá otisky přečtených objednávek. Vrací true, když je hotovo, false po vyčerpání času.
+ * Projde objednávky podle čísla od nejstarší a po každé stránce uloží, kde je. Objednávka smazaná během čtení posune
+ * ostatní dopředu, proto se stránky o pár kusů překrývají: když stránka začíná až za poslední přečtenou, něco
+ * se mohlo přeskočit a čtení se vrátí. Přeskočená by se jinak při celé kontrole smazala jako neexistující.
+ * $walk = [offset, first_id, last_id, modified_after?], $seen sbírá otisky přečtených objednávek. Vrací true, když je hotovo, false po vyčerpání času.
  */
 function allstat_woo_walk(PDO $pdo, array $connection, callable $client, string $salt, array &$walk, float $deadline, callable $save, array &$seen): bool
 {
     $fields = 'id,status,currency,total,total_tax,shipping_total,refunds,date_created,date_created_gmt,created_via,billing.email,billing.country,meta_data';
-    while (true) {
-        if ($seen) {
+    for ($first = true; ; $first = false) {
+        if (!$first) {
             if (microtime(true) >= $deadline) {
                 return false;
             }
@@ -321,26 +327,31 @@ function allstat_woo_walk(PDO $pdo, array $connection, callable $client, string 
                 usleep(500000); // e-shop bývá na sdíleném hostingu
             }
         }
-        $query = ['per_page' => ALLSTAT_WOO_PER_PAGE, 'page' => (int) $walk['page'], 'status' => 'any', 'orderby' => 'date', 'order' => 'asc', 'dates_are_gmt' => 'true',
+        $offset = max(0, (int) $walk['offset']);
+        $query = ['per_page' => ALLSTAT_WOO_PER_PAGE, 'offset' => $offset, 'status' => 'any', 'orderby' => 'id', 'order' => 'asc',
             '_fields' => $fields, 'include_meta' => '_wc_order_attribution_source_type'];
-        if ($walk['after'] !== '') {
-            $query['after'] = $walk['after'];
-        }
         if (!empty($walk['modified_after'])) {
-            $query['modified_after'] = $walk['modified_after'];
+            $query += ['modified_after' => $walk['modified_after'], 'dates_are_gmt' => 'true'];
         }
         $response = $client('orders', $query);
         if ((int) $response['status'] !== 200 || !is_array($response['json'] ?? null) || !array_is_list($response['json'])) {
             throw new RuntimeException(allstat_woo_error($response));
         }
-        $orders = $response['json'];
+        $orders = array_values(array_filter($response['json'], 'is_array'));
+        $ids = array_map(static fn (array $o): int => (int) ($o['id'] ?? 0), $orders);
+        $lastId = (int) $walk['last_id'];
+        if ($offset > 0 && (!$ids || $ids[0] > $lastId)) {
+            $walk['offset'] = max(0, $offset - ALLSTAT_WOO_PER_PAGE);
+            $walk['first_id'] = 0;
+            $save();
+            continue;
+        }
+        // Posunutá stránka nemůže začínat stejnou objednávkou. Web, který posun ignoruje, by jinak vypadal jako dočtený.
+        if ($offset > 0 && $ids[0] === (int) ($walk['first_id'] ?? 0)) {
+            throw new RuntimeException(t('WooCommerce: e-shop vrací pořád stejné objednávky. Obvykle to dělá mezipaměť nebo plugin, který upravuje API. Vyřaď z mezipaměti adresu /wp-json/wc/v3/.'));
+        }
         $rows = [];
-        $last = '';
         foreach ($orders as $order) {
-            if (!is_array($order)) {
-                continue;
-            }
-            $last = max($last, (string) ($order['date_created_gmt'] ?? ''));
             $row = allstat_woo_order_row($order, (int) $connection['id'], $salt);
             if ($row !== null) {
                 $rows[$row['order_ref']] = $row;
@@ -348,19 +359,13 @@ function allstat_woo_walk(PDO $pdo, array $connection, callable $client, string 
             }
         }
         allstat_woo_store($pdo, $connection, array_values($rows));
-        $pages = $response['headers']['x-wp-totalpages'] ?? null;
-        $done = is_numeric($pages) ? (int) $walk['page'] >= (int) $pages : count($orders) < ALLSTAT_WOO_PER_PAGE;
-        if ($done || !$orders) {
+        $total = $response['headers']['x-wp-total'] ?? null;
+        if (!$ids || (is_numeric($total) ? $offset + count($ids) >= (int) $total : count($ids) < ALLSTAT_WOO_PER_PAGE)) {
             return true;
         }
-        $cursor = preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/', $last) === 1
-            ? (new DateTimeImmutable(substr($last, 0, 19), new DateTimeZone('UTC')))->modify('-' . ALLSTAT_WOO_CURSOR_OVERLAP . ' seconds')->format('Y-m-d\TH:i:s') : '';
-        if ($cursor > $walk['after']) {
-            $walk['after'] = $cursor;
-            $walk['page'] = 1;
-        } else {
-            $walk['page'] = (int) $walk['page'] + 1;
-        }
+        $walk['first_id'] = $ids[0];
+        $walk['last_id'] = max($lastId, ...$ids);
+        $walk['offset'] = $offset + max(1, count($ids) - ALLSTAT_WOO_PAGE_OVERLAP);
         $save();
     }
 }
@@ -382,7 +387,7 @@ function allstat_engine_woocommerce(PDO $pdo, array $config, array $connection, 
     $removed = 0;
     $note = '';
     $done = true;
-    $begin = static fn (string $modified = ''): array => ['after' => '', 'page' => 1, 'started' => time(), 'started_db' => $dbNow()] + ($modified !== '' ? ['modified_after' => $modified] : []);
+    $begin = static fn (string $modified = ''): array => ['offset' => 0, 'last_id' => 0, 'started' => time(), 'started_db' => $dbNow()] + ($modified !== '' ? ['modified_after' => $modified] : []);
 
     if (!empty($state['synced'])) {
         // Nedokončené čtení změn pokračuje tam, kde skončilo, se stejným začátkem.
@@ -405,7 +410,8 @@ function allstat_engine_woocommerce(PDO $pdo, array $config, array $connection, 
             $save();
         }
     }
-    $written = allstat_woo_rebuild($pdo, $connection);
+    // Dokud chybí část historie, nic se nepočítá: nový zákazník by mohl být stálý a nestažené dny by vypadaly jako nulové.
+    $written = empty($state['synced']) ? 0 : allstat_woo_rebuild($pdo, $connection);
     $stored = (int) (allstat_fetch_one($pdo, 'SELECT COUNT(*) AS n FROM shop_orders WHERE connection_id = ?', [$connectionId])['n'] ?? 0);
 
     return [
@@ -491,7 +497,7 @@ function allstat_woo_rebuild(PDO $pdo, array $connection): int
         $add($day, 'orders', $n);
         $add($day, 'orders_currency', $n, (string) $r['currency'] !== '' ? (string) $r['currency'] : '?');
         $add($day, 'orders_source', $n, (string) $r['source_type'] !== '' ? (string) $r['source_type'] : 'unknown');
-        $add($day, 'revenue', (float) $r['revenue'], $isMain ? '' : (string) $r['currency']);
+        $add($day, 'revenue', (float) $r['revenue'], $isMain ? '' : ((string) $r['currency'] !== '' ? (string) $r['currency'] : '?'));
         if ($isMain) {
             $add($day, 'revenue_net', (float) $r['net']);
         }
@@ -531,7 +537,7 @@ function allstat_woo_rebuild(PDO $pdo, array $connection): int
 
 /**
  * Pořadí nákupů podle zákazníka (is_paid, purchase_no) a souhrn zákazníků za celou dobu. Objednávky jdou z databáze
- * seřazené po zákaznících, v paměti je vždy jeden zákazník a průběžné součty.
+ * seřazené po zákaznících, skládají se po jednom do průběžných součtů.
  */
 function allstat_woo_number_purchases(PDO $pdo, int $connectionId, array $paid, string $currency): array
 {
@@ -715,23 +721,29 @@ function allstat_get_woo_period(PDO $pdo, int $connectionId, string $start, stri
     $main = allstat_woo_currency($pdo, $connectionId);
     $range = [$connectionId, $start . ' 00:00:00', $end . ' 23:59:59'];
     $currencies = [];
-    foreach (allstat_fetch_all($pdo, 'SELECT currency, total - refunded AS value, total, tax, shipping, purchase_no FROM shop_orders WHERE connection_id = ? AND ordered_at BETWEEN ? AND ? AND is_paid = 1', $range) as $r) {
+    foreach (allstat_fetch_all($pdo, "SELECT currency, CASE WHEN purchase_no IS NULL THEN 'unknown' WHEN purchase_no = 1 THEN 'new' ELSE 'returning' END AS kind, COUNT(*) AS n, SUM(total - refunded) AS revenue,
+            SUM(CASE WHEN total > 0 THEN (total - tax - shipping) * (total - refunded) / total ELSE 0 END) AS net
+        FROM shop_orders WHERE connection_id = ? AND ordered_at BETWEEN ? AND ? AND is_paid = 1 GROUP BY currency, kind", $range) as $r) {
         $c = &$currencies[(string) $r['currency']];
         $c ??= ['orders' => 0, 'revenue' => 0.0, 'net' => 0.0, 'refunded' => 0.0, 'values' => [], 'new' => 0, 'returning' => 0, 'unknown' => 0, 'new_revenue' => 0.0, 'returning_revenue' => 0.0];
-        $value = (float) $r['value'];
-        $c['orders']++;
-        $c['revenue'] += $value;
-        $c['net'] += (float) $r['total'] > 0 ? ((float) $r['total'] - (float) $r['tax'] - (float) $r['shipping']) * $value / (float) $r['total'] : 0.0;
-        $c['values'][] = $value;
-        $kind = $r['purchase_no'] === null ? 'unknown' : ((int) $r['purchase_no'] === 1 ? 'new' : 'returning');
-        $c[$kind]++;
-        if ($kind !== 'unknown') {
-            $c[$kind . '_revenue'] += $value;
+        $c['orders'] += (int) $r['n'];
+        $c['revenue'] += (float) $r['revenue'];
+        $c['net'] += (float) $r['net'];
+        $c[(string) $r['kind']] = (int) $r['n'];
+        if ($r['kind'] !== 'unknown') {
+            $c[$r['kind'] . '_revenue'] = (float) $r['revenue'];
         }
         unset($c);
     }
+    $values = $pdo->prepare('SELECT currency, total - refunded FROM shop_orders WHERE connection_id = ? AND ordered_at BETWEEN ? AND ? AND is_paid = 1');
+    $values->execute($range);
+    while ($r = $values->fetch(PDO::FETCH_NUM)) {
+        $currencies[(string) $r[0]]['values'][] = (float) $r[1];
+    }
     // Vrácené peníze i z objednávek vrácených celé, ty se mezi nákupy nepočítají.
+    $refunds = [];
     foreach (allstat_fetch_all($pdo, 'SELECT currency, SUM(refunded) AS v FROM shop_orders WHERE connection_id = ? AND ordered_at BETWEEN ? AND ? AND refunded > 0 GROUP BY currency', $range) as $r) {
+        $refunds[(string) $r['currency']] = (float) $r['v'];
         if (isset($currencies[(string) $r['currency']])) {
             $currencies[(string) $r['currency']]['refunded'] = (float) $r['v'];
         }
@@ -758,6 +770,7 @@ function allstat_get_woo_period(PDO $pdo, int $connectionId, string $start, stri
         'returning' => array_sum(array_column($currencies, 'returning')),
         'unknown' => array_sum(array_column($currencies, 'unknown')),
         'currencies' => $currencies,
+        'refunds' => $refunds,
         'statuses' => $statuses,
         'sources' => $group('source_type'),
         'countries' => $group('country'),
@@ -827,13 +840,15 @@ function allstat_get_woo_measurement(PDO $pdo, int $domainId, int $connectionId,
     if ($from > $to) {
         return null;
     }
+    // Jen dny, kdy GA4 opravdu měřil: výpadek měření uprostřed období by jinak vypadal jako nezachycené nákupy.
+    $measured = 'IN (SELECT metric_date FROM metrics_daily WHERE domain_id = ? AND visits > 0 AND metric_date BETWEEN ? AND ?)';
     $months = [];
     $offline = "created_via IN ('" . implode("','", ALLSTAT_WOO_OFFLINE_VIA) . "')";
     foreach (allstat_fetch_all($pdo, "SELECT DATE_FORMAT(ordered_at, '%Y-%m') AS month, SUM(NOT $offline) AS shop, SUM($offline) AS manual
-        FROM shop_orders WHERE connection_id = ? AND is_paid = 1 AND ordered_at BETWEEN ? AND ? GROUP BY month", [$connectionId, $from . ' 00:00:00', $to . ' 23:59:59']) as $r) {
+        FROM shop_orders WHERE connection_id = ? AND is_paid = 1 AND ordered_at BETWEEN ? AND ? AND DATE(ordered_at) $measured GROUP BY month", [$connectionId, $from . ' 00:00:00', $to . ' 23:59:59', $domainId, $from, $to]) as $r) {
         $months[(string) $r['month']] = ['shop' => (int) $r['shop'], 'manual' => (int) $r['manual'], 'ga4' => 0];
     }
-    foreach (allstat_fetch_all($pdo, "SELECT DATE_FORMAT(metric_date, '%Y-%m') AS month, SUM(event_count) AS n FROM events_daily WHERE domain_id = ? AND event_name = 'purchase' AND metric_date BETWEEN ? AND ? GROUP BY month", [$domainId, $from, $to]) as $r) {
+    foreach (allstat_fetch_all($pdo, "SELECT DATE_FORMAT(metric_date, '%Y-%m') AS month, SUM(event_count) AS n FROM events_daily WHERE domain_id = ? AND event_name = 'purchase' AND metric_date $measured GROUP BY month", [$domainId, $domainId, $from, $to]) as $r) {
         $months[(string) $r['month']] = ['ga4' => (int) $r['n']] + ($months[(string) $r['month']] ?? ['shop' => 0, 'manual' => 0]);
     }
     if (!$months) {

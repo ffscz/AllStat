@@ -17,7 +17,7 @@ return [
     '„Klíč nemá právo číst objednávky“: uživatel klíče musí být správce obchodu. Některé hostingy hlavičku Authorization zahodí, pak ji musí povolit.' => '“The key is not allowed to read orders”: the key must belong to a shop manager. Some hosts drop the Authorization header and have to allow it.',
     'HTTP 403: požadavek zastavila ochrana webu (bezpečnostní plugin, Cloudflare). Povol v ní adresu /wp-json/wc/v3/ pro server AllStatu.' => 'HTTP 403: the request was stopped by website protection (a security plugin, Cloudflare). Allow the address /wp-json/wc/v3/ in it for the AllStat server.',
     'AllStat neukládá jména, e-maily, adresy ani telefony. Zákazníka pozná podle otisku e-mailu, ze kterého se e-mail zpátky nedá přečíst. I otisk je ale osobní údaj: uveď AllStat v přehledu zpracování údajů e-shopu.' => 'AllStat does not store names, emails, addresses or phone numbers. It recognises a customer by a fingerprint of the email from which the email cannot be read back. Even a fingerprint is personal data though: list AllStat in the shop\'s record of processing.',
-    'Vymazání osobních údajů zákazníka v e-shopu se do AllStatu propíše nejpozději do týdne.' => 'When a customer\'s personal data is erased in the shop, AllStat follows within a week.',
+    'Vymazání osobních údajů zákazníka v e-shopu se do AllStatu propíše při další synchronizaci.' => 'When a customer\'s personal data is erased in the shop, AllStat follows with the next sync.',
     'Objednávky a tržby přímo z e-shopu, noví a vracející se zákazníci, jejich útrata za celou dobu a kontrola, kolik nákupů zachytil Google Analytics. Jen čtení, bez jmen a e-mailů zákazníků.' => 'Orders and revenue straight from the shop, new and returning customers, what they spend over time and a check of how many purchases Google Analytics caught. Read only, without customer names and emails.',
     'Adresa e-shopu' => 'Shop address',
     'Úvodní stránka e-shopu s WooCommerce. U existujícího napojení nejde změnit na jiný e-shop.' => 'Home page of the WooCommerce shop. An existing connection cannot be changed to a different shop.',
@@ -141,4 +141,7 @@ return [
     'Podíl objednávek stálých zákazníků' => 'Share of orders from returning customers',
     'Kolik procent objednávek udělali zákazníci, kteří už dřív nakoupili.' => 'What percentage of orders came from customers who had bought earlier.',
     'Tržby za {month} {amount}' => 'Revenue for {month} {amount}',
+    'Historie e-shopu se ještě stahuje. Čísla se ukážou, až bude celá, dřív nejde poznat nové zákazníky od stálých. Urychlíš to tlačítkem „Stáhnout historii“: {sources_link}.' => 'The shop history is still downloading. Numbers will appear once it is complete; before that new customers cannot be told from returning ones. To speed it up, use “Download history”: {sources_link}.',
+    'WooCommerce: e-shop vrací pořád stejné objednávky. Obvykle to dělá mezipaměť nebo plugin, který upravuje API. Vyřaď z mezipaměti adresu /wp-json/wc/v3/.' => 'WooCommerce: the shop keeps returning the same orders. This is usually caused by a cache or a plugin that changes the API. Exclude the address /wp-json/wc/v3/ from the cache.',
+    'zákazníků' => 'customers',
 ];

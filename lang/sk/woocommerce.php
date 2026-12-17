@@ -17,7 +17,7 @@ return [
     '„Klíč nemá právo číst objednávky“: uživatel klíče musí být správce obchodu. Některé hostingy hlavičku Authorization zahodí, pak ji musí povolit.' => '„Kľúč nemá právo čítať objednávky“: používateľ kľúča musí byť správca obchodu. Niektoré hostingy hlavičku Authorization zahodia, potom ju musia povoliť.',
     'HTTP 403: požadavek zastavila ochrana webu (bezpečnostní plugin, Cloudflare). Povol v ní adresu /wp-json/wc/v3/ pro server AllStatu.' => 'HTTP 403: požiadavku zastavila ochrana webu (bezpečnostný plugin, Cloudflare). Povoľ v nej adresu /wp-json/wc/v3/ pre server AllStatu.',
     'AllStat neukládá jména, e-maily, adresy ani telefony. Zákazníka pozná podle otisku e-mailu, ze kterého se e-mail zpátky nedá přečíst. I otisk je ale osobní údaj: uveď AllStat v přehledu zpracování údajů e-shopu.' => 'AllStat neukladá mená, e-maily, adresy ani telefóny. Zákazníka spozná podľa odtlačku e-mailu, z ktorého sa e-mail späť nedá prečítať. Aj odtlačok je však osobný údaj: uveď AllStat v prehľade spracúvania údajov e-shopu.',
-    'Vymazání osobních údajů zákazníka v e-shopu se do AllStatu propíše nejpozději do týdne.' => 'Vymazanie osobných údajov zákazníka v e-shope sa do AllStatu prenesie najneskôr do týždňa.',
+    'Vymazání osobních údajů zákazníka v e-shopu se do AllStatu propíše při další synchronizaci.' => 'Vymazanie osobných údajov zákazníka v e-shope sa do AllStatu prenesie pri ďalšej synchronizácii.',
     'Objednávky a tržby přímo z e-shopu, noví a vracející se zákazníci, jejich útrata za celou dobu a kontrola, kolik nákupů zachytil Google Analytics. Jen čtení, bez jmen a e-mailů zákazníků.' => 'Objednávky a tržby priamo z e-shopu, noví a vracajúci sa zákazníci, ich útrata za celý čas a kontrola, koľko nákupov zachytil Google Analytics. Iba čítanie, bez mien a e-mailov zákazníkov.',
     'Adresa e-shopu' => 'Adresa e-shopu',
     'Úvodní stránka e-shopu s WooCommerce. U existujícího napojení nejde změnit na jiný e-shop.' => 'Úvodná stránka e-shopu s WooCommerce. Pri existujúcom napojení ju nejde zmeniť na iný e-shop.',
@@ -141,4 +141,7 @@ return [
     'Podíl objednávek stálých zákazníků' => 'Podiel objednávok stálych zákazníkov',
     'Kolik procent objednávek udělali zákazníci, kteří už dřív nakoupili.' => 'Koľko percent objednávok urobili zákazníci, ktorí už predtým nakúpili.',
     'Tržby za {month} {amount}' => 'Tržby za {month} {amount}',
+    'Historie e-shopu se ještě stahuje. Čísla se ukážou, až bude celá, dřív nejde poznat nové zákazníky od stálých. Urychlíš to tlačítkem „Stáhnout historii“: {sources_link}.' => 'História e-shopu sa ešte sťahuje. Čísla sa ukážu, až bude celá, skôr sa nedajú rozoznať noví zákazníci od stálych. Urýchliš to tlačidlom „Stiahnuť históriu“: {sources_link}.',
+    'WooCommerce: e-shop vrací pořád stejné objednávky. Obvykle to dělá mezipaměť nebo plugin, který upravuje API. Vyřaď z mezipaměti adresu /wp-json/wc/v3/.' => 'WooCommerce: e-shop vracia stále tie isté objednávky. Zvyčajne to robí vyrovnávacia pamäť alebo plugin, ktorý upravuje API. Vyraď z vyrovnávacej pamäte adresu /wp-json/wc/v3/.',
+    'zákazníků' => 'zákazníkov',
 ];
