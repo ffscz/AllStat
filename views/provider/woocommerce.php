@@ -23,6 +23,11 @@ $wooMain = $period['currencies'][$wooCurrency] ?? null;
 $wooOther = array_diff_key($period['currencies'], [$wooCurrency => 1]);
 $customers = $woo['customers'];
 $measurement = $woo['measurement'];
+// Zdroj s názvem (Google, Seznam), bez názvu jen typ (přímý vstup). Nejvýš osm řádků, zbytek dohromady.
+$wooSources = array_map(static fn (array $s): array => $s['name'] !== '' ? [allstat_woo_source_name_label($s['name']), $s['orders'], allstat_woo_source_label($s['type'])] : [allstat_woo_source_label($s['type']), $s['orders']], $period['source_names']);
+if (count($wooSources) > 8) {
+    $wooSources = [...array_slice($wooSources, 0, 7), [t('Ostatní'), array_sum(array_column(array_slice($wooSources, 7), 1))]];
+}
 $wooNotPaid = array_values(array_filter($period['statuses'], static fn (array $s): bool => !$s['paid']));
 ?>
 <div class="callout tone-flat">
@@ -116,7 +121,7 @@ $wooNotPaid = array_values(array_filter($period['statuses'], static fn (array $s
     <?php if ($period['sources']): ?>
     <section class="card">
         <?= allstat_ui_card_head(t('Odkud objednávky přišly'), '', $wooText(t('Objednávky za období podle návštěvy, ve které vznikly. Ukládá to sám WooCommerce (od verze 8.5).'))) ?>
-        <div class="card-body"><?= allstat_ui_meters($wooMeters(array_map(static fn (array $s): array => [allstat_woo_source_label($s['key']), $s['orders']], array_slice($period['sources'], 0, 6)))) ?></div>
+        <div class="card-body"><?= allstat_ui_meters($wooMeters($wooSources)) ?></div>
     </section>
     <?php endif; ?>
 </div>

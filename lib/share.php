@@ -84,7 +84,7 @@ function allstat_md_table(array $cols, array $rows): string
  * ISO weeks so the AI sees the trajectory (growing / declining), not just a single total. $keyLabels maps
  * metric_key => column label. Returns a section array, or null when there's no data.
  */
-function allstat_share_weekly_section(PDO $pdo, int $domainId, int $connectionId, array $keyLabels, string $start, string $end, array $decimals = []): ?array
+function allstat_share_weekly_section(PDO $pdo, int $domainId, int $connectionId, array $keyLabels, string $start, string $end, array $decimals = [], ?array $covered = null): ?array
 {
     $keys = array_keys($keyLabels);
     if (!$keys) {
@@ -107,6 +107,10 @@ function allstat_share_weekly_section(PDO $pdo, int $domainId, int $connectionId
     $spanDays = (int) floor((strtotime($end) - strtotime($start)) / 86400) + 1;
     $byMonth = $spanDays > 120;
     $groups = [];
+    // $covered = dny od–do, ve kterých chybějící řádek znamená nulu (e-shop bez objednávky), ne chybějící data.
+    for ($day = $covered !== null ? new DateTimeImmutable($covered[0]) : null; $day !== null && $day->format('Y-m-d') <= $covered[1]; $day = $day->modify('+1 day')) {
+        $groups[$day->format($byMonth ? 'Y-m' : 'o-W')] ??= ['start' => $day->format('Y-m-d'), 'v' => []];
+    }
     foreach ($rows as $r) {
         $date = (string) $r['metric_date'];
         try { $bucket = $byMonth ? (new DateTimeImmutable($date))->format('Y-m') : (new DateTimeImmutable($date))->format('o-W'); } catch (Throwable) { continue; }
@@ -2460,7 +2464,7 @@ function allstat_share_section_woocommerce(PDO $pdo, int $domainId, int $viewSou
         $add('Vývoj po měsících (první a poslední měsíc může být neúplný podle období)', ['Měsíc', 'Objednávky', 'Noví zákazníci', 'Objednávky stálých', 'Tržby ' . $currency, 'Tržby od nových', 'Tržby od stálých'],
             array_map(static fn (array $m): array => [$month($m['month']), $n($m['orders']), $n($m['new_customers']), $n($m['returning_orders']), $n($m['revenue']), $n($m['new_revenue']), $n($m['returning_revenue'])], $months));
     } else {
-        $weekly = allstat_share_weekly_section($pdo, $domainId, $viewSourceId, ['orders' => 'Objednávky', 'revenue' => 'Tržby ' . $currency, 'new_customers' => 'Noví zákazníci', 'returning_orders' => 'Objednávky stálých'], $start, $end);
+        $weekly = allstat_share_weekly_section($pdo, $domainId, $viewSourceId, ['orders' => 'Objednávky', 'revenue' => 'Tržby ' . $currency, 'new_customers' => 'Noví zákazníci', 'returning_orders' => 'Objednávky stálých'], $start, $end, [], allstat_woo_covered_days($pdo, $viewSourceId, $start, $end));
         if ($weekly) { $payload['sections'][] = $weekly; }
     }
     $main = $period['currencies'][$currency] ?? null;
@@ -2474,6 +2478,8 @@ function allstat_share_section_woocommerce(PDO $pdo, int $domainId, int $viewSou
     }
     $add('Odkud objednávky přišly (podle návštěvy, ukládá WooCommerce)', ['Zdroj', 'Objednávky', 'Podíl'],
         array_map(static fn (array $s): array => [allstat_woo_source_label($s['key']), $n($s['orders']), $pct($s['orders'], $period['orders'])], $period['sources']));
+    $add('Konkrétní zdroje objednávek (podle návštěvy, ukládá WooCommerce; přímý vstup = zdroj nejde poznat)', ['Zdroj', 'Typ', 'Objednávky', 'Podíl'],
+        array_map(static fn (array $s): array => [$s['name'] !== '' ? allstat_woo_source_name_label($s['name']) : '–', allstat_woo_source_label($s['type']), $n($s['orders']), $pct($s['orders'], $period['orders'])], array_slice($period['source_names'], 0, 25)));
     $add('Objednávky podle země', ['Země', 'Objednávky', 'Podíl'],
         array_map(static fn (array $s): array => [$s['key'] !== '' ? allstat_gmc_country_label($s['key']) : '–', $n($s['orders']), $pct($s['orders'], $period['orders'])], array_slice($period['countries'], 0, 20)));
     $add('Objednávky podle stavu', ['Stav', 'Počítá se jako nákup', 'Objednávky'],

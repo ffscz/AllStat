@@ -2256,6 +2256,7 @@ function allstat_mcp_tool_shop_detail(PDO $pdo, int $domainId, int $cid, string 
         'orders_without_known_customer' => $period['unknown'],
         'orders_by_status' => array_map(static fn (array $s): array => ['status' => allstat_mcp_tool_sanitize($s['status'], 30), 'counts_as_purchase' => $s['paid'], 'orders' => $s['orders']], $period['statuses']),
         'orders_by_visit_source' => array_map(static fn (array $s): array => ['source_type' => $s['key'] !== '' ? allstat_mcp_tool_sanitize($s['key'], 20) : 'unknown', 'orders' => $s['orders']], $period['sources']),
+        'orders_by_source_name' => array_map(static fn (array $s): array => ['source' => $s['name'] !== '' ? allstat_mcp_tool_sanitize($s['name'], 60) : null, 'source_type' => $s['type'] !== '' ? allstat_mcp_tool_sanitize($s['type'], 20) : 'unknown', 'orders' => $s['orders']], array_slice($period['source_names'], 0, 25)),
         'orders_by_country' => array_map(static fn (array $s): array => ['country' => $s['key'] !== '' ? $s['key'] : null, 'orders' => $s['orders']], array_slice($period['countries'], 0, 20)),
         'months' => allstat_get_woo_months($pdo, $cid, $start, $end),
         'customers_all_time' => allstat_get_woo_customers($pdo, $cid),

@@ -11,7 +11,7 @@ require_once __DIR__ . '/providers.php';
  * v allstat_default_providers, nové výchozí settings) ZVEDNI tuhle konstantu – jinak se změna na
  * produkci neprovede. Formát: YYYY-MM-DD.N.
  */
-const ALLSTAT_SCHEMA_VERSION = '2026-12-17.2';
+const ALLSTAT_SCHEMA_VERSION = '2026-12-17.3';
 
 function allstat_schema_is_current(PDO $pdo): bool
 {
@@ -1016,6 +1016,7 @@ function allstat_migrate(PDO $pdo): void
         refunded DECIMAL(14,2) NOT NULL DEFAULT 0,
         country VARCHAR(2) NOT NULL DEFAULT '',
         source_type VARCHAR(20) NOT NULL DEFAULT '',
+        source_name VARCHAR(60) NOT NULL DEFAULT '',
         created_via VARCHAR(20) NOT NULL DEFAULT '',
         seen_at DATETIME NOT NULL,
         UNIQUE KEY shop_orders_unique (connection_id, order_ref),
@@ -1023,6 +1024,7 @@ function allstat_migrate(PDO $pdo): void
         KEY shop_orders_customer_idx (connection_id, customer_ref, ordered_at),
         CONSTRAINT shop_orders_domain_fk FOREIGN KEY (domain_id) REFERENCES domains (id) ON DELETE CASCADE
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_czech_ci");
+    allstat_add_column($pdo, 'shop_orders', 'source_name', "source_name VARCHAR(60) NOT NULL DEFAULT '' AFTER source_type");
 
     // Doručování zpráv (1.6.0, lib/delivery.php): profily odesílání, přiřazení k webům, odběry a fronta.
     allstat_migrate_delivery($pdo);

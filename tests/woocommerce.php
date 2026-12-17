@@ -90,6 +90,14 @@ check($ref === allstat_woo_customer_ref($salt, 1, 'jana@example.cz') && strlen((
 check($ref !== allstat_woo_customer_ref($salt, 2, 'jana@example.cz') && $ref !== allstat_woo_customer_ref(str_repeat('t', 32), 1, 'jana@example.cz'), 'jiné napojení nebo klíč = jiný otisk');
 check(allstat_woo_customer_ref($salt, 1, 'deleted@site.invalid') === null && allstat_woo_customer_ref($salt, 1, '') === null, 'vymazaný zákazník zůstává bez otisku');
 
+echo "Zdroj návštěvy\n";
+foreach ([['organic', 'google', 'organic', 'google'], ['referral', 'search.seznam.cz', 'organic', 'seznam'], ['utm', 'search.seznam.cz', 'utm', 'seznam'], ['referral', 'www.bing.com', 'organic', 'bing'],
+    ['referral', 'lm.facebook.com', 'referral', 'facebook'], ['utm', 'ig', 'utm', 'instagram'], ['utm', 'ChatGPT.com', 'utm', 'chatgpt'], ['referral', 'email.seznam.cz', 'referral', 'email.seznam.cz'],
+    ['referral', 'notgoogle.com', 'referral', 'notgoogle.com'], ['referral', 'google.evil-shop.com', 'referral', 'google.evil-shop.com'], ['typein', '(direct)', 'typein', ''], ['', '', '', ''],
+    ['utm', 'jana@example.cz', 'utm', ''], ['utm', '<b>x</b>', 'utm', ''], ['utm', str_repeat('a', 61), 'utm', ''], ['utm', 'letní akce', 'utm', 'letní akce']] as [$type, $utm, $wantType, $wantName]) {
+    check(allstat_woo_visit_source($type, $utm) === [$wantType, $wantName], 'zdroj ' . ($utm !== '' ? mb_strimwidth($utm, 0, 30, '…') : '(prázdný)') . ' → ' . ($wantName !== '' ? $wantName : 'bez názvu'));
+}
+
 echo "Percentil a rozložení\n";
 check(allstat_woo_percentile([], 0.5) === null && allstat_woo_percentile([3, 1, 2], 0.5) === 2.0 && allstat_woo_percentile([1, 2, 3, 4], 0.5) === 2.5, 'medián');
 $baskets = allstat_woo_baskets([100, 900, 1000, 1100, 5000, 20000]);
@@ -279,6 +287,22 @@ try {
     check($val('new_customers', $day(20)) === 1.0 && $val('returning_orders', $day(20)) === 1.0 && $val('cancelled_orders') === 1.0 && $val('failed_orders') === 1.0, 'denní metriky');
     check($val('revenue', $day(15), 'EUR') === 100.0 && $val('revenue', $day(15)) === 0.0 && $val('orders_source', '', 'organic') === 8.0 && $val('orders_source', '', 'unknown') === 1.0, 'jiná měna a zdroj jako dimenze');
 
+    echo "Názvy zdrojů\n";
+    $touch($a2, ['meta_data' => [['id' => 1, 'key' => '_wc_order_attribution_source_type', 'value' => 'referral'], ['id' => 2, 'key' => '_wc_order_attribution_utm_source', 'value' => 'search.seznam.cz']]]);
+    $touch($d2, ['meta_data' => [['id' => 1, 'key' => '_wc_order_attribution_source_type', 'value' => 'utm'], ['id' => 2, 'key' => '_wc_order_attribution_utm_source', 'value' => 'leadhub']]]);
+    $sync();
+    $names = allstat_get_woo_period($pdo, $cid, $start, $end)['source_names'];
+    check(in_array(['type' => 'organic', 'name' => 'seznam', 'orders' => 1], $names, true) && in_array(['type' => 'utm', 'name' => 'leadhub', 'orders' => 1], $names, true) && array_sum(array_column($names, 'orders')) === 8, 'název zdroje u objednávky');
+    // Aktualizace ze starší verze: první běh přečte celou historii znovu, další už ne.
+    $pdo->exec("UPDATE shop_orders SET source_name = '' WHERE connection_id = $cid");
+    allstat_woo_state_put($pdo, $cid, array_diff_key($state(), ['format' => 1]));
+    $calls = [];
+    $sync();
+    check((int) $pdo->query("SELECT COUNT(*) FROM shop_orders WHERE connection_id = $cid AND source_name <> ''")->fetchColumn() === 2 && $state()['format'] === ALLSTAT_WOO_FORMAT, 'po aktualizaci se názvy doplní i u starých objednávek');
+    $calls = [];
+    $sync();
+    check(count($calls) === 1 && !empty($calls[0]['q']['modified_after']), 'podruhé už jen změny');
+
     echo "Pozdní změny přečíslují nákupy\n";
     $touch($a1, ['status' => 'cancelled']);
     $touch($h1, ['billing' => ['email' => 'deleted@site.invalid', 'country' => 'CZ']]);
@@ -298,6 +322,19 @@ try {
     $tiles = array_column($pv['metrics'], null, 'key');
     check(array_keys($tiles) === ['orders', 'revenue', 'average_order', 'new_customers', 'returning_orders', 'returning_share', 'refunds'], 'pořadí dlaždic');
     check(round($tiles['average_order']['total'], 2) === round(7850 / 7, 2) && str_contains($tiles['revenue']['totalLabel'], 'Kč'), 'průměr jen z korunových objednávek: ' . $tiles['average_order']['totalLabel']);
+    // Denní řada: každý den od začátku období do včerejška, den bez objednávky je nula.
+    $byDay = array_combine($pv['periodKeys'], $tiles['orders']['series']);
+    check(array_slice(array_keys($byDay), 0, 30) === array_map($day, range(30, 1)) && $byDay[$day(20)] === 2.0 && $byDay[$day(19)] === 0.0 && $byDay[$day(1)] === 0.0 && array_sum($byDay) === 8.0, 'dny bez objednávky jsou v grafu jako nula');
+    check($tiles['orders']['days'] === 30 && count($tiles['revenue']['series']) === count($byDay), 'pokrytí jsou stažené dny, ne dny s objednávkou');
+    $weeks = allstat_get_provider_view($pdo, 1, $cid, $day(390), $day(40), 'week', 'woocommerce');
+    check(count($weeks['periodKeys']) >= 50 && array_sum(array_column($weeks['metrics'], null, 'key')['orders']['series']) === 0.0, 'období bez objednávky má nuly, ne prázdnou stránku');
+    $before = allstat_get_provider_view($pdo, 1, $cid, $day(450), $day(395), 'day', 'woocommerce');
+    check($before['periodKeys'][0] === $day(400), 'před první objednávkou se nuly nedoplňují');
+    $saved = $state();
+    allstat_woo_state_put($pdo, $cid, ['full' => ['offset' => 0]]);
+    check(allstat_woo_covered_days($pdo, $cid, $start, $end) === null, 'nestažená historie nuly nedostane');
+    allstat_woo_state_put($pdo, $cid, $saved);
+    check(count(allstat_get_woo_months($pdo, $cid, $day(400), $end)) >= 13, 'měsíc bez objednávky je v tabulce');
     check($tiles['returning_share']['total'] === 25.0 && count($tiles['returning_share']['series']) === count($pv['labels']), 'podíl stálých ze všech objednávek');
 
     echo "Zákazníci za celou dobu\n";
@@ -346,7 +383,7 @@ try {
     $payload = ['sections' => [], 'meta' => []];
     allstat_share_section_woocommerce($pdo, 1, $cid, $start, $end, $payload);
     $titles = implode("\n", array_column($payload['sections'], 'title'));
-    foreach (['Srovnání s předchozím obdobím', 'Rozložení objednávek', 'podle měny', 'Odkud objednávky přišly', 'podle země', 'podle stavu', 'Zákazníci za celou historii', 'Kolikrát zákazníci nakoupili', 'podle měsíce prvního nákupu', 'Kontrola měření'] as $needle) {
+    foreach (['Srovnání s předchozím obdobím', 'Rozložení objednávek', 'podle měny', 'Odkud objednávky přišly', 'Konkrétní zdroje', 'podle země', 'podle stavu', 'Zákazníci za celou historii', 'Kolikrát zákazníci nakoupili', 'podle měsíce prvního nákupu', 'Kontrola měření'] as $needle) {
         check(str_contains($titles, $needle), 'sekce: ' . $needle);
     }
     foreach ($payload['sections'] as $s) {
@@ -364,6 +401,13 @@ try {
     $call = allstat_mcp_tool_call($pdo, [], 'query_data', ['website_id' => 1, 'dataset' => 'source_breakdown', 'source_id' => $cid, 'metric_key' => 'revenue', 'start' => $start, 'end' => $end, 'compare' => 'previous']);
     $b = $call['structuredContent'] ?? [];
     check(empty($call['isError']) && ($b['rows'][0]['name'] ?? '') === 'EUR' && !isset($b['totals']) && !isset($b['totals_previous']) && !isset($b['rows'][0]['share_pct']) && str_contains($b['note'] ?? '', 'nesčítejte'), 'rozpad tržeb měny nesčítá: ' . mb_substr((string) json_encode($call, JSON_UNESCAPED_UNICODE), 0, 300));
+
+    $call = allstat_mcp_tool_call($pdo, [], 'query_data', ['website_id' => 1, 'dataset' => 'source_metrics', 'source_id' => $cid, 'filter' => 'orders', 'series' => 'day', 'start' => $start, 'end' => $day(1)]);
+    $rows = array_column($call['structuredContent']['rows'] ?? [], null, 'metric_key');
+    check(empty($call['isError']) && count($rows['orders']['series']) === 30 && !in_array(null, $rows['orders']['series'], true), 'query_data: dny bez objednávky jsou nula');
+    $call = allstat_mcp_tool_call($pdo, [], 'get_source_metrics', ['website_id' => 1, 'source_id' => $cid, 'start' => $start, 'end' => $day(1)]);
+    $json = (string) json_encode($call['structuredContent'] ?? $call, JSON_UNESCAPED_UNICODE);
+    check(empty($call['isError']) && str_contains($json, 'orders_by_source_name') && !str_contains($json, 'coverage_note'), 'konektor netvrdí, že chybí data: ' . mb_substr($json, 0, 120));
 
     echo "Stránka\n";
     require_once __DIR__ . '/../views/_ui.php';

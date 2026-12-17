@@ -19,6 +19,7 @@
  *   vrácení, s DPH a dopravou; jiná měna = dimension), revenue_net (hlavní měna, bez DPH a dopravy), refunds (hlavní měna),
  *   new_customers, returning_orders, new_revenue, returning_revenue (hlavní měna), cancelled_orders, failed_orders,
  *   orders_currency (dimension = měna), orders_source (dimension = typ zdroje návštěvy).
+ *   Den bez objednávky řádek nemá, do grafu ho jako nulu doplní allstat_woo_covered_days.
  */
 
 require_once __DIR__ . '/email.php';
@@ -33,9 +34,28 @@ const ALLSTAT_WOO_FULL_DAYS = 7;
 const ALLSTAT_WOO_OVERLAP = 86400;
 /** O kolik objednávek se stránky překrývají, viz allstat_woo_walk. */
 const ALLSTAT_WOO_PAGE_OVERLAP = 5;
+/** Zvednout, když se z objednávky začne ukládat víc: první běh po aktualizaci pak přečte znovu celou historii. */
+const ALLSTAT_WOO_FORMAT = 2;
 /** Objednávky, které nevznikly nebo ještě nejsou nákupem, se neukládají. */
 const ALLSTAT_WOO_SKIP_STATUSES = ['checkout-draft', 'auto-draft', 'trash', 'draft'];
 const ALLSTAT_WOO_DEFAULT_STATUSES = ['processing', 'completed'];
+/** Známé zdroje návštěv: uložený název => [popisek, podle čeho se pozná, je to vyhledávač]. */
+const ALLSTAT_WOO_SOURCES = [
+    'google' => ['Google', '/^(google|google\.[a-z.]{2,6}|com\.google\.android\.googlequicksearchbox)$/', true],
+    'seznam' => ['Seznam', '/^(seznam|seznam\.cz|search\.seznam\.cz)$/', true],
+    'bing' => ['Bing', '/^([a-z]{2}\.)?bing(\.com)?$/', true],
+    'duckduckgo' => ['DuckDuckGo', '/^duckduckgo(\.com)?$/', true],
+    'yahoo' => ['Yahoo', '/^(yahoo|([a-z]{2}\.)?search\.yahoo\.com)$/', true],
+    'ecosia' => ['Ecosia', '/^ecosia(\.org)?$/', true],
+    'brave' => ['Brave Search', '/^search\.brave\.com$/', true],
+    'centrum' => ['Centrum', '/^search\.centrum\.cz$/', true],
+    'facebook' => ['Facebook', '/^(fb|facebook|([a-z]{1,3}\.)?facebook\.com)$/', false],
+    'instagram' => ['Instagram', '/^(ig|instagram|(l\.)?instagram\.com)$/', false],
+    'youtube' => ['YouTube', '/^(youtube|(m\.)?youtube\.com)$/', false],
+    'chatgpt' => ['ChatGPT', '/^chatgpt(\.com)?$/', false],
+    'leadhub' => ['Leadhub', '/^leadhub$/', false],
+    'ecomail' => ['Ecomail', '/^ecomail$/', false],
+];
 /** Objednávky, které nevznikly v pokladně v prohlížeči, takže je Google Analytics změřit nemůže. */
 const ALLSTAT_WOO_OFFLINE_VIA = ['admin', 'subscription'];
 const ALLSTAT_WOO_DAILY_KEYS = ['orders', 'revenue', 'revenue_net', 'refunds', 'new_customers', 'returning_orders', 'new_revenue', 'returning_revenue',
@@ -245,15 +265,16 @@ function allstat_woo_order_row(array $order, int $connectionId, string $salt): ?
     }
     // Stav „vráceno“ může obchod nastavit i bez záznamu o vrácení peněz.
     $refunded = $status === 'refunded' ? $total : min($refunded, max(0.0, $total));
-    $source = '';
+    $visit = [];
     foreach (is_array($order['meta_data'] ?? null) ? $order['meta_data'] : [] as $meta) {
-        if (($meta['key'] ?? '') === '_wc_order_attribution_source_type' && is_string($meta['value'] ?? null)) {
-            $source = $meta['value'];
+        if (is_string($meta['key'] ?? null) && is_string($meta['value'] ?? null)) {
+            $visit[$meta['key']] = $meta['value'];
         }
     }
     $slug = static fn (string $v, int $len): string => substr((string) preg_replace('/[^a-z0-9_-]/', '', strtolower($v)), 0, $len);
     $currency = strtoupper((string) ($order['currency'] ?? ''));
     $country = strtoupper((string) ($order['billing']['country'] ?? ''));
+    [$sourceType, $sourceName] = allstat_woo_visit_source($slug($visit['_wc_order_attribution_source_type'] ?? '', 20), $visit['_wc_order_attribution_utm_source'] ?? '');
 
     return [
         'order_ref' => allstat_email_order_ref($salt, $connectionId, 'shop|' . $id),
@@ -266,9 +287,31 @@ function allstat_woo_order_row(array $order, int $connectionId, string $salt): ?
         'shipping' => $money($order['shipping_total'] ?? 0),
         'refunded' => $refunded,
         'country' => preg_match('/^[A-Z]{2}$/', $country) === 1 ? $country : '',
-        'source_type' => $slug($source, 20),
+        'source_type' => $sourceType,
+        'source_name' => $sourceName,
         'created_via' => $slug((string) ($order['created_via'] ?? ''), 20),
     ];
+}
+
+/**
+ * Typ a název zdroje návštěvy. WooCommerce pozná jako vyhledávač hlavně Google, ostatní vede jako odkaz z jiného webu,
+ * a stejnou síť pod více adresami (l.facebook.com, m.facebook.com). Název s @ nebo jinými nečekanými znaky se neukládá.
+ *
+ * @return array{0: string, 1: string}
+ */
+function allstat_woo_visit_source(string $type, string $source): array
+{
+    $name = (string) preg_replace('/^www\./', '', mb_strtolower(trim($source), 'UTF-8'));
+    if ($type === 'typein' || $type === 'admin' || preg_match('/^[\p{L}\p{N}][\p{L}\p{N} ._+-]{0,59}$/u', $name) !== 1) {
+        return [$type, ''];
+    }
+    foreach (ALLSTAT_WOO_SOURCES as $key => [, $pattern, $search]) {
+        if (preg_match($pattern, $name) === 1) {
+            return [$search && $type === 'referral' ? 'organic' : $type, $key];
+        }
+    }
+
+    return [$type, $name];
 }
 
 /** Uloží stránku objednávek. seen_at dostane každá, i nezměněná: celá kontrola podle něj pozná smazané. */
@@ -310,6 +353,25 @@ function allstat_woo_history_ready(PDO $pdo, int $connectionId): bool
 }
 
 /**
+ * Část období, za kterou jsou objednávky stažené celé, takže den bez řádku je skutečná nula: od první objednávky
+ * (nejdřív od začátku retence denních metrik) do dne před poslední synchronizací. Null = nic takového.
+ *
+ * @return ?array{0: string, 1: string}
+ */
+function allstat_woo_covered_days(PDO $pdo, int $connectionId, string $start, string $end): ?array
+{
+    $synced = (int) (allstat_woo_state_get($pdo, $connectionId)['synced'] ?? 0);
+    $first = (string) (allstat_fetch_one($pdo, 'SELECT DATE(MIN(ordered_at)) AS d FROM shop_orders WHERE connection_id = ?', [$connectionId])['d'] ?? '');
+    if ($synced <= 0 || $first === '') {
+        return null;
+    }
+    $from = max($start, $first, allstat_email_retention_start($pdo));
+    $to = min($end, (new DateTimeImmutable(date('Y-m-d', $synced)))->modify('-1 day')->format('Y-m-d'));
+
+    return $from <= $to ? [$from, $to] : null;
+}
+
+/**
  * Projde objednávky podle čísla od nejstarší a po každé stránce uloží, kde je. Objednávka smazaná během čtení posune
  * ostatní dopředu, proto se stránky o pár kusů překrývají: když stránka začíná až za poslední přečtenou, něco
  * se mohlo přeskočit a čtení se vrátí. Přeskočená by se jinak při celé kontrole smazala jako neexistující.
@@ -329,7 +391,7 @@ function allstat_woo_walk(PDO $pdo, array $connection, callable $client, string 
         }
         $offset = max(0, (int) $walk['offset']);
         $query = ['per_page' => ALLSTAT_WOO_PER_PAGE, 'offset' => $offset, 'status' => 'any', 'orderby' => 'id', 'order' => 'asc',
-            '_fields' => $fields, 'include_meta' => '_wc_order_attribution_source_type'];
+            '_fields' => $fields, 'include_meta' => '_wc_order_attribution_source_type,_wc_order_attribution_utm_source'];
         if (!empty($walk['modified_after'])) {
             $query += ['modified_after' => $walk['modified_after'], 'dates_are_gmt' => 'true'];
         }
@@ -387,7 +449,7 @@ function allstat_engine_woocommerce(PDO $pdo, array $config, array $connection, 
     $removed = 0;
     $note = '';
     $done = true;
-    $begin = static fn (string $modified = ''): array => ['offset' => 0, 'last_id' => 0, 'started' => time(), 'started_db' => $dbNow()] + ($modified !== '' ? ['modified_after' => $modified] : []);
+    $begin = static fn (string $modified = ''): array => ['offset' => 0, 'last_id' => 0, 'started' => time(), 'started_db' => $dbNow(), 'format' => ALLSTAT_WOO_FORMAT] + ($modified !== '' ? ['modified_after' => $modified] : []);
 
     if (!empty($state['synced'])) {
         // Nedokončené čtení změn pokračuje tam, kde skončilo, se stejným začátkem.
@@ -399,12 +461,13 @@ function allstat_engine_woocommerce(PDO $pdo, array $config, array $connection, 
             $save();
         }
     }
-    if ($done && (empty($state['synced']) || isset($state['full']) || (int) ($state['full_at'] ?? 0) < time() - ALLSTAT_WOO_FULL_DAYS * 86400)) {
+    if ($done && (empty($state['synced']) || isset($state['full']) || (int) ($state['format'] ?? 1) < ALLSTAT_WOO_FORMAT || (int) ($state['full_at'] ?? 0) < time() - ALLSTAT_WOO_FULL_DAYS * 86400)) {
         $state['full'] ??= $begin();
         $done = allstat_woo_walk($pdo, $connection, $client, $salt, $state['full'], $deadline, $save, $seen);
         if ($done) {
             [$removed, $note] = allstat_woo_remove_missing($pdo, $connectionId, (string) $state['full']['started_db']);
             $state['full_at'] = time();
+            $state['format'] = (int) ($state['full']['format'] ?? 1);
             $state['synced'] = max((int) ($state['synced'] ?? 0), (int) $state['full']['started']);
             unset($state['full']);
             $save();
@@ -763,6 +826,9 @@ function allstat_get_woo_period(PDO $pdo, int $connectionId, string $start, stri
     $group = static fn (string $column): array => array_map(static fn (array $r): array => ['key' => (string) $r['k'], 'orders' => (int) $r['n']],
         allstat_fetch_all($pdo, "SELECT $column AS k, COUNT(*) AS n FROM shop_orders WHERE connection_id = ? AND ordered_at BETWEEN ? AND ? AND is_paid = 1 GROUP BY k ORDER BY n DESC, k ASC", $range));
 
+    $names = array_map(static fn (array $r): array => ['type' => (string) $r['source_type'], 'name' => (string) $r['source_name'], 'orders' => (int) $r['n']],
+        allstat_fetch_all($pdo, 'SELECT source_type, source_name, COUNT(*) AS n FROM shop_orders WHERE connection_id = ? AND ordered_at BETWEEN ? AND ? AND is_paid = 1 GROUP BY source_type, source_name ORDER BY n DESC, source_name ASC, source_type ASC', $range));
+
     return [
         'currency' => $main,
         'orders' => array_sum(array_column($currencies, 'orders')),
@@ -773,6 +839,7 @@ function allstat_get_woo_period(PDO $pdo, int $connectionId, string $start, stri
         'refunds' => $refunds,
         'statuses' => $statuses,
         'sources' => $group('source_type'),
+        'source_names' => $names,
         'countries' => $group('country'),
     ];
 }
@@ -821,7 +888,18 @@ function allstat_get_woo_months(PDO $pdo, int $connectionId, string $start, stri
         FROM shop_orders WHERE connection_id = ? AND ordered_at BETWEEN ? AND ? AND is_paid = 1 GROUP BY month ORDER BY month DESC LIMIT 24",
         [...array_fill(0, 3, allstat_woo_currency($pdo, $connectionId)), $connectionId, $start . ' 00:00:00', $end . ' 23:59:59']);
 
-    return array_map(static fn (array $r): array => ['month' => (string) $r['month']] + array_map('floatval', $r), array_reverse($rows));
+    $months = [];
+    foreach ($rows as $r) {
+        $months[(string) $r['month']] = ['month' => (string) $r['month']] + array_map('floatval', $r);
+    }
+    // Měsíc bez objednávky do tabulky patří, jako nula.
+    $covered = allstat_woo_covered_days($pdo, $connectionId, $start, $end);
+    for ($month = $covered !== null ? substr($covered[0], 0, 7) : ''; $covered !== null && $month <= substr($covered[1], 0, 7); $month = (new DateTimeImmutable($month . '-01'))->modify('+1 month')->format('Y-m')) {
+        $months[$month] ??= ['month' => $month, 'orders' => 0.0, 'new_customers' => 0.0, 'returning_orders' => 0.0, 'revenue' => 0.0, 'new_revenue' => 0.0, 'returning_revenue' => 0.0];
+    }
+    ksort($months);
+
+    return array_slice(array_values($months), -24);
 }
 
 /**
@@ -875,6 +953,11 @@ function allstat_woo_source_label(string $type): string
         '' , 'unknown' => t('Nezjištěno'),
         default => $type,
     };
+}
+
+function allstat_woo_source_name_label(string $name): string
+{
+    return ALLSTAT_WOO_SOURCES[$name][0] ?? $name;
 }
 
 function allstat_woo_status_label(string $status): string

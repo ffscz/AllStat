@@ -639,12 +639,15 @@ function allstat_mcp_query_source_metrics(PDO $pdo, array $q): array
         foreach ($byPeriod as $p => $prow) {
             $agg[$p] = $aggregate($prow);
         }
+        // E-shop: den bez objednávky nemá řádek, ale je to skutečná nula.
+        $covered = $pk === 'woocommerce' ? allstat_woo_covered_days($pdo, $cid, $q['start'], $q['end']) : null;
+        $zero = $covered !== null ? allstat_mcp_query_period_keys($covered[0], $covered[1], $q['series']) : [];
         foreach ($seriesKeys as $k) {
-            $rows[$k]['series'] = array_map(static fn (string $p) => isset($agg[$p][$k]) ? allstat_mcp_query_num($agg[$p][$k]['value']) : null, array_keys($periods));
+            $rows[$k]['series'] = array_map(static fn (string $p) => isset($agg[$p][$k]) ? allstat_mcp_query_num($agg[$p][$k]['value']) : (isset($zero[$p]) ? 0 : null), array_keys($periods));
         }
         $result['series_granularity'] = $q['series'];
         $result['series_labels'] = array_values($periods);
-        $result['series_note'] = 'Perioda bez řádku má null (zdroj ten den nic neuložil, není to nula).';
+        $result['series_note'] = $covered !== null ? 'Nula = v tu dobu žádná objednávka. Null = doba před první objednávkou nebo po poslední synchronizaci.' : 'Perioda bez řádku má null (zdroj ten den nic neuložil, není to nula).';
     }
     $result['rows'] = array_values($rows);
 

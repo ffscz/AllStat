@@ -2337,6 +2337,22 @@ function allstat_get_provider_view(PDO $pdo, int $domainId, int $connectionId, s
         }
         $byMetric[(string) $row['metric_key']][$pk] = (float) $row['val'];
     }
+    // E-shop: den bez objednávky nemá řádek, ale je to skutečná nula a v grafu chybět nesmí.
+    $covered = $providerKey === 'woocommerce' ? allstat_woo_covered_days($pdo, $connectionId, $start, $end) : null;
+    if ($covered !== null) {
+        for ($day = new DateTimeImmutable($covered[0]); ($d = $day->format('Y-m-d')) <= $covered[1]; $day = $day->modify('+1 day')) {
+            $pk = allstat_period_key($d, $granularity);
+            $bounds[$pk] = [min($bounds[$pk][0] ?? $d, $d), max($bounds[$pk][1] ?? $d, $d)];
+        }
+        foreach (array_diff(['orders', 'revenue', 'new_customers', 'returning_orders', 'refunds'], array_column($totals, 'metric_key')) as $key) {
+            $totals[] = ['metric_key' => $key, 'total' => 0, 'days' => 0, 'first_day' => '', 'last_day' => ''];
+        }
+        $days = (int) (new DateTimeImmutable($covered[0]))->diff(new DateTimeImmutable($covered[1]))->days + 1;
+        foreach ($totals as &$row) {
+            $row = ['days' => max($days, (int) $row['days']), 'first_day' => $covered[0], 'last_day' => max($covered[1], (string) $row['last_day'])] + $row;
+        }
+        unset($row);
+    }
     ksort($bounds);
     $periods = [];
     foreach ($bounds as $pk => [$ps, $pe]) {
