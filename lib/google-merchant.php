@@ -1119,7 +1119,7 @@ function allstat_gmc_export_products(PDO $pdo, int $connectionId): array
                 ['text', t('Názvy a měna jsou stejné jako ve feedu v Merchant Center. Místní název a měnu ukáže až samostatný feed pro danou zemi.')],
                 ['text', t('Data jsou z posledního stažení z Googlu (Stav ke dni). Počty se můžou den ode dne lišit, protože Google ceny trhu přepočítává.')],
                 ['head', t('Proč u produktu chybí cena trhu')],
-                ['text', t('Prázdné pole znamená, že Google k produktu cenu trhu neposlal. Nejčastější důvody:')],
+                ['text', t('Prázdné pole znamená, že Google k produktu neposlal cenu trhu pro danou zemi ve stejné měně. Nejčastější důvody:')],
                 ['text', t('1. Stejný produkt na Googlu nikdo jiný neprodává, nebo jen málo obchodů. Typicky vlastní značka nebo zboží, které máš v zemi jen ty.')],
                 ['text', t('2. Ve feedu chybí EAN (GTIN), nebo je v něm chyba. Google podle něj pozná stejný produkt v jiných obchodech.')],
                 ['text', t('3. Google má o produktu málo dat. Přesná pravidla nezveřejňuje.')],

@@ -130,7 +130,7 @@ return [
     'Názvy a měna jsou stejné jako ve feedu v Merchant Center. Místní název a měnu ukáže až samostatný feed pro danou zemi.' => 'Names and currency are the same as in the Merchant Center feed. Local names and currency need a separate feed for that country.',
     'Data jsou z posledního stažení z Googlu (Stav ke dni). Počty se můžou den ode dne lišit, protože Google ceny trhu přepočítává.' => 'The data is from the last download from Google (Status as of). Counts can change from day to day because Google recalculates market prices.',
     'Proč u produktu chybí cena trhu' => 'Why a product has no market price',
-    'Prázdné pole znamená, že Google k produktu cenu trhu neposlal. Nejčastější důvody:' => 'An empty field means Google did not send a market price for the product. The most common reasons:',
+    'Prázdné pole znamená, že Google k produktu neposlal cenu trhu pro danou zemi ve stejné měně. Nejčastější důvody:' => 'An empty field means Google did not send a market price for the product in that country and currency. The most common reasons:',
     '1. Stejný produkt na Googlu nikdo jiný neprodává, nebo jen málo obchodů. Typicky vlastní značka nebo zboží, které máš v zemi jen ty.' => '1. No one else, or only a few shops, sells the same product on Google. Typical for your own brand or goods that only you offer in that country.',
     '2. Ve feedu chybí EAN (GTIN), nebo je v něm chyba. Google podle něj pozná stejný produkt v jiných obchodech.' => '2. The EAN (GTIN) is missing from the feed or is wrong. Google uses it to recognize the same product in other shops.',
     '3. Google má o produktu málo dat. Přesná pravidla nezveřejňuje.' => '3. Google has too little data about the product. It does not publish the exact rules.',

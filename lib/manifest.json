@@ -346,8 +346,8 @@
             "h": "2ac9b20bbf36cff797254a240f351ec1eb0b06d7ae8ec8fd4cb7d21f58bf781d"
         },
         "lang/en/merchant.php": {
-            "s": 19037,
-            "h": "1f32f51004a5caaeb7dace7c190885c684c120e1f8456cf98f7f5c13254db222"
+            "s": 19099,
+            "h": "faddfcf49b5b544dea6bc663086fd9f2f3c28d568ebe41eb624e41795ad55552"
         },
         "lang/en/sources.php": {
             "s": 113363,
@@ -390,8 +390,8 @@
             "h": "6c5ce09900077c0ff1ac06930269760a503a932a29ece500ab94f9c37d7fdb51"
         },
         "lang/sk/merchant.php": {
-            "s": 19048,
-            "h": "52b185f6343c51ddfdd5832b4dbc1753015d7f7a486fdcdbcdc644064f4e4067"
+            "s": 19115,
+            "h": "7ed0cf2e19fa0a2c474820772ab319c2e7ee52c83deede66244855ed943df1e6"
         },
         "lang/sk/sources.php": {
             "s": 113393,
@@ -478,8 +478,8 @@
             "h": "12177e5cc2c9719fd0b1eb55df67bced4039c7e517bff133086d312a7addcafa"
         },
         "lib/google-merchant.php": {
-            "s": 76064,
-            "h": "d7466ad0b91b5e8aa2e62a477d0f5c74219ab8b6c8d74cc411ef77604ce81d69"
+            "s": 76097,
+            "h": "c68164b60e7b521bb0e4ad4564f778146b35c27cb24f60e23f7b30377ea65da5"
         },
         "lib/growth.php": {
             "s": 41106,
