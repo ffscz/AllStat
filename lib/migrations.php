@@ -1267,7 +1267,12 @@ function allstat_run_light_maintenance(PDO $pdo): void
     }
     if (allstat_table_exists($pdo, 'gmc_product_prices') && allstat_table_exists($pdo, 'domain_sources')) {
         allstat_batched_delete($pdo, 'DELETE FROM gmc_product_prices WHERE connection_id NOT IN (SELECT id FROM domain_sources)', []);
-        $pdo->exec("DELETE FROM allstat_settings WHERE setting_key LIKE 'gmc.issue\\_%' AND CAST(SUBSTRING_INDEX(setting_key, '.', -1) AS UNSIGNED) NOT IN (SELECT id FROM domain_sources)");
+        try {
+            $pdo->exec("DELETE FROM allstat_settings WHERE setting_key LIKE 'gmc.issue\\_%' AND CAST(SUBSTRING_INDEX(setting_key, '.', -1) AS UNSIGNED) NOT IN (SELECT id FROM domain_sources)");
+        } catch (Throwable $exception) {
+            // Jen úklid: chyba nesmí zastavit migraci, která běží na každé stránce.
+            error_log('AllStat: úklid souhrnů Merchant Center selhal: ' . $exception->getMessage());
+        }
     }
     // Přidělené weby po smazaném uživateli nebo webu (mazání je uklízí samo, tohle je pojistka).
     if (allstat_table_exists($pdo, 'allstat_user_domains')) {
