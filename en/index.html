@@ -120,7 +120,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <div class="brand"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span> AllStat<nav class="lang no-print" aria-label="Language"><a href="../" hreflang="cs" lang="cs">Čeština</a><span aria-current="page" lang="en">English</span></nav></div>
   <h1>Installation guide</h1>
   <p class="lead">AllStat collects the statistics of your website and social networks in one place and stores them in your own database. This guide walks you through installing it on ordinary web hosting, step by step. Allow 30 minutes.</p>
-  <p class="meta"><span>Guide for version 1.6.0</span><a href="https://github.com/ffscz/AllStat/releases/latest">Download AllStat</a><a href="https://github.com/ffscz/AllStat">Source code on GitHub</a><span class="no-print"><button type="button" class="print-btn" data-print>Print or save as PDF</button></span></p>
+  <p class="meta"><span>Guide for version 1.7.0</span><a href="https://github.com/ffscz/AllStat/releases/latest">Download AllStat</a><a href="https://github.com/ffscz/AllStat">Source code on GitHub</a><span class="no-print"><button type="button" class="print-btn" data-print>Print or save as PDF</button></span></p>
   <figure class="tour no-print" id="video">
     <video controls preload="none" playsinline poster="../video/allstat-1.6.0-poster.jpg" width="1920" height="1080">
       <source src="../video/allstat-1.6.0-tour.mp4" type="video/mp4">
@@ -203,6 +203,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
     <tr><td>OpenAI Ads</td><td>performance of ads in ChatGPT</td><td>an Ads Manager API key</td><td>easy</td></tr>
     <tr><td>Bing Webmaster Tools</td><td>clicks, queries and indexing in Bing</td><td>an API key from Bing Webmaster Tools</td><td>easy, about 5 minutes</td></tr>
     <tr><td>Google Business Profile</td><td>business profile views, website clicks, calls, directions</td><td>the same Google project and approved API access</td><td>harder, approval takes days</td></tr>
+    <tr><td>Google Merchant Center</td><td>product clicks, feed health, price vs. market</td><td>the same Google project, registered once in Merchant Center</td><td>medium, about 20 minutes</td></tr>
     <tr><td>Seznam Webmaster</td><td>indexing status</td><td>an API key from reporter.seznam.cz</td><td>easy</td></tr>
   </tbody>
 </table>
@@ -262,7 +263,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 
 <ol class="steps">
   <li><h4>Unpack the package on your computer</h4>
-    <p>Unpack the <code>allstat-1.6.0.zip</code> package (in Windows: right-click, “Extract All…”). This creates an <code>allstat</code> folder.</p></li>
+    <p>Unpack the <code>allstat-1.7.0.zip</code> package (in Windows: right-click, “Extract All…”). This creates an <code>allstat</code> folder.</p></li>
   <li><h4>Connect to your hosting</h4>
     <p>In FileZilla (or another FTP client), enter the host, user, password and port you got from your hosting provider. If your hosting offers an encrypted connection (FTPS or SFTP), choose it.</p></li>
   <li><h4>Open the website folder</h4>
@@ -513,6 +514,18 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <li>Google reports search terms only for whole months, and small numbers only as an upper bound (“fewer than 15”). Daily numbers are delayed by up to 5 days.</li>
 </ul>
 
+<h4 id="google-merchant">Google Merchant Center</h4>
+<ul>
+  <li>The connection reads product clicks and impressions on Google (free listings and ads), clicks on links to your store, the status of products in the feed and, for accounts that get it from Google, the market price. <strong>AllStat only reads from the account</strong>; it never changes products, prices or ads. Google still asks for permission to manage the account when you sign in, because it offers no read-only permission.</li>
+  <li>You use the same Google project and OAuth client as for Google Analytics. In Google Cloud Console, also enable “Merchant API”.</li>
+  <li><strong>The account admin has to register the project in Merchant Center once.</strong> Google has no button for this; it is a&nbsp;single <code>registerGcp</code> call described in <a href="https://developers.google.com/merchant/api/guides/quickstart/registration">Google's guide</a>. AllStat does not do it for you, because it writes to the account. One project can be registered to only one Merchant Center account. Without the registration, the connection test tells you so. After registering, wait about 5&nbsp;minutes.</li>
+  <li>In AllStat, enter the Merchant Center ID (the account number at the top right in Merchant Center), click “Start OAuth”, then “Test connection” and “Download history”.</li>
+  <li>The clicks overlap with Search Console and Google Analytics, so AllStat never adds them up.</li>
+  <li>Google hides impressions below 20 in detailed breakdowns. Total impressions are exact; for countries and individual products AllStat therefore shows only clicks.</li>
+  <li>Feed health is a daily snapshot. It cannot be downloaded retroactively, so the history starts on the day you connect. Products that Google found on your website on its own are listed separately and do not trigger alerts.</li>
+  <li>The “Download XLSX” button saves all your own products with the price, market price and status, with a separate sheet for each feed and country. The market price is Google's average, not the lowest price. Before you change a&nbsp;price because of it, check that Google compares the same product.</li>
+</ul>
+
 <h3 id="reklama">Advertising across platforms</h3>
 <p>Once at least one ad account is connected, the “Switch source” menu offers the <strong>Advertising across platforms</strong> view. It shows all of the website's ad accounts side by side for the selected period: spend, share of spend, impressions, clicks, CTR, CPC, CPM, conversions, CPA and ROAS.</p>
 <ul>
@@ -710,7 +723,7 @@ RewriteRule ^\.well-known/oauth-protected-resource/allstat(?:/mcp)?/?$ /allstat/
     <tr><td><code>get_report</code></td><td>a ready-made analytics report for a website or a single source over a period</td></tr>
     <tr><td><code>get_channel_growth</code></td><td>the monthly trend of each channel’s main metric over 3, 6 or 12 months</td></tr>
     <tr><td><code>get_overview</code></td><td>an overview of a website from Google Analytics 4 and Search Console</td></tr>
-    <tr><td><code>get_source_metrics</code></td><td>metrics of one source: social networks, ads, YouTube, Clarity, Bing Webmaster, Google Business Profile, Seznam Webmaster, email marketing (Leadhub, Ecomail)</td></tr>
+    <tr><td><code>get_source_metrics</code></td><td>metrics of one source: social networks, ads, YouTube, Clarity, Bing Webmaster, Google Business Profile, Google Merchant Center, Seznam Webmaster, email marketing (Leadhub, Ecomail)</td></tr>
     <tr><td><code>get_top_content</code></td><td>the best posts and videos over a period</td></tr>
     <tr><td><code>get_search_queries</code></td><td>queries and pages from Google search</td></tr>
     <tr><td><code>get_funnel</code></td><td>a website’s funnels: steps, drop-off between them and a breakdown by channel, source or campaign</td></tr>
@@ -919,7 +932,7 @@ location ~ ^/allstat/(lib|views|docs|tests|_update)/ { deny all; }</code></pre>
 <table>
   <thead><tr><th>Item</th><th>Value</th></tr></thead>
   <tbody>
-    <tr><td>Package version</td><td>1.6.0</td></tr>
+    <tr><td>Package version</td><td>1.7.0</td></tr>
     <tr><td>License</td><td>GNU GPL version 3 (the <code>LICENSE</code> file), source code and updates at github.com/ffscz/AllStat</td></tr>
     <tr><td>Application language</td><td>Czech, Slovak and English</td></tr>
     <tr><td>Server requirements</td><td>PHP 8.1 or newer (8.3 recommended), MySQL 5.7.8 or newer or MariaDB 10.3 or newer, Apache or LiteSpeed (nginx with custom rules, see chapter 10)</td></tr>
@@ -956,7 +969,7 @@ location ~ ^/allstat/(lib|views|docs|tests|_update)/ { deny all; }</code></pre>
 </main>
 
 <footer>
-  AllStat installation guide, version 1.6.0. The screenshots show sample data.
+  AllStat installation guide, version 1.7.0. The screenshots show sample data.
 </footer>
 
 </div>
