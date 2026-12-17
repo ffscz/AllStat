@@ -74,6 +74,21 @@ foreach ($providerOptions as $opt) {
 if (!$selectedProvider || empty($selectedProvider['generic'])) { $selectedProvider = null; $viewSourceId = 0; }
 $isGenericView = $selectedProvider !== null;
 
+// Stažení všech produktů z Merchant Center (?source_id=N&download=products). Napojení už prošlo kontrolou přístupu výše.
+if (($_GET['download'] ?? '') === 'products' && ($selectedProvider['provider_key'] ?? '') === 'google_merchant') {
+    session_write_close(); // ostatní stránky téhož uživatele na soubor nečekají
+    try {
+        [$xlsxFile, $xlsxSize] = allstat_gmc_export_products($pdo, $viewSourceId);
+    } catch (Throwable $e) {
+        error_log('AllStat export produktů: ' . $e->getMessage());
+        http_response_code(500);
+        header('Content-Type: text/plain; charset=utf-8');
+        exit(t('Soubor se nepodařilo vytvořit. Zkus to znovu.'));
+    }
+    allstat_xlsx_send($xlsxFile, $xlsxSize, 'allstat-produkty-' . preg_replace('#^(https?://)?(www\.)?#i', '', (string) ($data['domain']['url'] ?? '')) . '-' . date('Y-m-d') . '.xlsx');
+    exit;
+}
+
 // Úvodní pohled = Růst kanálů (návrh „Přehled růstu kanálů", 29. 9. 2026). Klasický přehled GA4 + GSC je
 // ?view=overview; staré odkazy a záložky s obdobím (start/end bez view) nebo se source_id vedou dál na něj.
 $requestedView = (string) ($_GET['view'] ?? '');
@@ -242,7 +257,8 @@ if ($isGenericView) {
             'products' => allstat_get_gmc_top_products($pdo, $viewSourceId, $start, $end, 20),
             'feed' => allstat_get_gmc_feed($pdo, $viewSourceId, $end),
             'expiring' => allstat_get_gmc_expiring($pdo, $viewSourceId, 20),
-            'prices' => allstat_get_gmc_price_comparison($pdo, $viewSourceId, 10),
+            'prices' => allstat_get_gmc_price_comparison($pdo, $viewSourceId, 10, ($_GET['prices'] ?? '') === 'below'),
+            'pricesBelow' => ($_GET['prices'] ?? '') === 'below',
         ];
         $pv = allstat_get_provider_view($pdo, (int) $domainId, $viewSourceId, $start, $end, $granularity, 'google_merchant');
         $providerPayload = [

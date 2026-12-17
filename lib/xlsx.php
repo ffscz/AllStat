@@ -1,0 +1,159 @@
+<?php
+
+/**
+ * Jednoduchý XLSX soubor o jednom listu: tučné záhlaví, ukotvený první řádek, zapnutý filtr a formáty čísel.
+ *
+ * Nepotřebuje rozšíření zip. List se komprimuje a zapisuje po řádcích (nad 8 MB na disk), takže spotřeba paměti
+ * neroste s počtem řádků. Texty jsou vždy textové buňky, nikdy vzorce: název „=1+1“ Excel nespočítá.
+ */
+
+/** Nejvíc řádků, které Excel na jednom listu otevře (včetně záhlaví). */
+const ALLSTAT_XLSX_MAX_ROWS = 1048576;
+/** Typ sloupce => číslo stylu v xl/styles.xml. 1 je záhlaví. */
+const ALLSTAT_XLSX_STYLES = ['text' => 0, 'money' => 2, 'diff' => 3, 'percent' => 4, 'date' => 5];
+
+function allstat_xlsx_text(string $text): string
+{
+    // ENT_SUBSTITUTE opraví neplatné UTF-8; zbylé řídicí znaky XML nedovoluje vůbec a Excel by soubor odmítl.
+    return preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x{FFFE}\x{FFFF}]/u', '', htmlspecialchars($text, ENT_XML1 | ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')) ?? '';
+}
+
+/** Jedna buňka; null a prázdný text = prázdná buňka. Procenta se předávají jako podíl (0,25 = 25 %), datum jako Y-m-d. */
+function allstat_xlsx_cell(string $ref, mixed $value, string $type): string
+{
+    if ($value === null || $value === '') {
+        return '';
+    }
+    if ($type === 'text') {
+        return '<c r="' . $ref . '" t="inlineStr"><is><t xml:space="preserve">' . allstat_xlsx_text((string) $value) . '</t></is></c>';
+    }
+    if ($type === 'date') {
+        $day = DateTimeImmutable::createFromFormat('!Y-m-d', (string) $value, new DateTimeZone('UTC'));
+        if ($day === false) { return ''; }
+        $value = intdiv($day->getTimestamp(), 86400) + 25569; // 25569 = 1. 1. 1970 v číslování Excelu
+    }
+
+    // json_encode píše vždy desetinnou tečku a nejkratší přesný zápis.
+    return '<c r="' . $ref . '" s="' . ALLSTAT_XLSX_STYLES[$type] . '"><v>' . json_encode(is_int($value) ? $value : (float) $value) . '</v></c>';
+}
+
+/**
+ * Sestaví soubor do dočasného úložiště.
+ *
+ * @param list<array{label: string, width: int, type: string}> $columns nejvýš 26 sloupců (A až Z)
+ * @param iterable<list<mixed>> $rows hodnoty ve stejném pořadí jako sloupce
+ * @return array{0: resource, 1: int, 2: int} úložiště převinuté na začátek, velikost v bajtech, počet řádků bez záhlaví
+ */
+function allstat_xlsx_build(string $sheetName, array $columns, iterable $rows): array
+{
+    $file = fopen('php://temp/maxmemory:8388608', 'w+b');
+    if ($file === false || $columns === [] || count($columns) > 26) {
+        throw new RuntimeException('XLSX: nejde otevřít dočasné úložiště, nebo nesedí počet sloupců.');
+    }
+    $deflate = function_exists('deflate_init'); // bez zlib se soubor uloží nekomprimovaný
+    $method = $deflate ? 8 : 0;
+    $now = getdate();
+    $dos = pack('vv', ($now['hours'] << 11) | ($now['minutes'] << 5) | intdiv($now['seconds'], 2), (($now['year'] - 1980) << 9) | ($now['mon'] << 5) | $now['mday']);
+    $offset = 0;
+    $directory = '';
+    $entries = 0;
+    $write = static function (string $bytes) use ($file, &$offset): void {
+        if ($bytes !== '' && fwrite($file, $bytes) !== strlen($bytes)) {
+            throw new RuntimeException('XLSX: nejde zapsat do dočasného úložiště.');
+        }
+        $offset += strlen($bytes);
+    };
+    /** Soubor v archivu: $produce dostane funkci na zápis částí. Velikosti a součet se do hlavičky doplní až nakonec. */
+    $entry = static function (string $name, callable $produce) use ($file, $write, $deflate, $method, $dos, &$offset, &$directory, &$entries): void {
+        $start = $offset;
+        $write("PK\x03\x04" . pack('vvv', 20, 0x0800, $method) . $dos . pack('VVVvv', 0, 0, 0, strlen($name), 0) . $name);
+        $dataStart = $offset;
+        $size = 0;
+        $hash = hash_init('crc32b');
+        $context = $deflate ? deflate_init(ZLIB_ENCODING_RAW, ['level' => 6]) : null;
+        $produce(static function (string $part) use ($write, $context, $hash, &$size): void {
+            $size += strlen($part);
+            hash_update($hash, $part);
+            $write($context !== null ? (string) deflate_add($context, $part, ZLIB_NO_FLUSH) : $part);
+        });
+        if ($context !== null) { $write((string) deflate_add($context, '', ZLIB_FINISH)); }
+        $sums = pack('VVV', hexdec(hash_final($hash)), $offset - $dataStart, $size);
+        fseek($file, $start + 14);
+        fwrite($file, $sums);
+        fseek($file, 0, SEEK_END);
+        $directory .= "PK\x01\x02" . pack('vvvv', 20, 20, 0x0800, $method) . $dos . $sums . pack('vvvvvVV', strlen($name), 0, 0, 0, 0, 0, $start) . $name;
+        $entries++;
+    };
+    $xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' . "\n";
+    $main = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+    $office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+    $package = 'http://schemas.openxmlformats.org/package/2006';
+    $type = 'application/vnd.openxmlformats-officedocument.spreadsheetml.';
+    // Název listu: Excel nedovolí [ ] : * ? / \ ani víc než 31 znaků.
+    $sheetName = mb_substr(trim(preg_replace('#[\[\]:*?/\\\\\']#u', ' ', $sheetName) ?? ''), 0, 31) ?: 'List1';
+
+    $static = [
+        '[Content_Types].xml' => '<Types xmlns="' . $package . '/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
+            . '<Override PartName="/xl/workbook.xml" ContentType="' . $type . 'sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="' . $type . 'worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="' . $type . 'styles+xml"/></Types>',
+        '_rels/.rels' => '<Relationships xmlns="' . $package . '/relationships"><Relationship Id="rId1" Type="' . $office . '/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+        'xl/workbook.xml' => '<workbook xmlns="' . $main . '" xmlns:r="' . $office . '"><sheets><sheet name="' . allstat_xlsx_text($sheetName) . '" sheetId="1" r:id="rId1"/></sheets></workbook>',
+        'xl/_rels/workbook.xml.rels' => '<Relationships xmlns="' . $package . '/relationships"><Relationship Id="rId1" Type="' . $office . '/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="' . $office . '/styles" Target="styles.xml"/></Relationships>',
+        'xl/styles.xml' => '<styleSheet xmlns="' . $main . '"><numFmts count="2"><numFmt numFmtId="164" formatCode="+#,##0.00;-#,##0.00;0.00"/><numFmt numFmtId="165" formatCode="+0.0%;-0.0%;0.0%"/></numFmts>'
+            . '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
+            . '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            . '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+            . implode('', array_map(static fn (int $format): string => '<xf numFmtId="' . $format . '" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>', [4, 164, 165, 14]))
+            . '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+    ];
+    foreach ($static as $name => $content) {
+        $entry($name, static fn (callable $put) => $put($xml . $content));
+    }
+
+    $count = 0;
+    $entry('xl/worksheets/sheet1.xml', static function (callable $put) use ($xml, $main, $columns, $rows, &$count): void {
+        $letters = range('A', 'Z');
+        $widths = '';
+        $head = '';
+        foreach ($columns as $i => $column) {
+            $widths .= '<col min="' . ($i + 1) . '" max="' . ($i + 1) . '" width="' . $column['width'] . '" customWidth="1"/>';
+            $head .= '<c r="' . $letters[$i] . '1" s="1" t="inlineStr"><is><t>' . allstat_xlsx_text($column['label']) . '</t></is></c>';
+        }
+        $put($xml . '<worksheet xmlns="' . $main . '"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>' . $widths . '</cols><sheetData><row r="1">' . $head . '</row>');
+        $buffer = '';
+        foreach ($rows as $row) {
+            $line = ++$count + 1;
+            if ($line > ALLSTAT_XLSX_MAX_ROWS) {
+                throw new RuntimeException('XLSX: řádků je víc, než Excel na jednom listu otevře.');
+            }
+            $buffer .= '<row r="' . $line . '">';
+            foreach ($columns as $i => $column) {
+                $buffer .= allstat_xlsx_cell($letters[$i] . $line, $row[$i] ?? null, $column['type']);
+            }
+            $buffer .= '</row>';
+            if (strlen($buffer) > 65536) { $put($buffer); $buffer = ''; }
+        }
+        $put($buffer . '</sheetData><autoFilter ref="A1:' . $letters[count($columns) - 1] . ($count + 1) . '"/></worksheet>');
+    });
+
+    $directoryStart = $offset;
+    $write($directory);
+    $write("PK\x05\x06" . pack('vvvvVVv', 0, 0, $entries, $entries, strlen($directory), $directoryStart, 0));
+    rewind($file);
+
+    return [$file, $offset, $count];
+}
+
+/** Pošle sestavený soubor ke stažení. Nic dalšího se po něm už vypsat nesmí. @param resource $file */
+function allstat_xlsx_send($file, int $size, string $filename): void
+{
+    while (ob_get_level() > 0) { ob_end_clean(); }
+    @ini_set('zlib.output_compression', '0'); // jinak by nesedělo Content-Length
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="' . (preg_replace('/[^A-Za-z0-9._-]+/', '-', $filename) ?? 'allstat.xlsx') . '"');
+    header('Content-Length: ' . $size);
+    header('Cache-Control: private, no-store');
+    header('X-Content-Type-Options: nosniff');
+    fpassthru($file);
+    fclose($file);
+}

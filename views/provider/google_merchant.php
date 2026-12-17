@@ -26,6 +26,9 @@ $gmcMeters = static function (array $rows, callable $label) use ($gmcNum, $gmcPc
         'noteHtml' => $r['impressions'] === null ? '' : $gmcText(t('{impressions} zobrazení, CTR {ctr}', ['impressions' => $gmcNum($r['impressions']), 'ctr' => $gmcPct($r['ctr'])])),
     ], $rows, $widths);
 };
+// Odkaz na stejný pohled s jiným parametrem; null parametr odebere.
+$gmcUrl = static fn (array $extra, string $anchor = ''): string => '?' . http_build_query(array_filter(array_merge(array_filter($_GET, 'is_scalar'), $extra), static fn ($v): bool => $v !== null && $v !== '')) . $anchor;
+$gmcDownload = '<a class="btn btn-secondary btn-sm" href="' . h($gmcUrl(['download' => 'products'])) . '" title="' . h(t('Všechny vlastní produkty s cenou, cenou trhu a stavem')) . '">' . allstat_icon('download', 'icon-sm') . '<span>' . h(t('Stáhnout XLSX')) . '</span></a>';
 $gmcFeed = $gmc['feed'];
 $gmcHasConversions = array_filter($gmc['products'], static fn (array $p): bool => $p['conversions'] > 0 || $p['conversion_value'] > 0) !== [];
 $gmcOtherValues = array_slice($gmc['values'], 1, null, true);
@@ -84,7 +87,8 @@ $gmcIssueTable = static function (array $issues) use ($gmcNum, $gmcTone): string
 <?php if ($gmcFeed !== null): $own = $gmcFeed['own']; $found = $gmcFeed['found']; ?>
 <section class="card card-clip">
     <?= allstat_ui_card_head(t('Zdraví feedu'), t('stav k {date}', ['date' => allstat_date_label($gmcFeed['date'])]),
-        $gmcText($gmcFeed['sourceKnown'] ? t('Produkty z tvých zdrojů dat. Produkty, které Google našel na webu sám, jsou zvlášť níže.') : t('Google tentokrát neřekl, ze kterého zdroje nové produkty jsou, takže tu mohou být i ty, které našel sám.'))) ?>
+        $gmcText($gmcFeed['sourceKnown'] ? t('Produkty z tvých zdrojů dat. Produkty, které Google našel na webu sám, jsou zvlášť níže.') : t('Google tentokrát neřekl, ze kterého zdroje nové produkty jsou, takže tu mohou být i ty, které našel sám.')),
+        $gmc['prices'] === null && ($own['total'] ?? 0) > 0 ? $gmcDownload : '') ?>
     <div class="card-body">
         <div class="stats">
             <?= $gmcStat(t('Produktů celkem'), $gmcNum($own['total'] ?? 0)) ?>
@@ -132,8 +136,9 @@ $gmcIssueTable = static function (array $issues) use ($gmcNum, $gmcTone): string
 <?php endif; ?>
 
 <?php if ($gmc['prices'] !== null): ?>
-<section class="card card-clip">
-    <?= allstat_ui_card_head(t('Cena proti trhu'), '', $gmcText(t('Srovnání s cenou, za kterou stejný produkt nabízejí ostatní obchody na Googlu ve stejné zemi. Porovnatelných produktů: {products}, dražší než trh {above}, levnější {below}.', ['products' => $gmcNum($gmc['prices']['products']), 'above' => $gmcNum($gmc['prices']['above']), 'below' => $gmcNum($gmc['prices']['below'])]))) ?>
+<section class="card card-clip" id="cena-trhu">
+    <?= allstat_ui_card_head(t('Cena proti trhu'), $gmc['pricesBelow'] ? t('nejvíc pod cenou trhu') : t('nejvíc nad cenou trhu'), $gmcText((string) preg_replace('/ (?=\d)/u', "\u{00A0}", t('Srovnání s cenou, za kterou stejný produkt nabízejí ostatní obchody na Googlu ve stejné zemi. Porovnatelných produktů: {products}, dražší než trh {above}, levnější {below}.', ['products' => $gmcNum($gmc['prices']['products']), 'above' => $gmcNum($gmc['prices']['above']), 'below' => $gmcNum($gmc['prices']['below'])]))),
+        '<div class="row-end"><a class="btn-ghost btn-sm" href="' . h($gmcUrl(['prices' => $gmc['pricesBelow'] ? null : 'below'], '#cena-trhu')) . '">' . h($gmc['pricesBelow'] ? t('Ukázat nejdražší') : t('Ukázat nejlevnější')) . '</a>' . $gmcDownload . '</div>') ?>
     <div class="table-wrap">
         <table class="table">
             <thead><tr><th scope="col"><?= h(t('Produkt')) ?></th><th class="col-num" scope="col"><?= h(t('Trh')) ?></th><th class="col-md" scope="col"><?= h(t('Tvoje cena')) ?></th><th class="col-md" scope="col"><?= h(t('Cena trhu')) ?></th><th class="col-num" scope="col"><?= h(t('Rozdíl')) ?></th></tr></thead>

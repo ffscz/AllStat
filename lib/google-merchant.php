@@ -937,6 +937,51 @@ function allstat_get_gmc_expiring(PDO $pdo, int $connectionId, int $limit = 20):
     }
 }
 
+/**
+ * Všechny vlastní produkty z posledního snímku jako XLSX (lib/xlsx.php). Nahoře ty s cenou trhu od nejdražších proti ní,
+ * pod nimi ostatní podle názvu. Google se na nic neptá, čte se jen uložený stav.
+ *
+ * @return array{0: resource, 1: int, 2: int} úložiště, velikost v bajtech, počet produktů
+ */
+function allstat_gmc_export_products(PDO $pdo, int $connectionId): array
+{
+    require_once __DIR__ . '/xlsx.php';
+    $columns = [
+        ['label' => t('Produkt'), 'width' => 60, 'type' => 'text'],
+        ['label' => t('ID produktu'), 'width' => 18, 'type' => 'text'],
+        ['label' => t('Trh'), 'width' => 8, 'type' => 'text'],
+        ['label' => t('Jazyk'), 'width' => 8, 'type' => 'text'],
+        ['label' => t('Stav'), 'width' => 18, 'type' => 'text'],
+        ['label' => t('Dostupnost'), 'width' => 16, 'type' => 'text'],
+        ['label' => t('Tvoje cena'), 'width' => 14, 'type' => 'money'],
+        ['label' => t('Cena trhu'), 'width' => 14, 'type' => 'money'],
+        ['label' => t('Rozdíl'), 'width' => 14, 'type' => 'diff'],
+        ['label' => t('Rozdíl v %'), 'width' => 12, 'type' => 'percent'],
+        ['label' => t('Měna'), 'width' => 8, 'type' => 'text'],
+        ['label' => t('Vyprší'), 'width' => 12, 'type' => 'date'],
+        ['label' => t('Stav ke dni'), 'width' => 12, 'type' => 'date'],
+    ];
+    $statement = $pdo->prepare("SELECT title, offer_id, feed_label, language, status, availability, price, benchmark_price, currency, expires_on, checked_on
+        FROM gmc_products WHERE connection_id = ? AND source_kind <> 'found'
+        ORDER BY (benchmark_price > 0 AND price > 0) DESC, IF(benchmark_price > 0 AND price > 0, price / benchmark_price, 0) DESC, title ASC, product_key ASC");
+    $statement->execute([$connectionId]);
+    $rows = (static function () use ($statement): Generator {
+        while (($r = $statement->fetch(PDO::FETCH_ASSOC)) !== false) {
+            $price = $r['price'] !== null ? (float) $r['price'] : null;
+            $market = (float) $r['benchmark_price'] > 0 ? (float) $r['benchmark_price'] : null;
+            $comparable = $market !== null && $price > 0;
+            yield [
+                (string) $r['title'] !== '' ? $r['title'] : $r['offer_id'], $r['offer_id'], $r['feed_label'], $r['language'],
+                allstat_gmc_status_label((string) $r['status']), t(allstat_gmc_availability_label((string) $r['availability'])),
+                $price, $market, $comparable ? round($price - $market, 2) : null, $comparable ? round($price / $market - 1, 4) : null,
+                $r['currency'], $r['expires_on'], $r['checked_on'],
+            ];
+        }
+    })();
+
+    return allstat_xlsx_build(t('Produkty'), $columns, $rows);
+}
+
 /** Vlastní produkty, které nejsou čistě schválené nebo mají problém, s celým seznamem problémů. Neschválené první. */
 function allstat_get_gmc_problem_products(PDO $pdo, int $connectionId, int $limit = 200): array
 {
