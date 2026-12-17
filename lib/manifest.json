@@ -1,5 +1,5 @@
 {
-    "version": "1.6.0",
+    "version": "1.7.0",
     "files": {
         "LICENSE": {
             "s": 35823,
@@ -711,7 +711,7 @@
         },
         "lib/version.php": {
             "s": 542,
-            "h": "6415d19f381f095b0214daf9673e41d96ab60f0e14af6443731c267daae60ff7"
+            "h": "26dbed5b79c0afc9daa78a3f74591feea385ec53147ec28fdaff066a00159e09"
         },
         "lib/xlsx.php": {
             "s": 14873,

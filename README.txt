@@ -46,18 +46,28 @@ Je vždy pro nejnovější verzi a jde vytisknout nebo uložit jako PDF. Tento s
 po instalaci ze serveru smazat.
 
 
-Změny v další verzi
--------------------
- * Nový zdroj Google Merchant Center: kliknutí a zobrazení produktů na Googlu po dnech (neplacené
-   záznamy i reklamy, podle země a produktu) a kliknutí na odkazy e-shopu. AllStat z účtu jen čte.
- * Merchant Center, zdraví feedu: denní snímek schválených, omezených a neschválených produktů,
-   nejčastější problémy a produkty, které brzy vyprší. Produkty, které Google našel na webu sám,
-   jsou zvlášť. Cena proti trhu se ukáže, když na ni má účet nárok.
- * Upozornění: přibyly neschválené produkty a produkty, které brzy vyprší.
- * Merchant Center je i v Přehledu, v cílech, v reportu pro AI a v připojení AI. Kliknutí se
-   překrývají se Search Console a GA4, proto se nikde nesčítají.
- * Před prvním použitím musí správce účtu jednou zaregistrovat projekt Google Cloud v Merchant
-   Center, postup je v návodu u napojení.
+Změny ve verzi 1.7.0
+--------------------
+ * Nové: zdroj Google Merchant Center. Kliknutí a zobrazení produktů na Googlu po dnech
+   (neplacené záznamy i reklamy), kliknutí podle země a produktu a kliknutí na odkazy
+   e-shopu. AllStat z účtu jen čte, produkty, ceny ani reklamy nemění.
+ * Merchant Center, zdraví feedu: denní snímek schválených, omezených a neschválených
+   produktů a produkty, které brzy vyprší. Každý problém má vysvětlení: co je špatně,
+   proč, čeho se týká a jak ho opravit. Produkty, které Google našel na webu sám, jsou
+   zvlášť.
+ * Merchant Center, cena proti trhu: nejdražší a nejlevnější produkty proti průměrné
+   ceně trhu. Ukáže se, když ceny trhu Google účtu dává.
+ * Merchant Center, stažení do XLSX: všechny vlastní produkty s cenou, cenou trhu
+   a stavem, každý feed a země na vlastním listu, se souhrnem a vysvětlivkami. Zvlášť jde
+   stáhnout seznam produktů, které Google našel sám.
+ * Upozornění: přibyly neschválené produkty, produkty, které brzy vyprší, a feed, jehož
+   stav se nedaří stáhnout.
+ * Merchant Center je i v Přehledu, v cílech, v reportu Analyzovat s AI a v AI konektoru
+   (MCP). Kliknutí se překrývají se Search Console a GA4, proto se nikde nesčítají.
+ * Před prvním použitím musí správce účtu jednou zaregistrovat projekt Google Cloud
+   v Merchant Center. Postup je v návodu v kapitole Google Merchant Center.
+ * Přehled: poznámka na kartě metriky už nekončí osamoceným slovem na posledním řádku.
+ * Databáze: 3 nové tabulky pro Merchant Center, vytvoří se samy po aktualizaci.
 
 
 Změny ve verzi 1.6.0
