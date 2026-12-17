@@ -601,7 +601,23 @@ function allstat_mcp_query_source_metrics(PDO $pdo, array $q): array
         return $out;
     };
 
-    $current = $aggregate($read($q['start'], $q['end'], null));
+    // E-shop: den bez objednávky nemá řádek, ale je to skutečná nula. Platí jen pro stažené dny, viz allstat_woo_covered_days.
+    $fill = static function (array $out, ?array $covered) use ($q): array {
+        if ($covered === null) {
+            return $out;
+        }
+        foreach (['orders', 'revenue', 'new_customers', 'returning_orders', 'refunds'] as $k) {
+            if ($q['filter'] === '' || mb_stripos($k, $q['filter']) !== false) {
+                $out[$k] ??= ['value' => 0, 'aggregation' => 'sum', 'days_with_data' => 0, 'first_day' => '', 'last_day' => ''];
+            }
+        }
+        $last = max([$covered[1], ...array_column($out, 'last_day')]);
+        $days = (int) (new DateTimeImmutable($covered[0]))->diff(new DateTimeImmutable($last))->days + 1;
+
+        return array_map(static fn (array $x): array => ['days_with_data' => $days, 'first_day' => $covered[0], 'last_day' => $last] + $x, $out);
+    };
+    $covered = $pk === 'woocommerce' ? allstat_woo_covered_days($pdo, $cid, $q['start'], $q['end']) : null;
+    $current = $fill($aggregate($read($q['start'], $q['end'], null)), $covered);
     $rows = [];
     foreach ($current as $k => $x) {
         $rows[$k] = ['metric_key' => $k, 'label' => (string) ($meta[$k]['label'] ?? $k), 'value' => allstat_mcp_query_num($x['value'])] + $x;
@@ -616,7 +632,7 @@ function allstat_mcp_query_source_metrics(PDO $pdo, array $q): array
     $keys = array_keys($rows);
 
     if ($q['compare_range'] !== null && $keys) {
-        $prev = $aggregate($read($q['compare_range'][0], $q['compare_range'][1], $keys));
+        $prev = $fill($aggregate($read($q['compare_range'][0], $q['compare_range'][1], $keys)), $pk === 'woocommerce' ? allstat_woo_covered_days($pdo, $cid, ...$q['compare_range']) : null);
         foreach ($rows as $k => &$row) {
             $row['previous'] = isset($prev[$k]) ? allstat_mcp_query_num($prev[$k]['value']) : null;
             $row['change_pct'] = allstat_mcp_query_change($row['value'], $row['previous']);
@@ -639,8 +655,6 @@ function allstat_mcp_query_source_metrics(PDO $pdo, array $q): array
         foreach ($byPeriod as $p => $prow) {
             $agg[$p] = $aggregate($prow);
         }
-        // E-shop: den bez objednávky nemá řádek, ale je to skutečná nula.
-        $covered = $pk === 'woocommerce' ? allstat_woo_covered_days($pdo, $cid, $q['start'], $q['end']) : null;
         $zero = $covered !== null ? allstat_mcp_query_period_keys($covered[0], $covered[1], $q['series']) : [];
         foreach ($seriesKeys as $k) {
             $rows[$k]['series'] = array_map(static fn (string $p) => isset($agg[$p][$k]) ? allstat_mcp_query_num($agg[$p][$k]['value']) : (isset($zero[$p]) ? 0 : null), array_keys($periods));

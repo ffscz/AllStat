@@ -41,14 +41,14 @@ const ALLSTAT_WOO_SKIP_STATUSES = ['checkout-draft', 'auto-draft', 'trash', 'dra
 const ALLSTAT_WOO_DEFAULT_STATUSES = ['processing', 'completed'];
 /** Známé zdroje návštěv: uložený název => [popisek, podle čeho se pozná, je to vyhledávač]. */
 const ALLSTAT_WOO_SOURCES = [
-    'google' => ['Google', '/^(google|google\.[a-z.]{2,6}|com\.google\.android\.googlequicksearchbox)$/', true],
+    'google' => ['Google', '/^(google|google\.(com|[a-z]{2}|com?\.[a-z]{2})|com\.google\.android\.googlequicksearchbox)$/', true],
     'seznam' => ['Seznam', '/^(seznam|seznam\.cz|search\.seznam\.cz)$/', true],
     'bing' => ['Bing', '/^([a-z]{2}\.)?bing(\.com)?$/', true],
     'duckduckgo' => ['DuckDuckGo', '/^duckduckgo(\.com)?$/', true],
-    'yahoo' => ['Yahoo', '/^(yahoo|([a-z]{2}\.)?search\.yahoo\.com)$/', true],
+    'yahoo' => ['Yahoo', '/^(yahoo|([a-z]{1,2}\.)*search\.yahoo\.com)$/', true],
     'ecosia' => ['Ecosia', '/^ecosia(\.org)?$/', true],
-    'brave' => ['Brave Search', '/^search\.brave\.com$/', true],
-    'centrum' => ['Centrum', '/^search\.centrum\.cz$/', true],
+    'brave' => ['Brave Search', '/^(brave|search\.brave\.com)$/', true],
+    'centrum' => ['Centrum', '/^(centrum|search\.centrum\.cz)$/', true],
     'facebook' => ['Facebook', '/^(fb|facebook|([a-z]{1,3}\.)?facebook\.com)$/', false],
     'instagram' => ['Instagram', '/^(ig|instagram|(l\.)?instagram\.com)$/', false],
     'youtube' => ['YouTube', '/^(youtube|(m\.)?youtube\.com)$/', false],
@@ -295,20 +295,28 @@ function allstat_woo_order_row(array $order, int $connectionId, string $salt): ?
 
 /**
  * Typ a název zdroje návštěvy. WooCommerce pozná jako vyhledávač hlavně Google, ostatní vede jako odkaz z jiného webu,
- * a stejnou síť pod více adresami (l.facebook.com, m.facebook.com). Název s @ nebo jinými nečekanými znaky se neukládá.
+ * a stejnou síť pod více adresami (l.facebook.com, m.facebook.com).
+ *
+ * utm_source si do adresy může napsat kdokoli a některé nástroje do ní dávají i údaje o příjemci. Ukládá se proto jen
+ * doména nebo krátký kód bez mezer, nikdy e-mail, delší číslo (telefon) ani token. Viz i allstat_get_woo_period.
  *
  * @return array{0: string, 1: string}
  */
 function allstat_woo_visit_source(string $type, string $source): array
 {
     $name = (string) preg_replace('/^www\./', '', mb_strtolower(trim($source), 'UTF-8'));
-    if ($type === 'typein' || $type === 'admin' || preg_match('/^[\p{L}\p{N}][\p{L}\p{N} ._+-]{0,59}$/u', $name) !== 1) {
+    if ($type === 'typein' || $type === 'admin' || preg_match('/^[a-z0-9][a-z0-9._-]{0,59}$/D', $name) !== 1) {
         return [$type, ''];
     }
     foreach (ALLSTAT_WOO_SOURCES as $key => [, $pattern, $search]) {
         if (preg_match($pattern, $name) === 1) {
-            return [$search && $type === 'referral' ? 'organic' : $type, $key];
+            // Z titulní stránky Seznamu se chodí i přes reklamu a zprávy, hledání to není.
+            return [$search && $type === 'referral' && $name !== 'seznam.cz' ? 'organic' : $type, $key];
         }
+    }
+    $isDomain = preg_match('/^([a-z0-9-]+\.)+[a-z]{2,}$/', $name) === 1;
+    if (strlen((string) preg_replace('/\D/', '', $name)) >= 6 || (!$isDomain && (strlen($name) > 30 || preg_match('/(?=[a-z]*\d)[a-z0-9]{16}/', $name) === 1))) {
+        return [$type, ''];
     }
 
     return [$type, $name];
@@ -826,8 +834,18 @@ function allstat_get_woo_period(PDO $pdo, int $connectionId, string $start, stri
     $group = static fn (string $column): array => array_map(static fn (array $r): array => ['key' => (string) $r['k'], 'orders' => (int) $r['n']],
         allstat_fetch_all($pdo, "SELECT $column AS k, COUNT(*) AS n FROM shop_orders WHERE connection_id = ? AND ordered_at BETWEEN ? AND ? AND is_paid = 1 GROUP BY k ORDER BY n DESC, k ASC", $range));
 
-    $names = array_map(static fn (array $r): array => ['type' => (string) $r['source_type'], 'name' => (string) $r['source_name'], 'orders' => (int) $r['n']],
-        allstat_fetch_all($pdo, 'SELECT source_type, source_name, COUNT(*) AS n FROM shop_orders WHERE connection_id = ? AND ordered_at BETWEEN ? AND ? AND is_paid = 1 GROUP BY source_type, source_name ORDER BY n DESC, source_name ASC, source_type ASC', $range));
+    // Neznámý název se ukáže, až když ho má za celou dobu dost objednávek: ojedinělý může být čísi jméno nebo vzkaz pro AI.
+    $shown = array_column(allstat_fetch_all($pdo, "SELECT source_name FROM shop_orders WHERE connection_id = ? AND is_paid = 1 AND source_name <> '' GROUP BY source_name HAVING COUNT(*) >= " . ALLSTAT_WOO_MIN_GROUP, [$connectionId]), 'source_name');
+    $names = [];
+    foreach (allstat_fetch_all($pdo, 'SELECT source_type, source_name, COUNT(*) AS n FROM shop_orders WHERE connection_id = ? AND ordered_at BETWEEN ? AND ? AND is_paid = 1 GROUP BY source_type, source_name ORDER BY n DESC, source_name ASC, source_type ASC', $range) as $r) {
+        $name = (string) $r['source_name'];
+        $name = isset(ALLSTAT_WOO_SOURCES[$name]) || in_array($name, $shown, true) ? $name : '';
+        $key = $r['source_type'] . '|' . $name;
+        $names[$key] ??= ['type' => (string) $r['source_type'], 'name' => $name, 'orders' => 0];
+        $names[$key]['orders'] += (int) $r['n'];
+    }
+    $names = array_values($names);
+    usort($names, static fn (array $a, array $b): int => [$b['orders'], $a['name'], $a['type']] <=> [$a['orders'], $b['name'], $b['type']]);
 
     return [
         'currency' => $main,

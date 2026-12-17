@@ -56,7 +56,7 @@ Změny ve verzi 1.7.1
  * Zákazníci za celou dobu: kolik jich nakoupilo víckrát, za jak dlouho přichází druhý
    nákup, kdo už nenakupuje a kolik zákazník utratí do 90, 180 a 365 dní.
  * Odkud objednávky přišly: konkrétní zdroj (Google, Seznam, Facebook, ChatGPT…),
-   nejen jeho typ.
+   nejen jeho typ. Neznámý název se ukáže až od pěti objednávek.
  * Kontrola měření: kolik skutečných objednávek zachytil Google Analytics.
  * WooCommerce je i v Přehledu, v cílech, v reportu Analyzovat s AI a v AI konektoru.
  * Soukromí: jména, e-maily, adresy ani telefony se neukládají. Zákazníka AllStat pozná

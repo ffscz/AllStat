@@ -2347,9 +2347,11 @@ function allstat_get_provider_view(PDO $pdo, int $domainId, int $connectionId, s
         foreach (array_diff(['orders', 'revenue', 'new_customers', 'returning_orders', 'refunds'], array_column($totals, 'metric_key')) as $key) {
             $totals[] = ['metric_key' => $key, 'total' => 0, 'days' => 0, 'first_day' => '', 'last_day' => ''];
         }
-        $days = (int) (new DateTimeImmutable($covered[0]))->diff(new DateTimeImmutable($covered[1]))->days + 1;
+        // Den synchronizace celý není, počítá se jen s objednávkou.
+        $last = max([$covered[1], ...array_map('strval', array_column($totals, 'last_day'))]);
+        $days = (int) (new DateTimeImmutable($covered[0]))->diff(new DateTimeImmutable($last))->days + 1;
         foreach ($totals as &$row) {
-            $row = ['days' => max($days, (int) $row['days']), 'first_day' => $covered[0], 'last_day' => max($covered[1], (string) $row['last_day'])] + $row;
+            $row = ['days' => $days, 'first_day' => $covered[0], 'last_day' => $last] + $row;
         }
         unset($row);
     }
