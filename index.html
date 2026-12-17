@@ -120,7 +120,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <div class="brand"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span> AllStat<nav class="lang no-print" aria-label="Jazyk"><span aria-current="page" lang="cs">Čeština</span><a href="en/" hreflang="en" lang="en">English</a></nav></div>
   <h1>Instalační příručka</h1>
   <p class="lead">AllStat sbírá na jednom místě statistiky vašeho webu a sociálních sítí a ukládá je do vaší vlastní databáze. Tahle příručka vás provede instalací na běžný webhosting, krok za krokem. Počítejte s 30 minutami.</p>
-  <p class="meta"><span>Návod k&nbsp;verzi 1.7.0</span><a href="https://github.com/ffscz/AllStat/releases/latest">Stáhnout AllStat</a><a href="https://github.com/ffscz/AllStat">Zdrojový kód na GitHubu</a><span class="no-print"><button type="button" class="print-btn" data-print>Vytisknout nebo uložit jako PDF</button></span></p>
+  <p class="meta"><span>Návod k&nbsp;verzi 1.7.1</span><a href="https://github.com/ffscz/AllStat/releases/latest">Stáhnout AllStat</a><a href="https://github.com/ffscz/AllStat">Zdrojový kód na GitHubu</a><span class="no-print"><button type="button" class="print-btn" data-print>Vytisknout nebo uložit jako PDF</button></span></p>
   <figure class="tour no-print" id="video">
     <video controls preload="none" playsinline poster="video/allstat-1.6.0-poster.jpg" width="1920" height="1080">
       <source src="video/allstat-1.6.0-tour.mp4" type="video/mp4">
@@ -205,6 +205,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
     <tr><td>Google Business Profile</td><td>zobrazení profilu firmy, kliknutí na web, hovory, trasy</td><td>stejný Google projekt a schválený přístup k API</td><td>náročnější, schválení trvá dny</td></tr>
     <tr><td>Google Merchant Center</td><td>kliknutí na produkty, stav feedu, cena proti trhu</td><td>stejný Google projekt, jednou zaregistrovaný v&nbsp;Merchant Center</td><td>střední, asi 20 minut</td></tr>
     <tr><td>Seznam Webmaster</td><td>stav indexace</td><td>API klíč z reporter.seznam.cz</td><td>snadná</td></tr>
+    <tr><td>WooCommerce</td><td>objednávky, tržby, noví a&nbsp;stálí&nbsp;zákazníci</td><td>klíč REST API <span class="nw">e-shopu</span> s&nbsp;oprávněním Číst</td><td>snadná, asi 5&nbsp;minut</td></tr>
   </tbody>
 </table>
 
@@ -263,7 +264,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 
 <ol class="steps">
   <li><h4>Rozbalte balíček v počítači</h4>
-    <p>Balíček <code>allstat-1.7.0.zip</code> rozbalte (ve Windows: pravé tlačítko, „Extrahovat vše“). Vznikne složka <code>allstat</code>.</p></li>
+    <p>Balíček <code>allstat-1.7.1.zip</code> rozbalte (ve Windows: pravé tlačítko, „Extrahovat vše“). Vznikne složka <code>allstat</code>.</p></li>
   <li><h4>Připojte se k hostingu</h4>
     <p>V programu FileZilla (nebo jiném FTP klientu) zadejte server, uživatele, heslo a port, které jste dostali od poskytovatele hostingu. Když hosting nabízí šifrované spojení (FTPS nebo SFTP), zvolte ho.</p></li>
   <li><h4>Otevřete složku webu</h4>
@@ -571,6 +572,20 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <li>Hláška „odloženo po chybě“ znamená, že nástroj u&nbsp;některých kampaní vrátil chybu. AllStat je zkusí znovu za hodinu, při opakované chybě později, nejdéle za týden. Ostatní kampaně se stahují dál. Hláška „Stahování tohoto napojení už běží“ znamená, že právě běží cron nebo stahování z&nbsp;jiného&nbsp;okna.</li>
 </ul>
 
+<h3 id="woocommerce"><span class="nw">E-shop</span>:&nbsp;WooCommerce</h3>
+<p>Od verze 1.7.1 AllStat čte objednávky přímo z&nbsp;<span class="nw">e-shopu</span> na WooCommerce: tržby, typickou objednávku, nové a&nbsp;stálé zákazníky, jejich útratu za celou dobu a&nbsp;zdroje, ze kterých objednávky přišly. <strong>AllStat z&nbsp;<span class="nw">e-shopu</span> jen čte</strong>, nic se v&nbsp;něm neinstaluje ani&nbsp;nemění.</p>
+<ul>
+  <li>V&nbsp;administraci <span class="nw">e-shopu</span> otevřete WooCommerce, Nastavení, Pokročilé, REST&nbsp;API a&nbsp;klikněte na „Přidat klíč“. Uživatel klíče musí být správce obchodu, oprávnění nastavte na <strong>„Číst“</strong>. Consumer key a&nbsp;Consumer secret si hned zkopírujte, WooCommerce je ukáže jen&nbsp;jednou.</li>
+  <li>V&nbsp;AllStatu otevřete „Zdroje dat“, přidejte WooCommerce, vyplňte adresu <span class="nw">e-shopu</span> (začíná <code>https://</code>, s&nbsp;www nebo bez podle toho, kde obchod opravdu běží) a&nbsp;oba klíče. Pak klikněte na „Otestovat napojení“ a&nbsp;„Stáhnout&nbsp;historii“.</li>
+  <li>Historie se stahuje celá, i&nbsp;když období v&nbsp;AllStatu začíná později. Bez první objednávky by nešlo poznat, kdo je nový a&nbsp;kdo se vrací, proto se čísla ukážou až po stažení všech objednávek. Potom stačí denní cron, ten čte jen&nbsp;změny.</li>
+  <li>Jako nákup se počítají objednávky ve stavu „zpracovává se“ a&nbsp;„dokončeno“. Když má <span class="nw">e-shop</span> vlastní stavy (třeba předáno dopravci) nebo chcete počítat i&nbsp;nezaplacené převody, vypište kódy všech stavů do pole „Stavy, které se počítají jako&nbsp;nákup“, například <code>processing, completed, on-hold</code>.</li>
+  <li>Tržby jsou včetně DPH a&nbsp;dopravy po odečtení vrácených peněz, vedle nich je i&nbsp;částka bez DPH a&nbsp;dopravy. Vrácené peníze se odečtou ode dne původní objednávky. Objednávky v&nbsp;jiné než hlavní měně se nepřepočítávají, AllStat je ukáže&nbsp;zvlášť.</li>
+  <li>Karta „Odkud objednávky přišly“ vychází z&nbsp;údaje, který si WooCommerce ukládá k&nbsp;objednávce (od verze 8.5). U&nbsp;starších objednávek zdroj chybí. Neznámý název zdroje se ukáže až od pěti&nbsp;objednávek.</li>
+  <li>Karta „Kolik nákupů vidí Google&nbsp;Analytics“ porovná objednávky s&nbsp;nákupy v&nbsp;Google Analytics. Rozdíl je běžný: kdo odmítne cookies nebo má blokování reklam, toho Google Analytics nezměří. Tržby z&nbsp;<span class="nw">e-shopu</span>, Google Analytics, reklam a&nbsp;<span class="nw">e-mailů</span> jsou tytéž objednávky měřené různě, proto je&nbsp;nesčítejte.</li>
+  <li><strong>Soukromí:</strong> jména, <span class="nw">e-maily</span>, adresy ani telefony se neukládají. Zákazníka AllStat pozná podle otisku <span class="nw">e-mailu</span>, ze kterého se <span class="nw">e-mail</span> zpátky přečíst nedá. I&nbsp;otisk je ale osobní údaj, uveďte proto AllStat v&nbsp;přehledu zpracování údajů <span class="nw">e-shopu</span>. Smazáním napojení zmizí i&nbsp;všechny jeho&nbsp;objednávky.</li>
+  <li>Když test hlásí HTTP&nbsp;403, požadavek zastavila ochrana webu (bezpečnostní plugin nebo Cloudflare). Povolte v&nbsp;ní adresu <code>/wp-json/wc/v3/</code> pro server&nbsp;AllStatu.</li>
+</ul>
+
 <h3 id="google-ucty">Google účty: víc webů jedním přihlášením</h3>
 <p>Spravujete-li víc webů (agentura, víc klientů), nemusíte u každého webu vyplňovat Property ID, Client ID a secret. V menu „Google účty“ připojíte jeden nebo víc Google účtů a weby z jejich Google Analytics 4 a Search Console vyberete ze seznamu.</p>
 <ol>
@@ -723,7 +738,7 @@ RewriteRule ^\.well-known/oauth-protected-resource/allstat(?:/mcp)?/?$ /allstat/
     <tr><td><code>get_report</code></td><td>hotový analytický report webu nebo jednoho zdroje za období</td></tr>
     <tr><td><code>get_channel_growth</code></td><td>měsíční vývoj hlavní metriky každého kanálu za 3, 6 nebo 12 měsíců</td></tr>
     <tr><td><code>get_overview</code></td><td>přehled webu z Google Analytics 4 a Search Console</td></tr>
-    <tr><td><code>get_source_metrics</code></td><td>metriky jednoho zdroje: sociální sítě, reklamy, YouTube, Clarity, Bing Webmaster, Google Business Profile, Google Merchant Center, Seznam Webmaster, <span class="nw">e-mailový</span> marketing (Leadhub, Ecomail)</td></tr>
+    <tr><td><code>get_source_metrics</code></td><td>metriky jednoho zdroje: sociální sítě, reklamy, YouTube, Clarity, Bing Webmaster, Google Business Profile, Google Merchant Center, Seznam Webmaster, <span class="nw">e-mailový</span> marketing (Leadhub, Ecomail),&nbsp;WooCommerce</td></tr>
     <tr><td><code>get_top_content</code></td><td>nejlepší příspěvky a videa za období</td></tr>
     <tr><td><code>get_search_queries</code></td><td>dotazy a stránky z Google vyhledávání</td></tr>
     <tr><td><code>get_funnel</code></td><td>trychtýře webu: kroky, úbytek mezi nimi a rozpad podle kanálu, zdroje nebo kampaně</td></tr>
@@ -932,7 +947,7 @@ location ~ ^/allstat/(lib|views|docs|tests|_update)/ { deny all; }</code></pre>
 <table>
   <thead><tr><th>Údaj</th><th>Hodnota</th></tr></thead>
   <tbody>
-    <tr><td>Verze balíčku</td><td>1.7.0</td></tr>
+    <tr><td>Verze balíčku</td><td>1.7.1</td></tr>
     <tr><td>Licence</td><td>GNU GPL verze 3 (soubor <code>LICENSE</code>), zdrojový kód a aktualizace na github.com/ffscz/AllStat</td></tr>
     <tr><td>Jazyk aplikace</td><td>čeština, slovenština a angličtina</td></tr>
     <tr><td>Požadavky na server</td><td>PHP 8.1 a novější (doporučeno 8.3), MySQL 5.7.8 a novější nebo MariaDB 10.3 a novější, Apache nebo LiteSpeed (nginx s vlastními pravidly, viz kapitola 10)</td></tr>
@@ -969,7 +984,7 @@ location ~ ^/allstat/(lib|views|docs|tests|_update)/ { deny all; }</code></pre>
 </main>
 
 <footer>
-  Instalační příručka AllStatu, verze 1.7.0. Obrázky ukazují ukázková data.
+  Instalační příručka AllStatu, verze 1.7.1. Obrázky ukazují ukázková data.
 </footer>
 
 </div>

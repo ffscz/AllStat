@@ -120,7 +120,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <div class="brand"><span class="bars" aria-hidden="true"><i></i><i></i><i></i></span> AllStat<nav class="lang no-print" aria-label="Language"><a href="../" hreflang="cs" lang="cs">Čeština</a><span aria-current="page" lang="en">English</span></nav></div>
   <h1>Installation guide</h1>
   <p class="lead">AllStat collects the statistics of your website and social networks in one place and stores them in your own database. This guide walks you through installing it on ordinary web hosting, step by step. Allow 30 minutes.</p>
-  <p class="meta"><span>Guide for version 1.7.0</span><a href="https://github.com/ffscz/AllStat/releases/latest">Download AllStat</a><a href="https://github.com/ffscz/AllStat">Source code on GitHub</a><span class="no-print"><button type="button" class="print-btn" data-print>Print or save as PDF</button></span></p>
+  <p class="meta"><span>Guide for version 1.7.1</span><a href="https://github.com/ffscz/AllStat/releases/latest">Download AllStat</a><a href="https://github.com/ffscz/AllStat">Source code on GitHub</a><span class="no-print"><button type="button" class="print-btn" data-print>Print or save as PDF</button></span></p>
   <figure class="tour no-print" id="video">
     <video controls preload="none" playsinline poster="../video/allstat-1.6.0-poster.jpg" width="1920" height="1080">
       <source src="../video/allstat-1.6.0-tour.mp4" type="video/mp4">
@@ -205,6 +205,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
     <tr><td>Google Business Profile</td><td>business profile views, website clicks, calls, directions</td><td>the same Google project and approved API access</td><td>harder, approval takes days</td></tr>
     <tr><td>Google Merchant Center</td><td>product clicks, feed health, price vs. market</td><td>the same Google project, registered once in Merchant Center</td><td>medium, about 20 minutes</td></tr>
     <tr><td>Seznam Webmaster</td><td>indexing status</td><td>an API key from reporter.seznam.cz</td><td>easy</td></tr>
+    <tr><td>WooCommerce</td><td>orders, revenue, new and returning&nbsp;customers</td><td>a&nbsp;REST API key of the shop with Read permission</td><td>easy, about 5&nbsp;minutes</td></tr>
   </tbody>
 </table>
 
@@ -263,7 +264,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 
 <ol class="steps">
   <li><h4>Unpack the package on your computer</h4>
-    <p>Unpack the <code>allstat-1.7.0.zip</code> package (in Windows: right-click, “Extract All…”). This creates an <code>allstat</code> folder.</p></li>
+    <p>Unpack the <code>allstat-1.7.1.zip</code> package (in Windows: right-click, “Extract All…”). This creates an <code>allstat</code> folder.</p></li>
   <li><h4>Connect to your hosting</h4>
     <p>In FileZilla (or another FTP client), enter the host, user, password and port you got from your hosting provider. If your hosting offers an encrypted connection (FTPS or SFTP), choose it.</p></li>
   <li><h4>Open the website folder</h4>
@@ -571,6 +572,20 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <li>The note “odloženo po chybě” (postponed after an error) in the download summary means the tool returned an error for some campaigns. AllStat tries them again in an hour, after a repeated error later, at most in a week. The other campaigns keep downloading. The message “This connection is already downloading” means the cron or a download from another window is running right&nbsp;now.</li>
 </ul>
 
+<h3 id="woocommerce">Online shop:&nbsp;WooCommerce</h3>
+<p>Since version 1.7.1 AllStat reads orders directly from a&nbsp;WooCommerce shop: revenue, the typical order, new and returning customers, what they spend over time and the sources the orders came from. <strong>AllStat only reads from the shop</strong>; nothing is installed or changed&nbsp;there.</p>
+<ul>
+  <li>In the shop admin open WooCommerce, Settings, Advanced, REST&nbsp;API and click “Add key”. The key's user has to be a&nbsp;shop manager; set the permissions to <strong>“Read”</strong>. Copy the Consumer key and Consumer secret right away, WooCommerce shows them only&nbsp;once.</li>
+  <li>In AllStat open “Data sources”, add WooCommerce, enter the shop address (it starts with <code>https://</code>, with or without www depending on where the shop really runs) and both keys. Then click “Test connection” and “Download&nbsp;history”.</li>
+  <li>AllStat downloads the whole history, even if your period in AllStat starts later. Without the first order it could not tell who is new and who is returning, so the numbers appear only after all orders are downloaded. After that the daily cron is enough; it reads only the&nbsp;changes.</li>
+  <li>Orders with the status “processing” and “completed” count as purchases. If the shop has its own statuses (for example handed to the carrier), or you also want to count unpaid bank transfers, list the codes of all statuses in the field with the statuses that count as a&nbsp;purchase, for example <code>processing, completed, on-hold</code>.</li>
+  <li>Revenue includes tax and shipping, with refunds deducted; the amount without tax and shipping is shown next to it. Refunds are deducted from the day of the original order. Orders in a&nbsp;currency other than the main one are not converted, AllStat shows them&nbsp;separately.</li>
+  <li>The sources of orders come from the data WooCommerce stores with each order (since version 8.5). Older orders have no source. An unknown source name is shown only from five orders&nbsp;up.</li>
+  <li>The card about purchases seen by Google Analytics compares orders with purchases in Google Analytics. A&nbsp;difference is normal: Google Analytics does not see visitors who refuse cookies or block ads. Revenue from the shop, Google Analytics, ads and emails are the same orders measured in different ways, so do not add them&nbsp;up.</li>
+  <li><strong>Privacy:</strong> names, emails, addresses and phone numbers are not stored. AllStat recognises a&nbsp;customer by a&nbsp;hash of the email, from which the email cannot be read back. The hash is still personal data, so list AllStat in the shop's record of processing activities. Deleting the connection also deletes all its&nbsp;orders.</li>
+  <li>If the test reports HTTP&nbsp;403, the site's protection (a&nbsp;security plugin or Cloudflare) blocked the request. Allow the address <code>/wp-json/wc/v3/</code> for the AllStat&nbsp;server.</li>
+</ul>
+
 <h3 id="google-ucty">Google accounts: many websites with one sign-in</h3>
 <p>If you manage many websites (an agency, many clients), you do not have to fill in the Property ID, Client ID and secret for each website. In the “Google accounts” menu, you connect one or more Google accounts and pick the websites from their Google Analytics 4 and Search Console from a list.</p>
 <ol>
@@ -723,7 +738,7 @@ RewriteRule ^\.well-known/oauth-protected-resource/allstat(?:/mcp)?/?$ /allstat/
     <tr><td><code>get_report</code></td><td>a ready-made analytics report for a website or a single source over a period</td></tr>
     <tr><td><code>get_channel_growth</code></td><td>the monthly trend of each channel’s main metric over 3, 6 or 12 months</td></tr>
     <tr><td><code>get_overview</code></td><td>an overview of a website from Google Analytics 4 and Search Console</td></tr>
-    <tr><td><code>get_source_metrics</code></td><td>metrics of one source: social networks, ads, YouTube, Clarity, Bing Webmaster, Google Business Profile, Google Merchant Center, Seznam Webmaster, email marketing (Leadhub, Ecomail)</td></tr>
+    <tr><td><code>get_source_metrics</code></td><td>metrics of one source: social networks, ads, YouTube, Clarity, Bing Webmaster, Google Business Profile, Google Merchant Center, Seznam Webmaster, email marketing (Leadhub, Ecomail),&nbsp;WooCommerce</td></tr>
     <tr><td><code>get_top_content</code></td><td>the best posts and videos over a period</td></tr>
     <tr><td><code>get_search_queries</code></td><td>queries and pages from Google search</td></tr>
     <tr><td><code>get_funnel</code></td><td>a website’s funnels: steps, drop-off between them and a breakdown by channel, source or campaign</td></tr>
@@ -932,7 +947,7 @@ location ~ ^/allstat/(lib|views|docs|tests|_update)/ { deny all; }</code></pre>
 <table>
   <thead><tr><th>Item</th><th>Value</th></tr></thead>
   <tbody>
-    <tr><td>Package version</td><td>1.7.0</td></tr>
+    <tr><td>Package version</td><td>1.7.1</td></tr>
     <tr><td>License</td><td>GNU GPL version 3 (the <code>LICENSE</code> file), source code and updates at github.com/ffscz/AllStat</td></tr>
     <tr><td>Application language</td><td>Czech, Slovak and English</td></tr>
     <tr><td>Server requirements</td><td>PHP 8.1 or newer (8.3 recommended), MySQL 5.7.8 or newer or MariaDB 10.3 or newer, Apache or LiteSpeed (nginx with custom rules, see chapter 10)</td></tr>
@@ -969,7 +984,7 @@ location ~ ^/allstat/(lib|views|docs|tests|_update)/ { deny all; }</code></pre>
 </main>
 
 <footer>
-  AllStat installation guide, version 1.7.0. The screenshots show sample data.
+  AllStat installation guide, version 1.7.1. The screenshots show sample data.
 </footer>
 
 </div>
