@@ -46,6 +46,21 @@ Je vždy pro nejnovější verzi a jde vytisknout nebo uložit jako PDF. Tento s
 po instalaci ze serveru smazat.
 
 
+Změny ve verzi 1.8.0
+--------------------
+ * Nové: zdroj WooCommerce. Objednávky a tržby přímo z e-shopu, typická objednávka
+   (medián i průměr), tržby bez DPH a dopravy, vrácené peníze, zdroje návštěv,
+   stavy a měny. Stačí klíč jen pro čtení, v e-shopu se nic neinstaluje ani nemění.
+ * Noví a stálí zákazníci: kolik objednávek a tržeb udělali ti, kteří nakoupili poprvé,
+   a ti, kteří se vrátili.
+ * Zákazníci za celou dobu: kolik jich nakoupilo víckrát, za jak dlouho přichází druhý
+   nákup, kdo už nenakupuje a kolik zákazník utratí do 90, 180 a 365 dní.
+ * Kontrola měření: kolik skutečných objednávek zachytil Google Analytics.
+ * WooCommerce je i v Přehledu, v cílech, v reportu Analyzovat s AI a v AI konektoru.
+ * Soukromí: jména, e-maily, adresy ani telefony se neukládají. Zákazníka AllStat pozná
+   podle otisku e-mailu. Smazáním napojení zmizí i všechny jeho objednávky.
+ * Databáze: 1 nová tabulka pro objednávky, vytvoří se sama po aktualizaci.
+
 Změny ve verzi 1.7.0
 --------------------
  * Nové: zdroj Google Merchant Center. Kliknutí a zobrazení produktů na Googlu po dnech
