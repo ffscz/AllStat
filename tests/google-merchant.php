@@ -400,19 +400,21 @@ try {
     check(allstat_goal_metric_providers('merchant_clicks') === ['google_merchant'], 'metrika cíle');
 
     require_once __DIR__ . '/../views/_ui.php';
+    $data = ['domain' => ['id' => 1]]; // šablona ho má z index.php
     set_error_handler(static function (int $no, string $msg, string $file, int $line): bool { throw new ErrorException($msg, 0, $no, $file, $line); });
     foreach (['cs' => 'Zdraví feedu', 'en' => 'Feed health', 'sk' => 'Zdravie feedu'] as $locale => $heading) {
         allstat_locale($locale);
         $gmc = [
             'methods' => allstat_get_gmc_split($pdo, 51, $day(6), $day(0), 'method'), 'countries' => allstat_get_gmc_split($pdo, 51, $day(6), $day(0), 'country', 6),
             'values' => allstat_get_gmc_values($pdo, 51, $day(6), $day(0)), 'products' => allstat_get_gmc_top_products($pdo, 51, $day(6), $day(0), 20),
-            'feed' => allstat_get_gmc_feed($pdo, 51, $day(0)), 'expiring' => allstat_get_gmc_expiring($pdo, 51, 20), 'prices' => allstat_get_gmc_price_comparison($pdo, 51, 10),
+            'feed' => allstat_get_gmc_feed($pdo, 51, $day(0)), 'expiring' => allstat_get_gmc_expiring($pdo, 51, 20), 'prices' => allstat_get_gmc_price_comparison($pdo, 51, 10), 'pricesBelow' => false,
+            'issueTexts' => allstat_gmc_issue_texts($pdo, 51), 'issueDetails' => allstat_get_gmc_issue_details($pdo, 51, $day(0)),
         ];
         ob_start();
         try { require __DIR__ . '/../views/provider/google_merchant.php'; } finally { $html = str_replace("\u{00A0}", ' ', (string) ob_get_clean()); }
-        check(str_contains($html, $heading) && str_contains($html, 'Hadice nová') && str_contains($html, 'missing shipping') && str_contains($html, '40 EUR') && str_contains($html, '25,0') === ($locale !== 'en'), "stránka zdroje se vykreslí ($locale)");
+        check(str_contains($html, $heading) && str_contains($html, 'Hadice nová') && str_contains($html, 'Missing shipping (shipping)') && str_contains($html, '40 EUR') && str_contains($html, '25,0') === ($locale !== 'en'), "stránka zdroje se vykreslí ($locale)");
     }
-    $gmc = ['methods' => [], 'countries' => [], 'values' => [], 'products' => [], 'feed' => null, 'expiring' => [], 'prices' => null];
+    $gmc = ['methods' => [], 'countries' => [], 'values' => [], 'products' => [], 'feed' => null, 'expiring' => [], 'prices' => null, 'pricesBelow' => false, 'issueTexts' => [], 'issueDetails' => []];
     ob_start();
     try { require __DIR__ . '/../views/provider/google_merchant.php'; } finally { $html = (string) ob_get_clean(); }
     check(!str_contains($html, '<table'), 'stránka zdroje bez dat');
@@ -464,7 +466,7 @@ try {
     check(count($sec('Výkon po dnech')['rows']) === 4, 'po dnech jen dny, které Google dodal');
     $problem = array_column($sec('Konkrétní produkty s problémem')['rows'], null, 1);
     check(str_contains($problem['AB-1'][5], 'missing shipping (shipping)') && $problem['AB-1'][6] === 'potřeba' && !isset($problem['WEB-1']), 'konkrétní produkty s důvodem, nalezené Googlem ne: ' . $problem['AB-1'][5]);
-    check($sec('našel Google sám (jen pro úplnost') !== null && $sec('podle trhu, jazyka') !== null && $sec('brzy vyprší (všech 1')['rows'][0][1] === 'EXP', 'problémy nalezených, trhy a vypršení');
+    check($sec('našel Google sám (řešit jen když') !== null && $sec('podle trhu, jazyka') !== null && $sec('brzy vyprší (všech 1')['rows'][0][1] === 'EXP', 'problémy nalezených, trhy a vypršení');
     check(str_contains($sec('Cena proti trhu')['title'], 'porovnatelných 1') && $sec('Cena proti trhu')['rows'][0][5] === '+25,0 %', 'cena proti trhu celá');
     check(str_contains($payload['instructions'], 'skrývá zobrazení pod 20'), 'AI ví, proč u zemí a produktů zobrazení nejsou');
     $pdo->exec("INSERT INTO gmc_products (domain_id, connection_id, product_key, offer_id, title, status, source_kind, price, currency, benchmark_price, checked_on)
