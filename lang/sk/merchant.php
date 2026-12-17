@@ -69,7 +69,7 @@ return [
     'Kliknutí na produkty podle země' => 'Kliknutia na produkty podľa krajiny',
     'Země, ve které byl zákazník.' => 'Krajina, v ktorej bol zákazník.',
     'Nejlepší produkty' => 'Najlepšie produkty',
-    'Produkty podle kliknutí za období, neplacené i z reklam. Stav je z posledního snímku feedu.' => 'Produkty podľa kliknutí za obdobie, neplatené aj z reklám. Stav je z poslednej snímky feedu.',
+    'Produkty podle kliknutí za období, neplacené i z reklam. Stav schválení mají jen produkty z tvého feedu.' => 'Produkty podľa kliknutí za obdobie, neplatené aj z reklám. Stav schválenia majú len produkty z tvojho feedu.',
     'Z reklam' => 'Z reklám',
     'Hodnota' => 'Hodnota',
     'Zdraví feedu' => 'Zdravie feedu',
@@ -175,4 +175,5 @@ return [
     'Nekvalitní obrázek' => 'Nekvalitný obrázok',
     'Některý z obrázků produktu má podle Googlu nízkou kvalitu.' => 'Niektorý z obrázkov produktu má podľa Googlu nízku kvalitu.',
     'Nahraj k produktu kvalitnější obrázek.' => 'Nahraj k produktu kvalitnejší obrázok.',
+    'Není v Merchant Center' => 'Nie je v Merchant Center',
 ];

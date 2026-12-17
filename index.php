@@ -257,14 +257,15 @@ if ($isGenericView) {
         ];
     } elseif (($selectedProvider['provider_key'] ?? '') === 'google_merchant') {
         // Merchant Center (lib/google-merchant.php): výkon za období, stav feedu z posledního snímku k jeho konci.
+        $gmcSnapshot = allstat_get_gmc_feed($pdo, $viewSourceId, $end);
         $gmc = [
             'methods' => allstat_get_gmc_split($pdo, $viewSourceId, $start, $end, 'method'),
             'countries' => allstat_get_gmc_split($pdo, $viewSourceId, $start, $end, 'country', 250),
             'values' => allstat_get_gmc_values($pdo, $viewSourceId, $start, $end),
             'products' => allstat_get_gmc_top_products($pdo, $viewSourceId, $start, $end, 20),
-            'feed' => allstat_get_gmc_feed($pdo, $viewSourceId, $end),
+            'feed' => $gmcSnapshot,
             'issueTexts' => allstat_gmc_issue_texts($pdo, $viewSourceId),
-            'issueDetails' => ['own' => allstat_get_gmc_issue_details($pdo, $viewSourceId, false), 'found' => allstat_get_gmc_issue_details($pdo, $viewSourceId, true)],
+            'issueDetails' => allstat_get_gmc_issue_details($pdo, $viewSourceId, (string) ($gmcSnapshot['date'] ?? '')),
             'expiring' => allstat_get_gmc_expiring($pdo, $viewSourceId, 20),
             'prices' => allstat_get_gmc_price_comparison($pdo, $viewSourceId, 10, ($_GET['prices'] ?? '') === 'below'),
             'pricesBelow' => ($_GET['prices'] ?? '') === 'below',

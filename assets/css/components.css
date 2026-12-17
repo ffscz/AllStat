@@ -3262,7 +3262,7 @@ ul.slots {
 }
 
 .wizard-note > summary {
-    height: 44px;
+    min-height: 44px;
     padding: 0 16px;
 }
 

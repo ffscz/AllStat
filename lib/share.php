@@ -2454,7 +2454,7 @@ function allstat_share_section_merchant(PDO $pdo, int $domainId, int $viewSource
     $products = allstat_get_gmc_top_products($pdo, $viewSourceId, $start, $end, $limit + 1, true);
     if ($products) {
         $add('Nejlepší produkty podle kliknutí, s kliknutím nebo konverzí (' . $cut($products) . '; kliknutí a konverze za období, konverze jen z neplacených záznamů; stav, cena a dostupnost poslední známé)', ['Produkt', 'ID', 'Kliknutí', 'Z toho z reklam', 'Konverze', trim('Hodnota ' . $currency), 'Stav ve feedu', 'Dostupnost', 'Cena'],
-            array_map(static fn (array $p): array => [$p['title'], $p['offer_id'], $n($p['clicks']), $n($p['ads_clicks']), $conv($p['conversions']), $n($p['conversion_value']), allstat_gmc_status_label($p['status']) ?: '–',
+            array_map(static fn (array $p): array => [$p['title'], $p['offer_id'], $n($p['clicks']), $n($p['ads_clicks']), $conv($p['conversions']), $n($p['conversion_value']), allstat_gmc_status_label($p['status']) ?: ($p['found'] ? 'Našel Google sám' : 'Není v Merchant Center'),
                 implode(', ', array_map('allstat_gmc_availability_label', $p['availability'])) ?: '–', implode('; ', array_map(static fn (array $c): string => allstat_number($c[0], 2) . ' ' . $c[1], $p['prices'])) ?: '–'], array_slice($products, 0, $limit)));
     }
 
@@ -2463,7 +2463,7 @@ function allstat_share_section_merchant(PDO $pdo, int $domainId, int $viewSource
     $feed = allstat_get_gmc_feed($pdo, $viewSourceId, $end);
     if ($feed !== null) {
         $add('Stav feedu k ' . allstat_iso_to_cz_date($feed['date']) . ' (brzy vyprší: ' . $feed['expiring'] . ')' . ($feed['sourceKnown'] ? '' : ' (zdroj nových produktů se nepodařilo zjistit)'), ['Produkty', ...$statusCols],
-            array_merge([['Z vlastních zdrojů', ...$statuses($feed['own'])]], ($feed['found']['total'] ?? 0) > 0 ? [['Našel Google sám (neřešit)', ...$statuses($feed['found'])]] : []));
+            array_merge([['Z vlastních zdrojů', ...$statuses($feed['own'])]], ($feed['found']['total'] ?? 0) > 0 ? [['Našel Google sám (řešit jen když se mají zobrazovat)', ...$statuses($feed['found'])]] : []));
         $trend = allstat_share_snapshot_trend_section($pdo, $domainId, $viewSourceId, ['feed_total' => 'Celkem', 'feed_eligible' => 'Schválené', 'feed_limited' => 'Omezené', 'feed_pending' => 'Čeká na kontrolu', 'feed_disapproved' => 'Neschválené', 'feed_expiring' => 'Brzy vyprší'], $start, $end, 'Vývoj feedu (vlastní zdroje)');
         if ($trend) { $payload['sections'][] = $trend; }
         $issueTexts = allstat_gmc_issue_texts($pdo, $viewSourceId);

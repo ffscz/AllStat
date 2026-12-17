@@ -85,7 +85,7 @@ $gmcIssues = static function (array $issues, array $details) use ($gmcNum, $gmcT
 
 <?php if ($gmc['products']): ?>
 <section class="card card-clip">
-    <?= allstat_ui_card_head(t('Nejlepší produkty'), '', $gmcText(t('Produkty podle kliknutí za období, neplacené i z reklam. Stav je z posledního snímku feedu.'))) ?>
+    <?= allstat_ui_card_head(t('Nejlepší produkty'), '', $gmcText(t('Produkty podle kliknutí za období, neplacené i z reklam. Stav schválení mají jen produkty z tvého feedu.'))) ?>
     <div class="table-wrap">
         <table class="table table-wide">
             <thead><tr><th scope="col"><?= h(t('Produkt')) ?></th><th class="col-num" scope="col"><?= h(t('Kliknutí')) ?></th><th class="col-num" scope="col"><?= h(t('Z reklam')) ?></th><?php if ($gmcHasConversions): ?><th class="col-num" scope="col"><?= h(t('Konverze')) ?></th><th class="col-sm" scope="col"><?= h(trim(t('Hodnota') . ' ' . $gmc['products'][0]['currency'])) ?></th><?php endif; ?><th class="col-md" scope="col"><?= h(t('Stav')) ?></th></tr></thead>
@@ -99,7 +99,7 @@ $gmcIssues = static function (array $issues, array $details) use ($gmcNum, $gmcT
                         <td class="num"><?= h(allstat_number($p['conversions'], 1)) ?></td>
                         <td class="num"><?= h($gmcNum($p['conversion_value'])) ?></td>
                         <?php endif; ?>
-                        <td><?= $p['status'] !== '' ? '<span class="badge ' . $gmcTone($p['status']) . '">' . h(allstat_gmc_status_label($p['status'])) . '</span>' : '–' ?></td>
+                        <td><?= $p['status'] !== '' ? '<span class="badge ' . $gmcTone($p['status']) . '">' . h(allstat_gmc_status_label($p['status'])) . '</span>' : '<span class="badge tone-flat">' . h($p['found'] ? t('Našel Google sám') : t('Není v Merchant Center')) . '</span>' ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>

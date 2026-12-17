@@ -172,14 +172,24 @@ try {
     check($texts['cizi_odkaz|']['url'] === '' && allstat_gmc_issue_guide('neco_noveho|color', $texts)['title'] === 'Missing color' && allstat_gmc_issue_guide('neco_noveho|size', $texts)['title'] === 'Neco noveho (size)' && allstat_gmc_issue_guide('cizi_odkaz|size', $texts)['title'] === 'X' && allstat_gmc_issue_texts($pdo, 999) === [], 'popis patří ke správnému poli, cizí odkaz se zahodí a jiné napojení popisy nevidí');
     allstat_gmc_store_issue_texts($pdo, 998, array_fill_keys(array_map(static fn (int $n): string => "kod_$n|", range(1, 500)), ['title' => str_repeat('ž', 150), 'detail' => str_repeat('ž', 400), 'url' => '']));
     check(($n = count(allstat_gmc_issue_texts($pdo, 998))) > 20 && $n < 500, 'příliš mnoho popisů se zkrátí, aby se do databáze vešly');
-    $details = allstat_get_gmc_issue_details($pdo, 4, true);
+    $day = (string) $pdo->query('SELECT MAX(checked_on) FROM gmc_products WHERE connection_id = 4')->fetchColumn();
+    $all = allstat_get_gmc_issue_details($pdo, 4, $day);
+    $details = $all['found'];
     check(array_keys($details) === ["$mismatch|shipping", 'neco_noveho|shipping'] && $details["$mismatch|shipping"]['countries'] === ['DE' => 1, 'AT' => 1] && $details["$mismatch|shipping"]['currencies'] === ['CZK' => 1] && $details["$mismatch|shipping"]['products'][0]['offer_id'] === 'f1', 'u problému je měna, země i konkrétní produkt');
-    check(allstat_get_gmc_issue_details($pdo, 4, false) === [], 'vlastní produkty bez problému nic nehlásí');
+    check($all['own'] === [], 'vlastní produkty bez problému nic nehlásí');
+    check(allstat_get_gmc_issue_details($pdo, 4, '2020-01-01') === ['own' => [], 'found' => []], 'ke staršímu snímku se dnešní produkty neukážou');
+    $pdo->exec("DELETE FROM allstat_settings WHERE setting_key = 'gmc.issue_details.4'");
+    check(allstat_get_gmc_issue_details($pdo, 4, $day) == $all, 'před první synchronizací se souhrn spočítá z produktů stejně');
+    $big = [];
+    for ($i = 0; $i < 400; $i++) { for ($k = 0; $k < 10; $k++) { allstat_gmc_add_issue_detail($big, ['title' => str_repeat('ž', 255), 'offer_id' => "p$k", 'language' => 'cs', 'currency' => 'CZK'], [['code' => "kod_$i", 'attribute' => '', 'countries' => ['CZ']]]); } }
+    allstat_gmc_store_issue_details($pdo, 997, $day, ['own' => $big, 'found' => $details]);
+    $saved = allstat_get_gmc_issue_details($pdo, 997, $day);
+    check(count($saved['own']) > 50 && count($saved['found']) === 2, 'velký souhrn se zkrátí, aby se do databáze vešel');
     check(allstat_gmc_issue_guide("$mismatch|shipping")['title'] === 'Doprava je v jiné měně než cena produktu' && str_contains(allstat_gmc_issue_guide('neco_noveho|shipping')['why'], 'vysvětlení neposlal'), 'známý kód má vysvětlení, bez popisu od Googlu to přizná');
     [$file, , $count] = allstat_gmc_export_found($pdo, 4);
     $files = unzip((string) stream_get_contents($file));
     $rows = sheet($files['xl/worksheets/sheet1.xml']);
-    check($count === 2 && count($rows) === 3 && (bool) array_filter($rows, static fn (array $r): bool => ($r['B'] ?? '') === 'f1' && str_contains($r['H'] ?? '', 'jiné měně') && ($r['J'] ?? '') === 'DE AT'), 'seznam nalezených produktů: jen nalezené, s problémem, opravou a zeměmi');
+    check($count === 2 && count($rows) === 3 && (bool) array_filter($rows, static fn (array $r): bool => ($r['B'] ?? '') === 'f1' && str_contains($r['H'] ?? '', 'jiné měně') && ($r['J'] ?? '') === 'DE AT' && str_contains($r['K'] ?? '', 'support.google.com')), 'seznam nalezených produktů: jen nalezené, s problémem, opravou a zeměmi');
     check(allstat_gmc_export_found($pdo, 999)[2] === 0, 'bez nalezených produktů vrátí jen záhlaví');
 
     $api($products, $prices, true);

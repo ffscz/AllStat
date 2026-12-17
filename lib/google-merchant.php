@@ -740,37 +740,73 @@ function allstat_gmc_store_issue_texts(PDO $pdo, int $connectionId, array $texts
     }
 }
 
-/**
- * Koho se problémy týkají, podle posledního snímku: [klíč problému => jazyky, měny a země (kód => počet produktů)
- * a první produkty]. Počítá se nejvýš z 1000 produktů, stránka tak nezpomalí ani u velkého e-shopu.
- *
- * @return array<string, array{languages: array<string, int>, currencies: array<string, int>, countries: array<string, int>, products: list<array{title: string, offer_id: string, language: string}>}>
- */
-function allstat_get_gmc_issue_details(PDO $pdo, int $connectionId, bool $found): array
+/** Přičte produkt k souhrnu problémů: jazyky, měny a země (kód => počet produktů) a prvních 10 produktů. */
+function allstat_gmc_add_issue_detail(array &$out, array $product, array $issues): void
 {
-    try {
-        $rows = allstat_fetch_all($pdo, "SELECT offer_id, title, language, currency, issues_json FROM gmc_products WHERE connection_id = ? AND source_kind " . ($found ? '=' : '<>') . " 'found'
-            AND issues_json IS NOT NULL ORDER BY title ASC, product_key ASC LIMIT 1000", [$connectionId]);
-    } catch (Throwable) {
-        return [];
-    }
-    $out = [];
-    foreach ($rows as $r) {
-        foreach (json_decode((string) $r['issues_json'], true) ?: [] as $i) {
-            $key = allstat_gmc_issue_key((string) $i['code'], (string) $i['attribute']);
-            $out[$key] ??= ['languages' => [], 'currencies' => [], 'countries' => [], 'products' => []];
-            foreach (['languages' => [$r['language']], 'currencies' => [$r['currency']], 'countries' => $i['countries'] ?? []] as $group => $values) {
-                foreach ($values as $value) {
-                    if ((string) $value !== '') { $out[$key][$group][(string) $value] = ($out[$key][$group][(string) $value] ?? 0) + 1; }
-                }
-            }
-            if (count($out[$key]['products']) < 10) {
-                $out[$key]['products'][] = ['title' => (string) $r['title'] !== '' ? (string) $r['title'] : (string) $r['offer_id'], 'offer_id' => (string) $r['offer_id'], 'language' => (string) $r['language']];
+    foreach ($issues as $i) {
+        $key = allstat_gmc_issue_key((string) $i['code'], (string) $i['attribute']);
+        $out[$key] ??= ['count' => 0, 'languages' => [], 'currencies' => [], 'countries' => [], 'products' => []];
+        $out[$key]['count']++;
+        foreach (['languages' => [$product['language']], 'currencies' => [$product['currency']], 'countries' => $i['countries'] ?? []] as $group => $values) {
+            foreach ($values as $value) {
+                if ((string) $value !== '') { $out[$key][$group][(string) $value] = ($out[$key][$group][(string) $value] ?? 0) + 1; }
             }
         }
+        if (count($out[$key]['products']) < 10) {
+            $out[$key]['products'][] = ['title' => (string) $product['title'] !== '' ? (string) $product['title'] : (string) $product['offer_id'], 'offer_id' => (string) $product['offer_id'], 'language' => (string) $product['language']];
+        }
     }
-    foreach ($out as &$detail) { arsort($detail['languages']); arsort($detail['currencies']); arsort($detail['countries']); }
-    unset($detail);
+}
+
+/** Uloží souhrn problémů ze synchronizace, aby ho stránka nepočítala. Sloupec pojme 64 kB: ubírají se příklady, pak nejméně časté problémy. */
+function allstat_gmc_store_issue_details(PDO $pdo, int $connectionId, string $date, array $details): void
+{
+    $flags = JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
+    foreach ($details as &$group) {
+        uasort($group, static fn (array $a, array $b): int => $b['count'] <=> $a['count']);
+        foreach ($group as &$detail) { arsort($detail['languages']); arsort($detail['currencies']); arsort($detail['countries']); }
+        unset($detail);
+    }
+    unset($group);
+    $json = static fn (array $data): string => (string) json_encode(['date' => $date] + $data, $flags);
+    foreach ([5, 2, 0] as $max) {
+        if (strlen($json($details)) <= 60000) { break; }
+        foreach ($details as &$group) {
+            foreach ($group as &$detail) { $detail['products'] = array_slice($detail['products'], 0, $max); }
+            unset($detail);
+        }
+        unset($group);
+    }
+    while (($details['own'] || $details['found']) && strlen($json($details)) > 60000) { array_pop($details[count($details['own']) >= count($details['found']) ? 'own' : 'found']); }
+    $pdo->prepare('INSERT INTO allstat_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
+        ->execute(['gmc.issue_details.' . $connectionId, $json($details)]);
+}
+
+/**
+ * Koho se problémy týkají: vlastní a nalezené produkty, [klíč problému => jazyky, měny, země a první produkty].
+ * Souhrn připraví synchronizace. Platí jen ke dni $date, ke staršímu snímku se nic neukáže. Než po aktualizaci
+ * proběhne první synchronizace, spočítá se z nejvýš 1000 produktů.
+ *
+ * @return array{own: array<string, array>, found: array<string, array>}
+ */
+function allstat_get_gmc_issue_details(PDO $pdo, int $connectionId, string $date): array
+{
+    $out = ['own' => [], 'found' => []];
+    try {
+        $row = allstat_fetch_one($pdo, 'SELECT setting_value FROM allstat_settings WHERE setting_key = ?', ['gmc.issue_details.' . $connectionId]);
+        $stored = json_decode((string) ($row['setting_value'] ?? ''), true);
+        if (is_array($stored)) {
+            return ($stored['date'] ?? '') === $date ? ['own' => (array) ($stored['own'] ?? []), 'found' => (array) ($stored['found'] ?? [])] : $out;
+        }
+        foreach (['own' => '<>', 'found' => '='] as $group => $operator) {
+            foreach (allstat_fetch_all($pdo, "SELECT offer_id, title, language, currency, issues_json FROM gmc_products WHERE connection_id = ? AND source_kind $operator 'found'
+                AND issues_json IS NOT NULL AND checked_on = ? LIMIT 1000", [$connectionId, $date]) as $r) {
+                allstat_gmc_add_issue_detail($out[$group], $r, json_decode((string) $r['issues_json'], true) ?: []);
+            }
+        }
+    } catch (Throwable) {
+        return ['own' => [], 'found' => []];
+    }
 
     return $out;
 }
@@ -789,8 +825,8 @@ function allstat_gmc_export_found(PDO $pdo, int $connectionId): array
             $guides = array_map(static fn (array $i): array => allstat_gmc_issue_guide(allstat_gmc_issue_key((string) $i['code'], (string) $i['attribute']), $texts), $issues);
             yield [
                 (string) $r['title'] !== '' ? $r['title'] : $r['offer_id'], $r['offer_id'], $r['language'], $r['feed_label'], $r['price'] !== null ? (float) $r['price'] : null, $r['currency'],
-                allstat_gmc_status_label((string) $r['status']), implode('; ', array_column($guides, 'title')), implode(' ', array_column($guides, 'fix')),
-                implode(' ', array_unique(array_merge(...array_map(static fn (array $i): array => $i['countries'] ?? [], array_values($issues))))), $r['checked_on'],
+                allstat_gmc_status_label((string) $r['status']), implode('; ', array_column($guides, 'title')), implode(' ', array_unique(array_column($guides, 'fix'))),
+                implode(' ', array_unique(array_merge(...array_map(static fn (array $i): array => $i['countries'] ?? [], array_values($issues))))), implode(' ', array_unique(array_filter(array_column($guides, 'url')))), $r['checked_on'],
             ];
         }
     };
@@ -805,6 +841,7 @@ function allstat_gmc_export_found(PDO $pdo, int $connectionId): array
         ['label' => t('Problém'), 'width' => 70, 'type' => 'text'],
         ['label' => t('Jak to opravit'), 'width' => 90, 'type' => 'text'],
         ['label' => t('Země s problémem'), 'width' => 40, 'type' => 'text'],
+        ['label' => t('Nápověda Googlu'), 'width' => 52, 'type' => 'text'],
         ['label' => t('Stav ke dni'), 'width' => 12, 'type' => 'date'],
     ], 'rows' => $rows()]]);
 
@@ -827,8 +864,8 @@ function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, strin
     $sourceKnown = true;
     try {
         $kinds = allstat_gmc_source_kinds($token, $accountId, $issueTexts);
-        allstat_gmc_store_issue_texts($pdo, $connectionId, $issueTexts);
     } catch (Throwable $e) {
+        $issueTexts = [];
         $sourceKnown = false;
         $note .= '; zdroj produktů nezjištěn (' . mb_substr($e->getMessage(), 0, 70) . ')';
         $kinds = [];
@@ -871,6 +908,7 @@ function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, strin
 
     $counts = [];
     $issueCounts = [];
+    $issueDetails = ['own' => [], 'found' => []];
     foreach (['feed_', 'found_'] as $prefix) {
         $counts[$prefix . 'total'] = 0;
         foreach (ALLSTAT_GMC_STATUSES as $status) { $counts[$prefix . $status] = 0; }
@@ -883,7 +921,7 @@ function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, strin
         allstat_gmc_insert_rows($pdo, 'INSERT INTO gmc_products (domain_id, connection_id, product_key, offer_id, language, feed_label, title, status, source_kind, issues_json, availability, expires_on, price, currency, benchmark_price, benchmark_country, checked_on) VALUES ', $buffer);
         $buffer = [];
     };
-    $onProduct = static function (array $r) use (&$seen, &$buffer, &$counts, &$issueCounts, $flush, $kinds, $ownFeeds, $benchmarks, $mainCountry, $expiringUntil, $domainId, $connectionId, $today): void {
+    $onProduct = static function (array $r) use (&$seen, &$buffer, &$counts, &$issueCounts, &$issueDetails, $flush, $kinds, $ownFeeds, $benchmarks, $mainCountry, $expiringUntil, $domainId, $connectionId, $today): void {
         $offer = mb_substr(trim((string) ($r['offerId'] ?? '')), 0, 100);
         if ($offer === '') { return; }
         $key = allstat_gmc_product_key((string) ($r['languageCode'] ?? ''), (string) ($r['feedLabel'] ?? ''), $offer);
@@ -902,6 +940,7 @@ function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, strin
             mb_substr(strtoupper((string) ($r['availability'] ?? '')), 0, 30), $expires !== '' ? $expires : null, $price[0] ?? null, $price[1] ?? null, $benchmark[0] ?? null, $benchmark !== null ? $country : null, $today];
         if (count($buffer) >= 500) { $flush(); }
 
+        allstat_gmc_add_issue_detail($issueDetails[$kind === 'found' ? 'found' : 'own'], ['title' => mb_substr(trim((string) ($r['title'] ?? '')), 0, 255), 'offer_id' => $offer, 'language' => mb_substr(strtolower((string) ($r['languageCode'] ?? '')), 0, 10), 'currency' => $price[1] ?? ''], $issues);
         $prefix = $kind === 'found' ? 'found_' : 'feed_';
         $counts[$prefix . 'total']++;
         $counts[$prefix . $status]++;
@@ -940,6 +979,14 @@ function allstat_gmc_sync_feed(PDO $pdo, array $connection, string $token, strin
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
         throw $e;
+    }
+
+    // Vysvětlivky k problémům jsou doplněk: když se neuloží, stav feedu platí dál.
+    try {
+        allstat_gmc_store_issue_texts($pdo, $connectionId, $issueTexts);
+        allstat_gmc_store_issue_details($pdo, $connectionId, $today, $issueDetails);
+    } catch (Throwable $e) {
+        $note .= '; vysvětlení problémů se neuložila: ' . mb_substr($e->getMessage(), 0, 70);
     }
 
     return ['products' => $counts['feed_total'], 'disapproved' => $counts['feed_disapproved'], 'note' => ($counts['found_total'] > 0 ? sprintf(', %d našel Google', $counts['found_total']) : '') . $note];
@@ -1090,11 +1137,13 @@ function allstat_get_gmc_top_products(PDO $pdo, int $connectionId, string $start
             ORDER BY SUM(clicks) DESC, SUM(conversions) DESC, SUM(impressions) DESC, offer_id ASC LIMIT " . max(1, min(200, $limit)), [$currency, $connectionId, $start, $end]);
         $status = [];
         $offer = [];
+        $found = [];
         if ($rows) {
             $offers = array_map(static fn (array $r): string => (string) $r['offer_id'], $rows);
             $rank = array_flip(['eligible', 'limited', 'pending', 'disapproved']);
-            foreach (allstat_fetch_all($pdo, "SELECT offer_id, status, availability, price, currency FROM gmc_products WHERE connection_id = ? AND source_kind <> 'found' AND offer_id IN (" . implode(',', array_fill(0, count($offers), '?')) . ') ORDER BY feed_label ASC, product_key ASC', [$connectionId, ...$offers]) as $s) {
+            foreach (allstat_fetch_all($pdo, "SELECT offer_id, source_kind, status, availability, price, currency FROM gmc_products WHERE connection_id = ? AND offer_id IN (" . implode(',', array_fill(0, count($offers), '?')) . ') ORDER BY feed_label ASC, product_key ASC', [$connectionId, ...$offers]) as $s) {
                 $id = (string) $s['offer_id'];
+                if ($s['source_kind'] === 'found') { $found[$id] = true; continue; }
                 if (!isset($status[$id]) || ($rank[(string) $s['status']] ?? 0) > ($rank[$status[$id]] ?? 0)) { $status[$id] = (string) $s['status']; }
                 $offer[$id]['availability'][(string) $s['availability']] = true;
                 if ($s['price'] !== null) { $offer[$id]['prices'][(float) $s['price'] . ' ' . $s['currency']] = [(float) $s['price'], (string) $s['currency']]; }
@@ -1113,6 +1162,7 @@ function allstat_get_gmc_top_products(PDO $pdo, int $connectionId, string $start
         'conversion_value' => (float) $r['conversion_value'],
         'currency' => $currency,
         'status' => $status[(string) $r['offer_id']] ?? '',
+        'found' => !isset($status[(string) $r['offer_id']]) && isset($found[(string) $r['offer_id']]), // jen nalezený Googlem, ne z feedu
         'availability' => array_keys($offer[(string) $r['offer_id']]['availability'] ?? []),
         'prices' => array_values($offer[(string) $r['offer_id']]['prices'] ?? []),
     ], $rows);
