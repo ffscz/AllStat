@@ -1111,13 +1111,18 @@ function allstat_gmc_export_products(PDO $pdo, int $connectionId): array
         if ($groups !== []) {
             $extra = in_array(true, array_column($groups, 'extra'), true);
             $notes = array_values(array_filter([
-                t('Jak to číst'),
-                t('Zeleně: tvoje cena je nižší než cena trhu, někdo ale může být ještě levnější. Červeně: je vyšší. Rozdíl do 1 % a produkty bez ceny trhu jsou bez barvy.'),
-                t('Cena trhu je průměrná cena stejného produktu v obchodech na Googlu v dané zemi. Počítá ji Google a má ji jen u části produktů.'),
-                t('Google občas srovná jiný produkt nebo balení. Velký rozdíl si před změnou ceny ověř u konkurence.'),
-                $extra ? t('Listy, které mají ve sloupci Obsah „jen produkty s cenou trhu“, ukazují tvoje produkty v dalších zemích. Země, pro kterou Google cenu trhu ve stejné měně nemá, list nedostane.') : null,
-                t('Názvy a měna jsou stejné jako ve feedu v Merchant Center. Místní název a měnu ukáže až samostatný feed pro danou zemi.'),
-                t('Data jsou z posledního stažení z Googlu (Stav ke dni). Počty se můžou den ode dne lišit, protože Google ceny trhu přepočítává.'),
+                ['title', t('Jak to číst')],
+                ['text', t('Zeleně: tvoje cena je nižší než cena trhu, někdo ale může být ještě levnější. Červeně: je vyšší. Rozdíl do 1 % a produkty bez ceny trhu jsou bez barvy.')],
+                ['text', t('Cena trhu je průměrná cena stejného produktu v obchodech na Googlu v dané zemi. Počítá ji Google a má ji jen u části produktů.')],
+                ['text', t('Google občas srovná jiný produkt nebo balení. Velký rozdíl si před změnou ceny ověř u konkurence.')],
+                $extra ? ['text', t('Listy, které mají ve sloupci Obsah „jen produkty s cenou trhu“, ukazují tvoje produkty v dalších zemích. Země, pro kterou Google cenu trhu ve stejné měně nemá, list nedostane.')] : null,
+                ['text', t('Názvy a měna jsou stejné jako ve feedu v Merchant Center. Místní název a měnu ukáže až samostatný feed pro danou zemi.')],
+                ['text', t('Data jsou z posledního stažení z Googlu (Stav ke dni). Počty se můžou den ode dne lišit, protože Google ceny trhu přepočítává.')],
+                ['head', t('Proč u produktu chybí cena trhu')],
+                ['text', t('Prázdné pole znamená, že Google k produktu cenu trhu neposlal. Nejčastější důvody:')],
+                ['text', t('1. Stejný produkt na Googlu nikdo jiný neprodává, nebo jen málo obchodů. Typicky vlastní značka nebo zboží, které máš v zemi jen ty.')],
+                ['text', t('2. Ve feedu chybí EAN (GTIN), nebo je v něm chyba. Google podle něj pozná stejný produkt v jiných obchodech.')],
+                ['text', t('3. Google má o produktu málo dat. Přesná pravidla nezveřejňuje.')],
             ]));
             $names = allstat_xlsx_sheet_names([t('Souhrn'), ...array_column($groups, 'name')]);
             array_unshift($sheets, ['name' => $names[0], 'columns' => [

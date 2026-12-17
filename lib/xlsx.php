@@ -11,6 +11,8 @@
 const ALLSTAT_XLSX_MAX_ROWS = 1048576;
 /** Typ sloupce => číslo stylu v xl/styles.xml. 1 je záhlaví. */
 const ALLSTAT_XLSX_STYLES = ['text' => 0, 'money' => 2, 'diff' => 3, 'percent' => 4, 'date' => 5, 'count' => 6];
+/** Druh řádku v textu pod tabulkou => [číslo stylu, výška řádku v bodech]. */
+const ALLSTAT_XLSX_NOTES = ['title' => [7, 24], 'head' => [8, 22], 'text' => [9, 18]];
 
 function allstat_xlsx_text(string $text): string
 {
@@ -65,9 +67,10 @@ function allstat_xlsx_sheet_names(array $names): array
 /**
  * Sestaví soubor do dočasného úložiště. Řádky listu se čtou, až když na list přijde řada.
  *
- * @param non-empty-list<array{name: string, columns: list<array{label: string, width: int, type: string}>, rows: iterable<list<mixed>>, colors?: array{columns: list<string>, good: string, bad: string}, notes?: list<string>}> $sheets
+ * @param non-empty-list<array{name: string, columns: list<array{label: string, width: int, type: string}>, rows: iterable<list<mixed>>, colors?: array{columns: list<string>, good: string, bad: string}, notes?: list<array{0: string, 1: string}>}> $sheets
  *        nejvýš 26 sloupců (A až Z), hodnoty řádku ve stejném pořadí jako sloupce. colors = podbarvení sloupců (třeba „I:J“) zeleně,
- *        když platí vzorec good, a červeně, když platí bad; vzorce jsou psané pro řádek 2. notes = text pod tabulkou, první řádek tučně.
+ *        když platí vzorec good, a červeně, když platí bad; vzorce jsou psané pro řádek 2. notes = podbarvený text pod tabulkou
+ *        jako [druh, text], druhy viz ALLSTAT_XLSX_NOTES.
  * @return array{0: resource, 1: int, 2: list<int>} úložiště převinuté na začátek, velikost v bajtech, počty řádků listů bez záhlaví
  */
 function allstat_xlsx_build(array $sheets): array
@@ -131,11 +134,12 @@ function allstat_xlsx_build(array $sheets): array
         'xl/workbook.xml' => '<workbook xmlns="' . $main . '" xmlns:r="' . $office . '"><sheets>' . $list . '</sheets></workbook>',
         'xl/_rels/workbook.xml.rels' => '<Relationships xmlns="' . $package . '/relationships">' . $relations . '<Relationship Id="rId' . (count($sheets) + 1) . '" Type="' . $office . '/styles" Target="styles.xml"/></Relationships>',
         'xl/styles.xml' => '<styleSheet xmlns="' . $main . '"><numFmts count="2"><numFmt numFmtId="164" formatCode="+#,##0.00;-#,##0.00;0.00"/><numFmt numFmtId="165" formatCode="+0.0%;-0.0%;0.0%"/></numFmts>'
-            . '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts>'
-            . '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
-            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+            . '<fonts count="5"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="12"/><name val="Calibri"/></font><font><sz val="12"/><name val="Calibri"/></font></fonts>'
+            . '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF4D6"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+            . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="10"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
             . '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
             . implode('', array_map(static fn (int $format): string => '<xf numFmtId="' . $format . '" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>', [4, 164, 165, 14, 3]))
+            . implode('', array_map(static fn (int $font): string => '<xf numFmtId="0" fontId="' . $font . '" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>', [2, 3, 4]))
             . '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
             . '<dxfs count="2">' . implode('', array_map(static fn (array $c): string => '<dxf><font><color rgb="FF' . $c[0] . '"/></font><fill><patternFill patternType="solid"><fgColor rgb="FF' . $c[1] . '"/><bgColor rgb="FF' . $c[1] . '"/></patternFill></fill></dxf>', [['006100', 'C6EFCE'], ['9C0006', 'FFC7CE']])) . '</dxfs></styleSheet>',
     ];
@@ -171,9 +175,14 @@ function allstat_xlsx_build(array $sheets): array
                 $buffer .= '</row>';
                 if (strlen($buffer) > 65536) { $put($buffer); $buffer = ''; }
             }
-            foreach ($notes as $i => $note) {
+            foreach ($notes as $i => [$kind, $note]) {
                 $line = $count + 3 + $i; // mezi tabulkou a textem je prázdný řádek, filtr text neskryje ani nepřeřadí
-                $buffer .= '<row r="' . $line . '"><c r="A' . $line . '"' . ($i === 0 ? ' s="1"' : '') . ' t="inlineStr"><is><t>' . allstat_xlsx_text($note) . '</t></is></c></row>';
+                [$style, $height] = ALLSTAT_XLSX_NOTES[$kind];
+                $buffer .= '<row r="' . $line . '" ht="' . $height . '" customHeight="1"><c r="A' . $line . '" s="' . $style . '" t="inlineStr"><is><t>' . allstat_xlsx_text($note) . '</t></is></c>';
+                foreach (array_slice($letters, 1, count($columns) - 1) as $letter) { // prázdné buňky jen nesou podbarvení, text přes ně přeteče
+                    $buffer .= '<c r="' . $letter . $line . '" s="' . $style . '"/>';
+                }
+                $buffer .= '</row>';
             }
             $format = '';
             if ($colors !== null && $count > 0) {
