@@ -87,16 +87,19 @@ try {
     check(strlen($zip) === $size && $count === 5, 'velikost a počet řádků sedí, bez produktů od Googlu a cizího napojení');
     $files = unzip($zip);
     foreach ($files as $name => $content) { check((new DOMDocument())->loadXML($content), "$name je platné XML"); }
-    $rows = sheet($files['xl/worksheets/sheet1.xml']);
+    $rows = sheet($files['xl/worksheets/sheet2.xml']);
     check(array_column($rows, 'B') === ['ID produktu', 'a3', 'a2', 'a1', 'a5', 'a4'], 'řazení: od nejdražších proti trhu, pak neporovnatelné podle názvu');
     check($rows[1]['A'] === 'Žluťoučký & <b>kůň</b> "5 l" 😀', 'diakritika, značky, uvozovky i emoji zůstanou, řídicí znak zmizí');
-    check($rows[2]['A'] === '=HYPERLINK("http://x")' && !str_contains($files['xl/worksheets/sheet1.xml'], '<f>'), 'text začínající = není vzorec');
+    check($rows[2]['A'] === '=HYPERLINK("http://x")' && !str_contains($files['xl/worksheets/sheet2.xml'], '<f>'), 'text začínající = není vzorec');
     check([$rows[1]['G'], $rows[1]['H'], $rows[1]['I'], $rows[1]['J']] === ['8144.0', '4996.45', '3147.55', '0.63'] || [(float) $rows[1]['G'], (float) $rows[1]['H'], (float) $rows[1]['I'], (float) $rows[1]['J']] === [8144.0, 4996.45, 3147.55, 0.63], 'ceny a rozdíl jsou čísla');
     check($rows[3]['A'] === 'Levnější _x005F_x0041_', 'zápis _x0041_ Excel nepřečte jako znak A');
     check(!isset($rows[5]['H'], $rows[5]['I'], $rows[5]['J']) && !isset($rows[4]['G']) && !isset($rows[4]['I']) && $rows[4]['A'] === 'a5', 'bez ceny je buňka prázdná, bez názvu se ukáže ID');
     check($rows[1]['L'] === '46387', 'datum 31. 12. 2026 je číslo dne Excelu');
-    check(str_contains($files['xl/worksheets/sheet1.xml'], '<autoFilter ref="A1:M6"/>'), 'filtr pokrývá všechny řádky');
-    check(str_contains($files['xl/workbook.xml'], '<sheet name="CZ"') && substr_count($files['xl/workbook.xml'], '<sheet ') === 1, 'jeden feed bez dalších zemí: jediný list CZ, bez souhrnu');
+    check(str_contains($files['xl/worksheets/sheet2.xml'], '<autoFilter ref="A1:M6"/>'), 'filtr pokrývá všechny řádky');
+    check(str_contains($files['xl/workbook.xml'], '<sheet name="CZ"') && substr_count($files['xl/workbook.xml'], '<sheet ') === 2, 'jeden feed bez dalších zemí: souhrn a list CZ');
+    check(str_contains($files['xl/worksheets/sheet2.xml'], '<conditionalFormatting sqref="G2:G6 I2:J6"><cfRule type="expression" dxfId="0" priority="1"><formula>AND($G2&gt;0,$H2&gt;0,$G2&lt;$H2*0.99)</formula>'), 'ceny pod trhem zeleně, nad trhem červeně, přes všechny řádky');
+    $notes = array_column(array_slice(sheet($files['xl/worksheets/sheet1.xml']), 2), 'A');
+    check($notes[0] === 'Jak to číst' && count($notes) === 6 && str_contains($files['xl/worksheets/sheet1.xml'], '<autoFilter ref="A1:K2"/>') && str_contains($files['xl/worksheets/sheet1.xml'], '<row r="4">'), 'vysvětlivky jsou pod souhrnem, mimo filtr');
     check(allstat_gmc_export_products($pdo, 999)[2] === 0, 'prázdné napojení vrátí jen záhlaví');
 
     echo "Stažení a listy podle zemí\n";
@@ -147,7 +150,7 @@ try {
     check($names[6] === $slovakia && array_slice($names, 7) === [allstat_gmc_country_label('AT'), allstat_gmc_country_label('DE')], 'další země jsou za feedy, nejdřív ta s nejvíc produkty');
     $sheets = [];
     foreach ($names as $i => $name) { $sheets[$name] = sheet($files['xl/worksheets/sheet' . ($i + 1) . '.xml']); }
-    check(array_column($sheets['Souhrn'], 'A') === ['List', ...array_slice($names, 1)], 'souhrn jmenuje všechny listy ve stejném pořadí');
+    check(count($sheets['Souhrn']) === 9 + 7 && array_slice(array_column($sheets['Souhrn'], 'A'), 0, 9) === ['List', ...array_slice($names, 1)], 'souhrn jmenuje všechny listy ve stejném pořadí');
     check([$sheets['Souhrn'][1]['F'], $sheets['Souhrn'][1]['H'], $sheets['Souhrn'][1]['I'], $sheets['Souhrn'][1]['J']] === ['3', '1', '1', '0'], 'souhrn feedu CZ: 3 produkty včetně toho bez ceny, 1 porovnatelný a dražší');
     check([$sheets['Souhrn'][6]['F'], $sheets['Souhrn'][6]['H'], $sheets['Souhrn'][6]['I'], $sheets['Souhrn'][6]['J']] === ['2', '2', '1', '1'], 'souhrn Slovenska: 2 produkty, 1 dražší, 1 levnější');
     check(array_column($sheets['CZ'], 'B') === ['ID produktu', 'p1', 'p3', 'p2'] && !isset($sheets['CZ'][2]['K']), 'produkt bez ceny je na listu svého feedu');

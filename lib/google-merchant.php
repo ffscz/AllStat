@@ -1047,8 +1047,8 @@ function allstat_gmc_export_groups(PDO $pdo, int $connectionId): array
 }
 
 /**
- * Vlastní produkty z posledního snímku jako XLSX (lib/xlsx.php): list pro každý feed a pro každou další zemi s cenou trhu,
- * vpředu souhrn, když je listů víc. Nahoře jsou produkty s cenou trhu od nejdražších proti ní, pod nimi ostatní podle
+ * Vlastní produkty z posledního snímku jako XLSX (lib/xlsx.php): vpředu souhrn s vysvětlivkami, pak list pro každý feed
+ * a pro každou další zemi s cenou trhu. Ceny pod trhem jsou zelené, nad ním červené. Nahoře jsou produkty s cenou trhu od nejdražších proti ní, pod nimi ostatní podle
  * názvu. Google se na nic neptá, čte se jen uložený stav.
  *
  * @return array{0: resource, 1: int, 2: int} úložiště, velikost v bajtech, počet produktů (každý jen jednou)
@@ -1101,9 +1101,24 @@ function allstat_gmc_export_products(PDO $pdo, int $connectionId): array
         $groups = allstat_gmc_export_groups($pdo, $connectionId);
         $sheets = $groups === [] ? [['name' => t('Produkty'), 'columns' => $columns, 'rows' => []]] : [];
         foreach ($groups as $g) {
-            $sheets[] = ['name' => $g['name'], 'columns' => $columns, 'rows' => $rows($g)];
+            // Stejná hranice 1 % jako v souhrnu a na kartě Cena proti trhu.
+            $sheets[] = ['name' => $g['name'], 'columns' => $columns, 'rows' => $rows($g), 'colors' => [
+                'columns' => ['G', 'I:J'],
+                'good' => 'AND($G2>0,$H2>0,$G2<$H2*0.99)',
+                'bad' => 'AND($G2>0,$H2>0,$G2>$H2*1.01)',
+            ]];
         }
-        if (count($groups) > 1) {
+        if ($groups !== []) {
+            $extra = in_array(true, array_column($groups, 'extra'), true);
+            $notes = array_values(array_filter([
+                t('Jak to číst'),
+                t('Zeleně: tvoje cena je nižší než cena trhu. Červeně: je vyšší. Rozdíl do 1 % a produkty bez ceny trhu jsou bez barvy.'),
+                t('Cena trhu je cena, za kterou stejný produkt nabízejí ostatní obchody na Googlu v dané zemi. Počítá ji Google a má ji jen u části produktů.'),
+                t('Google občas srovná jiný produkt nebo balení. Velký rozdíl si před změnou ceny ověř u konkurence.'),
+                $extra ? t('Listy pojmenované podle země mají jen produkty, u kterých Google zná cenu trhu v té zemi. Země bez takového produktu list nemá.') : null,
+                t('Názvy a měna jsou stejné jako ve feedu v Merchant Center. Místní název a měnu ukáže až samostatný feed pro danou zemi.'),
+                t('Data jsou z posledního stažení z Googlu (Stav ke dni). Počty se můžou den ode dne lišit, protože Google ceny trhu přepočítává.'),
+            ]));
             $names = allstat_xlsx_sheet_names([t('Souhrn'), ...array_column($groups, 'name')]);
             array_unshift($sheets, ['name' => $names[0], 'columns' => [
                 ['label' => t('List'), 'width' => 24, 'type' => 'text'],
@@ -1120,7 +1135,7 @@ function allstat_gmc_export_products(PDO $pdo, int $connectionId): array
             ], 'rows' => array_map(static fn (array $g, string $name): array => [
                 $name, (string) $g['country'] !== '' ? allstat_gmc_country_label((string) $g['country']) : null, $g['extra'] ? t('jen produkty s cenou trhu') : t('všechny produkty feedu'), $g['language'], $g['currency'],
                 (int) $g['products'], (int) $g['eligible'], (int) $g['comparable'], (int) $g['above'], (int) $g['below'], $g['checked_on'],
-            ], $groups, array_slice($names, 1))]);
+            ], $groups, array_slice($names, 1)), 'notes' => $notes]);
         }
         [$file, $size] = allstat_xlsx_build($sheets);
     } finally {

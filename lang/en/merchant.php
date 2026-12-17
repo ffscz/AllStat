@@ -122,4 +122,11 @@ return [
     'Levnější než trh' => 'Below market',
     'jen produkty s cenou trhu' => 'only products with a market price',
     'všechny produkty feedu' => 'all products in the feed',
+    'Jak to číst' => 'How to read this',
+    'Zeleně: tvoje cena je nižší než cena trhu. Červeně: je vyšší. Rozdíl do 1 % a produkty bez ceny trhu jsou bez barvy.' => 'Green: your price is below the market price. Red: it is above. Differences up to 1% and products without a market price have no color.',
+    'Cena trhu je cena, za kterou stejný produkt nabízejí ostatní obchody na Googlu v dané zemi. Počítá ji Google a má ji jen u části produktů.' => 'The market price is what other shops on Google charge for the same product in that country. Google calculates it and has it only for some products.',
+    'Google občas srovná jiný produkt nebo balení. Velký rozdíl si před změnou ceny ověř u konkurence.' => 'Google sometimes compares a different product or pack size. Check large differences with competitors before you change a price.',
+    'Listy pojmenované podle země mají jen produkty, u kterých Google zná cenu trhu v té zemi. Země bez takového produktu list nemá.' => 'Sheets named after a country contain only products with a Google market price in that country. Countries without such a product have no sheet.',
+    'Názvy a měna jsou stejné jako ve feedu v Merchant Center. Místní název a měnu ukáže až samostatný feed pro danou zemi.' => 'Names and currency are the same as in the Merchant Center feed. Local names and currency need a separate feed for that country.',
+    'Data jsou z posledního stažení z Googlu (Stav ke dni). Počty se můžou den ode dne lišit, protože Google ceny trhu přepočítává.' => 'The data is from the last download from Google (Status as of). Counts can change from day to day because Google recalculates market prices.',
 ];

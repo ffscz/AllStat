@@ -65,8 +65,9 @@ function allstat_xlsx_sheet_names(array $names): array
 /**
  * Sestaví soubor do dočasného úložiště. Řádky listu se čtou, až když na list přijde řada.
  *
- * @param non-empty-list<array{name: string, columns: list<array{label: string, width: int, type: string}>, rows: iterable<list<mixed>>}> $sheets
- *        nejvýš 26 sloupců (A až Z), hodnoty řádku ve stejném pořadí jako sloupce
+ * @param non-empty-list<array{name: string, columns: list<array{label: string, width: int, type: string}>, rows: iterable<list<mixed>>, colors?: array{columns: list<string>, good: string, bad: string}, notes?: list<string>}> $sheets
+ *        nejvýš 26 sloupců (A až Z), hodnoty řádku ve stejném pořadí jako sloupce. colors = podbarvení sloupců (třeba „I:J“) zeleně,
+ *        když platí vzorec good, a červeně, když platí bad; vzorce jsou psané pro řádek 2. notes = text pod tabulkou, první řádek tučně.
  * @return array{0: resource, 1: int, 2: list<int>} úložiště převinuté na začátek, velikost v bajtech, počty řádků listů bez záhlaví
  */
 function allstat_xlsx_build(array $sheets): array
@@ -135,16 +136,20 @@ function allstat_xlsx_build(array $sheets): array
             . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="7"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
             . '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
             . implode('', array_map(static fn (int $format): string => '<xf numFmtId="' . $format . '" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>', [4, 164, 165, 14, 3]))
-            . '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+            . '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
+            . '<dxfs count="2">' . implode('', array_map(static fn (array $c): string => '<dxf><font><color rgb="FF' . $c[0] . '"/></font><fill><patternFill patternType="solid"><fgColor rgb="FF' . $c[1] . '"/><bgColor rgb="FF' . $c[1] . '"/></patternFill></fill></dxf>', [['006100', 'C6EFCE'], ['9C0006', 'FFC7CE']])) . '</dxfs></styleSheet>',
     ];
     foreach ($static as $name => $content) {
         $entry($name, static fn (callable $put) => $put($xml . $content));
     }
 
     $counts = [];
-    foreach ($sheets as $index => ['columns' => $columns, 'rows' => $rows]) {
+    foreach ($sheets as $index => $sheet) {
+        ['columns' => $columns, 'rows' => $rows] = $sheet;
+        $colors = $sheet['colors'] ?? null;
+        $notes = $sheet['notes'] ?? [];
         $count = 0;
-        $entry('xl/worksheets/sheet' . ($index + 1) . '.xml', static function (callable $put) use ($xml, $main, $columns, $rows, $index, &$count): void {
+        $entry('xl/worksheets/sheet' . ($index + 1) . '.xml', static function (callable $put) use ($xml, $main, $columns, $rows, $index, $colors, $notes, &$count): void {
             $letters = range('A', 'Z');
             $widths = '';
             $head = '';
@@ -166,7 +171,20 @@ function allstat_xlsx_build(array $sheets): array
                 $buffer .= '</row>';
                 if (strlen($buffer) > 65536) { $put($buffer); $buffer = ''; }
             }
-            $put($buffer . '</sheetData><autoFilter ref="A1:' . $letters[count($columns) - 1] . ($count + 1) . '"/></worksheet>');
+            foreach ($notes as $i => $note) {
+                $line = $count + 3 + $i; // mezi tabulkou a textem je prázdný řádek, filtr text neskryje ani nepřeřadí
+                $buffer .= '<row r="' . $line . '"><c r="A' . $line . '"' . ($i === 0 ? ' s="1"' : '') . ' t="inlineStr"><is><t>' . allstat_xlsx_text($note) . '</t></is></c></row>';
+            }
+            $format = '';
+            if ($colors !== null && $count > 0) {
+                $range = implode(' ', array_map(static fn (string $c): string => str_replace(':', '2:', strpos($c, ':') ? $c : "$c:$c") . ($count + 1), $colors['columns']));
+                $format = '<conditionalFormatting sqref="' . $range . '">';
+                foreach ([$colors['good'], $colors['bad']] as $i => $formula) {
+                    $format .= '<cfRule type="expression" dxfId="' . $i . '" priority="' . ($i + 1) . '"><formula>' . allstat_xlsx_text($formula) . '</formula></cfRule>';
+                }
+                $format .= '</conditionalFormatting>';
+            }
+            $put($buffer . '</sheetData><autoFilter ref="A1:' . $letters[count($columns) - 1] . ($count + 1) . '"/>' . $format . '</worksheet>');
         });
         $counts[] = $count;
     }

@@ -122,4 +122,11 @@ return [
     'Levnější než trh' => 'Lacnejšie než trh',
     'jen produkty s cenou trhu' => 'len produkty s cenou trhu',
     'všechny produkty feedu' => 'všetky produkty feedu',
+    'Jak to číst' => 'Ako to čítať',
+    'Zeleně: tvoje cena je nižší než cena trhu. Červeně: je vyšší. Rozdíl do 1 % a produkty bez ceny trhu jsou bez barvy.' => 'Zelená: tvoja cena je nižšia ako cena trhu. Červená: je vyššia. Rozdiel do 1 % a produkty bez ceny trhu sú bez farby.',
+    'Cena trhu je cena, za kterou stejný produkt nabízejí ostatní obchody na Googlu v dané zemi. Počítá ji Google a má ji jen u části produktů.' => 'Cena trhu je cena, za ktorú rovnaký produkt ponúkajú ostatné obchody na Googli v danej krajine. Počíta ju Google a má ju len pri časti produktov.',
+    'Google občas srovná jiný produkt nebo balení. Velký rozdíl si před změnou ceny ověř u konkurence.' => 'Google občas porovná iný produkt alebo balenie. Veľký rozdiel si pred zmenou ceny over u konkurencie.',
+    'Listy pojmenované podle země mají jen produkty, u kterých Google zná cenu trhu v té zemi. Země bez takového produktu list nemá.' => 'Hárky pomenované podľa krajiny majú len produkty, pri ktorých Google pozná cenu trhu v tej krajine. Krajina bez takého produktu hárok nemá.',
+    'Názvy a měna jsou stejné jako ve feedu v Merchant Center. Místní název a měnu ukáže až samostatný feed pro danou zemi.' => 'Názvy a mena sú rovnaké ako vo feede v Merchant Center. Miestny názov a menu ukáže až samostatný feed pre danú krajinu.',
+    'Data jsou z posledního stažení z Googlu (Stav ke dni). Počty se můžou den ode dne lišit, protože Google ceny trhu přepočítává.' => 'Údaje sú z posledného stiahnutia z Googlu (Stav ku dňu). Počty sa môžu zo dňa na deň líšiť, pretože Google ceny trhu prepočítava.',
 ];
