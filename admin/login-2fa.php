@@ -38,7 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($result['ok']) {
         // Výjimka z druhého kódu u souhlasu s připojením AI platí jen pro přihlášení vyvolané tímto připojením.
         if ((string) parse_url($next, PHP_URL_PATH) !== allstat_url($config, 'oauth/authorize.php')) {
-            unset($_SESSION['totp_login_at']);
+            allstat_auth_update(['totp_login_at' => 0]);
         }
         if ($result['backup_remaining'] !== null) {
             // Stejný tvar jako allstat_flash() z admin/_layout.php, který tahle stránka nenačítá.

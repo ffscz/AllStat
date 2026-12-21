@@ -188,8 +188,7 @@ function allstat_setup_user_totp(PDO $pdo, array $config, int $id, string $secre
     $statement = $pdo->prepare('UPDATE allstat_users SET totp_secret_enc = ?, totp_last_window = ? WHERE id = ?');
     $statement->execute([allstat_encrypt_secret($secret, $config), $matchedWindow, $id]);
     allstat_user_bump_session_epoch($pdo, $id);
-    $_SESSION['totp_verified'] = true;
-    $_SESSION['totp_action_verified_at'] = time();
+    allstat_auth_update(['totp_verified' => true, 'totp_action_verified_at' => time()]);
     allstat_audit($pdo, $id, $id, 'totp_setup');
 
     return ['ok' => true, 'message' => t('2FA je zapnuté.'), 'backup_codes' => allstat_backup_codes_regenerate($pdo, $id)];

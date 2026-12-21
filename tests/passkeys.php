@@ -326,14 +326,15 @@ try {
     $pdo->exec("UPDATE allstat_users SET is_active = 1 WHERE id = $bertId");
 
     echo "Dokončení přihlášení\n";
-    $_SESSION = ['user_id' => $bertId, 'totp_verified' => false, 'mcp_pw_confirmed_at' => time(), 'current_domain_id' => 9];
+    $_SESSION = ['current_domain_id' => 9];
+    allstat_auth_update(['user_id' => $bertId, 'totp_verified' => false, 'mcp_pw_confirmed_at' => time()]);
     $anna = allstat_get_user($pdo, $annaId);
-    check(allstat_passkey_complete_login($pdo, $anna, 1) === false && $_SESSION['user_id'] === $annaId && $_SESSION['totp_verified'] === true
-        && $_SESSION['user_authed_at'] === 0 && !isset($_SESSION['mcp_pw_confirmed_at']) && !isset($_SESSION['current_domain_id']),
+    check(allstat_passkey_complete_login($pdo, $anna, 1) === false && allstat_auth_state()['user_id'] === $annaId && allstat_auth_state()['totp_verified'] === true
+        && allstat_auth_state()['user_authed_at'] === 0 && !isset(allstat_auth_state()['mcp_pw_confirmed_at']) && !isset($_SESSION['current_domain_id']),
         'režim „passkey stačí“: plné přihlášení, session bez zbytků po dřívějším přihlášení, heslo se nepočítá za čerstvé');
     allstat_passkey_set_requires_totp($pdo, $annaId, true);
     $anna = allstat_get_user($pdo, $annaId);
-    check(allstat_passkey_complete_login($pdo, $anna, 1) === true && $_SESSION['totp_verified'] === false, 'režim „passkey a kód z aplikace“: session čeká na kód');
+    check(allstat_passkey_complete_login($pdo, $anna, 1) === true && allstat_auth_state()['totp_verified'] === false, 'režim „passkey a kód z aplikace“: session čeká na kód');
     check((int) $pdo->query("SELECT COUNT(*) FROM allstat_user_audit_log WHERE action = 'passkey_mode' AND target_user_id = $annaId")->fetchColumn() === 1, 'změna režimu je v auditu');
     allstat_passkey_set_requires_totp($pdo, $annaId, false);
 

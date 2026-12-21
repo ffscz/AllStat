@@ -518,12 +518,8 @@ function allstat_passkey_complete_login(PDO $pdo, array $user, int $passkeyId): 
         session_regenerate_id(true);
     }
     $_SESSION['user_last_seen'] = time();
-    $_SESSION['user_id'] = $userId;
+    allstat_auth_update(['user_id' => $userId, 'user_authed_at' => 0, 'totp_verified' => !$requiresTotp, 'totp_action_verified_at' => 0, 'totp_login_at' => 0]);
     allstat_session_bind($user);
-    $_SESSION['user_authed_at'] = 0;
-    $_SESSION['totp_verified'] = !$requiresTotp;
-    $_SESSION['totp_action_verified_at'] = 0;
-    $_SESSION['totp_login_at'] = 0;
 
     $pdo->prepare('UPDATE allstat_users SET last_login_at = NOW() WHERE id = ?')->execute([$userId]);
     allstat_record_login_attempt($pdo, allstat_request_ip(), (string) $user['email'], true);

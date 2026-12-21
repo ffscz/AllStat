@@ -41,7 +41,7 @@ if (!allstat_user_has_totp($user) && empty($_SESSION['totp_setup_secret'])) {
 
 $secret = (string) ($_SESSION['totp_setup_secret'] ?? '');
 // Zapnutí 2FA chce heslo, když přihlášení heslem v této session je starší než 10 minut.
-$setupNeedsPassword = !allstat_user_has_totp($user) && time() - (int) ($_SESSION['user_authed_at'] ?? 0) > 600;
+$setupNeedsPassword = !allstat_user_has_totp($user) && time() - (int) (allstat_auth_state()['user_authed_at'] ?? 0) > 600;
 $uri = $secret !== '' ? allstat_totp_uri($secret, $config['app']['name'], $user['email']) : '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

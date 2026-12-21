@@ -97,7 +97,7 @@ if ($action === 'register_options' || $action === 'register_verify') {
     }
 
     if ($action === 'register_options') {
-        unset($_SESSION['passkey_register']);
+        allstat_auth_update(['passkey_register' => null]);
         if (allstat_passkey_count($pdo, $userId) >= ALLSTAT_PASSKEY_MAX_PER_USER) {
             allstat_passkey_json_error(t('Účet už má nejvíc {count} passkeys. Některý smažte a zkuste to znovu.', ['count' => ALLSTAT_PASSKEY_MAX_PER_USER]), 409);
         }
@@ -110,12 +110,12 @@ if ($action === 'register_options' || $action === 'register_verify') {
         }
 
         [$options, $state] = allstat_passkey_registration_options($pdo, $config, $user, $rp, allstat_passkey_normalize_name($_POST['name'] ?? ''));
-        $_SESSION['passkey_register'] = $state;
+        allstat_auth_update(['passkey_register' => $state]);
         allstat_passkey_json(['ok' => true, 'publicKey' => $options]);
     }
 
-    $state = $_SESSION['passkey_register'] ?? null;
-    unset($_SESSION['passkey_register']);
+    $state = allstat_auth_state()['passkey_register'] ?? null;
+    allstat_auth_update(['passkey_register' => null]);
 
     $result = allstat_passkey_register_verify($pdo, $config, $userId, $state, allstat_passkey_input());
     if (!$result['ok']) {

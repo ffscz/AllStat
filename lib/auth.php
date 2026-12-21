@@ -15,6 +15,7 @@ function allstat_session_start(array $config): void
 {
     // Před kontrolou session: při session.auto_start=1 je session aktivní hned a funkce by skončila dřív.
     allstat_reject_path_info();
+    allstat_auth_key($config);
 
     if (session_status() === PHP_SESSION_ACTIVE) {
         return;
@@ -46,6 +47,48 @@ function allstat_session_start(array $config): void
     $_SESSION['user_last_seen'] = time();
 
     allstat_send_security_headers();
+}
+
+/**
+ * Klíč v session, pod kterým má stav přihlášení jen tahle instalace. Na sdíleném hostingu ukládají session do téže
+ * složky i jiné aplikace a další instalace AllStatu, takže jejich session jde předložit pod cookie AllStatu. Číslo
+ * účtu přitom platí jen v databázi, ze které pochází, proto je klíč odvozený z ní.
+ */
+function allstat_auth_key(?array $config = null): string
+{
+    static $key = 'allstat_auth';
+
+    if ($config !== null) {
+        $db = $config['db'] ?? [];
+        $key = 'allstat_auth_' . substr(hash('sha256', implode('|', [$db['host'] ?? '', $db['port'] ?? '', $db['database'] ?? ''])), 0, 16);
+    }
+
+    return $key;
+}
+
+/**
+ * Stav přihlášení v této session: user_id, session_epoch, session_started_at, user_authed_at, totp_verified,
+ * totp_action_verified_at, totp_login_at, mcp_pw_confirmed_at a passkey_register (výzva vydaná po ověření hesla a
+ * kódu). Prázdné pole = nepřihlášeno. Nic z toho nečíst ani neukládat přímo do $_SESSION, stejné názvy používají
+ * i jiné aplikace.
+ */
+function allstat_auth_state(): array
+{
+    $state = $_SESSION[allstat_auth_key()] ?? null;
+
+    return is_array($state) ? $state : [];
+}
+
+function allstat_auth_update(array $values): void
+{
+    $_SESSION[allstat_auth_key()] = $values + allstat_auth_state();
+}
+
+/** Nové přihlášení: nic nezůstane z dřívějšího účtu na stejném prohlížeči ani z verzí, které stav ukládaly přímo do session. */
+function allstat_auth_reset(): void
+{
+    unset($_SESSION[allstat_auth_key()], $_SESSION['user_id'], $_SESSION['session_epoch'], $_SESSION['session_started_at'], $_SESSION['user_authed_at'],
+        $_SESSION['totp_verified'], $_SESSION['totp_action_verified_at'], $_SESSION['totp_login_at'], $_SESSION['mcp_pw_confirmed_at']);
 }
 
 /**
@@ -181,7 +224,7 @@ function allstat_user_count(PDO $pdo): int
 
 function allstat_current_user(PDO $pdo): ?array
 {
-    $userId = $_SESSION['user_id'] ?? null;
+    $userId = allstat_auth_state()['user_id'] ?? null;
 
     if (!$userId) {
         return null;
@@ -264,27 +307,22 @@ function allstat_domain_in_scope(int $domainId): bool
  */
 function allstat_session_bind(array $user): void
 {
-    $_SESSION['session_epoch'] = (int) ($user['session_epoch'] ?? 0);
-    $_SESSION['session_started_at'] = time();
+    allstat_auth_update(['session_epoch' => (int) ($user['session_epoch'] ?? 0), 'session_started_at' => time()]);
 }
 
 /**
  * Platí session pro tento účet? Ne, když se mezitím změnilo heslo, 2FA nebo režim passkey (vyšší session_epoch),
- * nebo když od přihlášení uběhlo víc než ALLSTAT_SESSION_MAX_AGE. Session z verze bez epochy se převezme jednou.
+ * nebo když od přihlášení uběhlo víc než ALLSTAT_SESSION_MAX_AGE.
  */
 function allstat_session_epoch_ok(array $user): bool
 {
-    if (!array_key_exists('session_epoch', $_SESSION)) {
-        allstat_session_bind($user);
+    $state = allstat_auth_state();
 
-        return true;
-    }
-
-    if ((int) $_SESSION['session_epoch'] !== (int) ($user['session_epoch'] ?? 0)) {
+    if (!isset($state['session_epoch']) || (int) $state['session_epoch'] !== (int) ($user['session_epoch'] ?? 0)) {
         return false;
     }
 
-    $started = (int) ($_SESSION['session_started_at'] ?? 0);
+    $started = (int) ($state['session_started_at'] ?? 0);
 
     return $started > 0 && time() - $started <= ALLSTAT_SESSION_MAX_AGE;
 }
@@ -297,9 +335,9 @@ function allstat_user_bump_session_epoch(PDO $pdo, int $userId): void
 {
     $pdo->prepare('UPDATE allstat_users SET session_epoch = session_epoch + 1 WHERE id = ?')->execute([$userId]);
 
-    if (isset($_SESSION) && (int) ($_SESSION['user_id'] ?? 0) === $userId) {
+    if ((int) (allstat_auth_state()['user_id'] ?? 0) === $userId) {
         $row = allstat_fetch_one($pdo, 'SELECT session_epoch FROM allstat_users WHERE id = ?', [$userId]);
-        $_SESSION['session_epoch'] = (int) ($row['session_epoch'] ?? 0);
+        allstat_auth_update(['session_epoch' => (int) ($row['session_epoch'] ?? 0)]);
     }
 }
 
@@ -316,7 +354,7 @@ function allstat_is_authenticated(PDO $pdo): bool
         return false;
     }
 
-    if (allstat_user_has_totp($user) && empty($_SESSION['totp_verified'])) {
+    if (allstat_user_has_totp($user) && empty(allstat_auth_state()['totp_verified'])) {
         return false;
     }
 
@@ -348,7 +386,7 @@ function allstat_require_user(PDO $pdo, array $config, bool $totpSetupPage = fal
         allstat_redirect($config, 'admin/setup-2fa.php');
     }
 
-    if (allstat_user_has_totp($user) && empty($_SESSION['totp_verified'])) {
+    if (allstat_user_has_totp($user) && empty(allstat_auth_state()['totp_verified'])) {
         allstat_redirect($config, 'admin/login-2fa.php');
     }
 
@@ -422,12 +460,9 @@ function allstat_login(PDO $pdo, array $config, string $email, string $password)
     }
 
     session_regenerate_id(true);
-    $_SESSION['user_id'] = (int) $user['id'];
+    allstat_auth_reset();
+    allstat_auth_update(['user_id' => (int) $user['id'], 'user_authed_at' => time(), 'totp_verified' => empty($user['totp_secret_enc']), 'totp_action_verified_at' => 0, 'totp_login_at' => 0]);
     allstat_session_bind($user);
-    $_SESSION['user_authed_at'] = time();
-    $_SESSION['totp_verified'] = empty($user['totp_secret_enc']);
-    $_SESSION['totp_action_verified_at'] = 0;
-    $_SESSION['totp_login_at'] = 0;
     // Zaznamenat poslední přihlášení už po úspěšném hesle – dřív se nastavovalo jen po 2FA, takže
     // účty bez 2FA měly v seznamu uživatelů navždy „Nikdy". U 2FA účtů to complete_totp_login přepíše.
     $pdo->prepare('UPDATE allstat_users SET last_login_at = NOW() WHERE id = ?')->execute([(int) $user['id']]);
@@ -540,11 +575,8 @@ function allstat_complete_totp_login_locked(PDO $pdo, array $config, array $user
 
     $pdo->prepare('UPDATE allstat_users SET last_login_at = NOW() WHERE id = ?')->execute([$userId]);
     session_regenerate_id(true);
-    $_SESSION['user_id'] = $userId;
-    $_SESSION['totp_verified'] = true;
-    $_SESSION['totp_action_verified_at'] = time();
-    // Čas přihlášení kódem z aplikace (ne záložním kódem): souhlas s připojením AI hned po přihlášení nežádá druhý kód.
-    $_SESSION['totp_login_at'] = $backup ? 0 : time();
+    // totp_login_at = čas přihlášení kódem z aplikace (ne záložním kódem): souhlas s připojením AI hned po přihlášení nežádá druhý kód.
+    allstat_auth_update(['user_id' => $userId, 'totp_verified' => true, 'totp_action_verified_at' => time(), 'totp_login_at' => $backup ? 0 : time()]);
     allstat_audit($pdo, $userId, $userId, $backup ? 'login_backup_code_ok' : 'login_2fa_ok');
 
     return ['ok' => true, 'backup_remaining' => $backup ? allstat_backup_codes_remaining($pdo, $userId) : null];
@@ -583,7 +615,7 @@ function allstat_confirm_password(PDO $pdo, array $user, mixed $password, string
     }
 
     // Čerstvé ověření heslem (platí 10 minut pro zapnutí 2FA a souhlas s připojením AI).
-    $_SESSION['user_authed_at'] = time();
+    allstat_auth_update(['user_authed_at' => time()]);
 
     return null;
 }
@@ -634,7 +666,7 @@ function allstat_confirm_totp_locked(PDO $pdo, array $config, int $userId, strin
         return t('Kód není platný nebo už byl použitý.');
     }
 
-    $_SESSION['totp_action_verified_at'] = time();
+    allstat_auth_update(['totp_action_verified_at' => time()]);
 
     return null;
 }

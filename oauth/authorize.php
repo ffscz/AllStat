@@ -201,7 +201,9 @@ function allstat_mcp_authz_allow_form_target(string $redirectUri): bool
  */
 function allstat_mcp_authz_last_auth(): int
 {
-    return min(time(), max((int) ($_SESSION['user_authed_at'] ?? 0), (int) ($_SESSION['mcp_pw_confirmed_at'] ?? 0)));
+    $state = allstat_auth_state();
+
+    return min(time(), max((int) ($state['user_authed_at'] ?? 0), (int) ($state['mcp_pw_confirmed_at'] ?? 0)));
 }
 
 /** Souhlas vyžaduje potvrzení heslem, když poslední ověření heslem je starší než 10 minut. */
@@ -222,7 +224,7 @@ function allstat_mcp_authz_confirm_password(PDO $pdo, array $user, mixed $passwo
     $failure = allstat_mcp_oauth_consent_confirm_password($pdo, $user, $password, allstat_mcp_oauth_uri_host_only($request['redirect_uri']));
 
     if ($failure === null) {
-        $_SESSION['mcp_pw_confirmed_at'] = time();
+        allstat_auth_update(['mcp_pw_confirmed_at' => time()]);
     }
 
     return $failure;
@@ -234,7 +236,7 @@ function allstat_mcp_authz_confirm_password(PDO $pdo, array $user, mixed $passwo
  */
 function allstat_mcp_authz_login_totp_fresh(): bool
 {
-    $at = (int) ($_SESSION['totp_login_at'] ?? 0);
+    $at = (int) (allstat_auth_state()['totp_login_at'] ?? 0);
 
     return $at > 0 && $at <= time() && time() - $at <= 300;
 }
@@ -423,7 +425,7 @@ if ($method === 'POST') {
     // okno kódu nespotřebuje. Výjimka: kód z přihlášení vyvolaného tímto připojením poslouží nejvýš 5 minut a pro
     // jeden souhlas (admin/login-2fa.php); převzatá session v tom okně kód nepotřebuje, je to vědomý kompromis.
     if ($allow && allstat_mcp_authz_login_totp_fresh()) {
-        unset($_SESSION['totp_login_at']);
+        allstat_auth_update(['totp_login_at' => 0]);
     } elseif ($allow) {
         $codeError = allstat_confirm_totp($pdo, $config, $user, $_POST['totp_code'] ?? null, 'mcp_consent');
 
@@ -475,7 +477,7 @@ if (!allstat_mcp_authz_allow_form_target($request['redirect_uri'])) {
 
 // Rozpracované přihlášení (heslo ověřeno, 2FA ne): allstat_require_user by ztratilo next=, proto ho předáme sami.
 $sessionUser = allstat_current_user($pdo);
-if ($sessionUser && allstat_user_has_totp($sessionUser) && empty($_SESSION['totp_verified'])) {
+if ($sessionUser && allstat_user_has_totp($sessionUser) && empty(allstat_auth_state()['totp_verified'])) {
     allstat_redirect($config, 'admin/login-2fa.php?next=' . urlencode((string) ($_SERVER['REQUEST_URI'] ?? '')));
 }
 

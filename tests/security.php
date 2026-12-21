@@ -79,13 +79,49 @@ try {
     $adminId = (int) $created['id'];
     $otherId = (int) $created2['id'];
 
+    // Go, Komplan nebo druhá instalace AllStatu na stejném hostingu ukládají session do téže složky, takže jejich
+    // session jde předložit AllStatu pod jeho cookie (a naopak).
+    echo "Přihlášení z jiné aplikace\n";
+    $foreign = ['user_id' => $adminId, 'user_authed_at' => time(), 'totp_verified' => true];
+    $_SESSION = $foreign;
+    check(allstat_current_user($pdo) === null && !allstat_is_authenticated($pdo), 'session jiné aplikace s číslem správce nepřihlásí');
+    $_SESSION = $foreign + ['session_epoch' => 0, 'session_started_at' => time()];
+    check(allstat_current_user($pdo) === null, 'ani session starší nebo jiné instalace AllStatu se stejnou epochou');
+    $_SESSION = [];
+    @allstat_login($pdo, $config, 'b@example.com', 'Heslo-pro-test-456');
+    check((int) (allstat_current_user($pdo)['id'] ?? 0) === $otherId, 'přihlášení heslem funguje');
+    check(!array_intersect_key($_SESSION, $foreign), 'AllStat neukládá klíče, podle kterých poznávají přihlášení ostatní aplikace');
+    $_SESSION = $foreign + $_SESSION;
+    check((int) (allstat_current_user($pdo)['id'] ?? 0) === $otherId, 'kdo se s touž session přihlásí jinde jako správce, zůstane v AllStatu sám sebou');
+    $pdo->exec("UPDATE allstat_users SET totp_secret_enc = 'x' WHERE id = $otherId");
+    $_SESSION = [];
+    @allstat_login($pdo, $config, 'b@example.com', 'Heslo-pro-test-456');
+    $_SESSION = $foreign + $_SESSION;
+    check(allstat_current_user($pdo) !== null && !allstat_is_authenticated($pdo), 'druhý faktor splněný v jiné aplikaci neplatí');
+    $pdo->exec("UPDATE allstat_users SET totp_secret_enc = NULL WHERE id = $otherId");
+    $_SESSION = $foreign + ['flashes' => [['type' => 'ok', 'message' => 'Aktualizováno']]];
+    @allstat_login($pdo, $config, 'b@example.com', 'Heslo-pro-test-456');
+    check(!array_intersect_key($_SESSION, $foreign) && isset($_SESSION['flashes']), 'přihlášení odstraní zbytky po starší verzi a nechá zprávy');
+
+    // Druhá instalace AllStatu má v téže session vlastní stav, čísla účtů se nepletou.
+    $installs = [['db' => ['host' => 'localhost', 'port' => 3306, 'database' => 'prvni']], ['db' => ['host' => 'localhost', 'port' => 3306, 'database' => 'druha']]];
+    $_SESSION = [];
+    allstat_auth_key($installs[0]);
+    @allstat_login($pdo, $config, 'a@example.com', 'Heslo-pro-test-123');
+    $first = allstat_current_user($pdo);
+    allstat_auth_key($installs[1]);
+    $second = allstat_current_user($pdo);
+    allstat_auth_key($installs[0]);
+    check($first !== null && $second === null && allstat_current_user($pdo) !== null, 'přihlášení z jedné instalace AllStatu neplatí v druhé');
+
     echo "Verze sezení\n";
     $login = @allstat_login($pdo, $config, 'b@example.com', 'Heslo-pro-test-456');
     check(!empty($login['ok']) && allstat_current_user($pdo) !== null, 'přihlášení heslem');
     $victimSession = $_SESSION;
 
     // Admin změní uživateli heslo: jeho dosavadní přihlášení (třeba převzaté útočníkem) skončí.
-    $_SESSION = ['user_id' => $adminId, 'session_epoch' => 0, 'session_started_at' => time()];
+    $_SESSION = [];
+    allstat_auth_update(['user_id' => $adminId, 'session_epoch' => 0, 'session_started_at' => time()]);
     $upd = allstat_update_user($pdo, $adminId, $otherId, ['email' => 'b@example.com', 'name' => 'Druhý', 'role' => 'user', 'is_active' => 1, 'password' => 'Nove-heslo-pro-test-789']);
     check(!empty($upd['ok']), 'admin uloží nové heslo uživatele');
     check(allstat_current_user($pdo) !== null, 'admin, který mění cizí heslo, zůstane přihlášený');
@@ -99,7 +135,6 @@ try {
     allstat_user_bump_session_epoch($pdo, $otherId);
     check(allstat_current_user($pdo) !== null, 'vlastní změna nechá aktuální přihlášení platné');
     $_SESSION = $otherDevice;
-    $_SESSION['session_epoch'] = (int) $otherDevice['session_epoch'];
     check(allstat_current_user($pdo) === null, 'přihlášení na jiném zařízení po vlastní změně skončí');
 
     // Reset 2FA a režim passkey zvyšují verzi.
@@ -116,11 +151,13 @@ try {
     allstat_update_user($pdo, $adminId, $otherId, ['email' => 'b@example.com', 'name' => 'Druhý', 'role' => 'user', 'is_active' => 0]);
     check((int) $pdo->query("SELECT session_epoch FROM allstat_users WHERE id = $otherId")->fetchColumn() === $after + 1, 'deaktivace verzi zvýší');
 
-    // Nejdelší život přihlášení a převzetí session z verze bez epochy.
-    $_SESSION = ['user_id' => $adminId, 'session_epoch' => 0, 'session_started_at' => time() - ALLSTAT_SESSION_MAX_AGE - 5];
+    // Nejdelší život přihlášení a stav bez verze.
+    $_SESSION = [];
+    allstat_auth_update(['user_id' => $adminId, 'session_epoch' => 0, 'session_started_at' => time() - ALLSTAT_SESSION_MAX_AGE - 5]);
     check(allstat_current_user($pdo) === null, 'přihlášení starší než ALLSTAT_SESSION_MAX_AGE skončí');
-    $_SESSION = ['user_id' => $adminId];
-    check(allstat_current_user($pdo) !== null && isset($_SESSION['session_epoch'], $_SESSION['session_started_at']), 'session z verze bez epochy se převezme a začne se jí počítat život');
+    $_SESSION = [];
+    allstat_auth_update(['user_id' => $adminId]);
+    check(allstat_current_user($pdo) === null, 'přihlášení bez verze přihlašovacích údajů neplatí');
 
     echo "Limity přihlášení\n";
     $pdo->exec('DELETE FROM allstat_login_attempts');
