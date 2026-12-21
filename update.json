@@ -1,10 +1,10 @@
 {
-    "version": "1.7.2",
-    "published": "2026-12-21T11:34:11Z",
-    "zip_url": "https://github.com/ffscz/AllStat/releases/download/v1.7.2/allstat-1.7.2.zip",
-    "sha256": "bb94727c99ef0cecf985524f08350dec5da7d21d87d16efe98bbeabf21453a44",
-    "signature": "MEUCIFntremarT9Gdy+uaZCEw27FnqH1FpGgTPVJOc671M6xAiEAsuqXapsqK92QE3ukuXPgPUWy6HT/zhvZyEnDGus/McE=",
+    "version": "1.7.3",
+    "published": "2026-12-21T21:18:47Z",
+    "zip_url": "https://github.com/ffscz/AllStat/releases/download/v1.7.3/allstat-1.7.3.zip",
+    "sha256": "1cea9dbb18b8fedd8ad0ce50f3acbc9addea29797ec07ad36b20a5d48e1f99e9",
+    "signature": "MEUCIGb4lRQF0+AUB+tW2khNjk5TGruiO7ckg1O9lYddmsOKAiEAsK3KYeFLb1N85fAOqjLuPZR2lbgha+bqwMgzEoDhp7Y=",
     "min_php": "8.1",
-    "html_url": "https://github.com/ffscz/AllStat/releases/tag/v1.7.2",
-    "notes": "* Microsoft Clarity: data se ukládají ke správnému dni. Clarity dává přes API jen\n   posledních 24 hodin, dosud se zapsaly pod den stažení, takže noční cron uložil celý\n   včerejšek pod nový den. Teď patří dni, do kterého spadá jejich větší část, a přesnější\n   uložený den už pozdější stažení nepřepíše. Nejpřesnější je cron těsně po půlnoci.\n * Clarity, starší dny: dny uložené před aktualizací zůstanou posunuté. Návštěvy, uživatele,\n   časy, frustrační signály, stránky, odkazy a prohlížeče opravíte importem jednodenních\n   exportů CSV (Zdroje dat, Microsoft Clarity, Import CSV). Zařízení, operační systémy, země\n   a kliknutí s chybou export nemá, u těchto dnů zůstanou z původního stažení.\n * Clarity, import CSV: nově bere i unikátní uživatele, celkový čas a frustrační signály.\n   Údaje, které export nemá, už u dne nesmaže.\n * Clarity, vyčištění starých dat už nemaže platné metriky z API (zařízení, země,\n   frustrační signály a další)."
+    "html_url": "https://github.com/ffscz/AllStat/releases/tag/v1.7.3",
+    "notes": "* Bezpečnost přihlášení: přihlášení platí jen v instalaci, ve které vzniklo. Na hostingu,\n   kde víc aplikací sdílí úložiště přihlášení, mohl AllStat přijmout i přihlášení z jiné\n   aplikace. Aktualizaci doporučujeme všem. Po ní se každý jednou znovu přihlásí.\n * Přihlášení: požadavek z druhé záložky ve chvíli přihlašování už uživatele neodhlásí.\n * Google Analytics: kanály, stránky, země a další rozpady se při novém stažení dne nahradí\n   celé, staré řádky se už nesčítají s novými.\n * Meta Ads: nákup se počítá jednou, dřív se mohl započítat pod každým názvem, který Meta\n   pro tutéž událost posílá. Stahují se všechny stránky výsledků.\n * Kampaně, sestavy a hledané výrazy se stejným názvem se sčítají, dřív zůstala jen poslední\n   hodnota. Týká se Google Ads, Meta Ads, Search Console, Bingu, Firemního profilu a Clarity.\n * Neúplná odpověď služby se ohlásí jako chyba synchronizace, neuloží se jako nula.\n * Reporty: sledující a další stavy ukazují poslední hodnotu, časy a podíly vážený průměr,\n   stejně jako přehled. Dřív se sčítaly po dnech.\n * Starší dny: cron přepočítá jen posledních 7 dní. Aby byla správně i starší čísla, stáhněte\n   po aktualizaci u Google Analytics a Meta Ads znovu historii (Zdroje dat)."
 }
