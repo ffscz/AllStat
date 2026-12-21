@@ -189,7 +189,7 @@ try {
     $failed = false;
     try {
         allstat_daily_replace($pdo, 'search_queries_daily', 1, ['query_text'], ['clicks', 'impressions', 'position'], static function (callable $add): bool {
-            $add('2026-12-01', ['x', 'není číslo', 1, 1.0], 'x');
+            $add('2026-12-01', ['x', 1.0e20, 1, 1.0], 'x'); // větší, než se do sloupce vejde
             return true;
         });
     } catch (PDOException) { $failed = true; }

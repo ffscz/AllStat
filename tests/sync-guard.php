@@ -138,15 +138,15 @@ try {
 
         return $data;
     };
-    $microsoft = static function (array $dates) use ($reply, $csvZip): Closure {
+    $microsoft = static function (array $dates, array $values = [0, 0, 0, 0, 0]) use ($reply, $csvZip): Closure {
         $campaigns = false;
 
-        return static function (string $url, string $body) use ($reply, $csvZip, $dates, &$campaigns): array {
+        return static function (string $url, string $body) use ($reply, $csvZip, $dates, $values, &$campaigns): array {
             if (str_ends_with($url, '/Submit')) { $campaigns = str_contains($body, 'CampaignName'); return $reply(['ReportRequestId' => $campaigns ? 'k' : 'u']); }
             if (str_ends_with($url, '/Poll')) { return $reply(['ReportRequestStatus' => ['Status' => 'Success', 'ReportDownloadUrl' => 'https://example.blob.core.windows.net/report.zip?sig=t']]); }
-            $head = ['TimePeriod', 'AccountId', 'AccountName', 'CurrencyCode', 'CampaignName', 'Impressions', 'Clicks', 'Spend', 'ConversionsQualified', 'Revenue'];
+            $head = ['TimePeriod', 'AccountId', 'AccountName', 'CurrencyCode', 'CampaignId', 'CampaignName', 'Impressions', 'Clicks', 'Spend', 'ConversionsQualified', 'Revenue'];
 
-            return ['status' => 200, 'body' => $csvZip([$head, ...array_map(static fn (string $d): array => [$d, '1', 'Test', 'CZK', 'Jaro', 0, 0, 0, 0, 0], $dates)]), 'headers' => []];
+            return ['status' => 200, 'body' => $csvZip([$head, ...array_map(static fn (string $d): array => [$d, '1', 'Test', 'CZK', '9', 'Jaro', ...$values], $dates)]), 'headers' => []];
         };
     };
     $microsoftExtra = ['property_id' => '123', 'config_json' => json_encode(['customer_id' => '456', 'developer_token' => 'dev']), 'api_base_url' => 'https://reporting.api.bingads.microsoft.com',
@@ -212,20 +212,143 @@ try {
         return $reply(str_contains($body, 'FROM customer') ? [['results' => $answer]] : []);
     });
     $row = static fn (string $d, int $impressions, int $conversions): array => ['segments' => ['date' => $d], 'metrics' => ['impressions' => (string) $impressions, 'clicks' => '2', 'costMicros' => '3000000', 'conversions' => $conversions, 'conversionsValue' => $conversions * 100]];
-    foreach ($days as $i => $d) { $answer[] = $row($d, 9, $i < 2 ? 0 : 1); }
+    foreach ($days as $i => $d) { $answer[] = $row($d, 9, in_array($i, [10, 20], true) ? 0 : 1); }
     $result = $sync($c, $from, $to);
-    check($get($c, $days[0], 'conversions') === 0.0 && $get($c, $days[0], 'impressions') === 9.0 && $get($c, $days[5], 'conversion_value') === 100.0 && !str_contains($result['message'], 'ponecháno'),
-        'nová čísla se zapíšou a odebraná konverze ve dvou dnech spadne na nulu');
+    check($get($c, $days[10], 'conversions') === 0.0 && $get($c, $days[10], 'conversion_value') === 0.0 && $get($c, $days[10], 'impressions') === 9.0 && $get($c, $days[5], 'conversion_value') === 100.0
+        && !str_contains($result['message'], 'ponecháno'), 'nová čísla se zapíšou a odebraná konverze ve dvou dnech spadne na nulu');
     $answer = array_map(static fn (string $d): array => $row($d, 8, 0), $days);
     $result = $sync($c, $from, $to);
     check($get($c, $days[5], 'conversions') === 1.0 && $get($c, $days[5], 'impressions') === 8.0 && str_contains($result['message'], '28 starších dnů ponecháno'),
         'metrika, která zmizí celá, zůstane uložená, ostatní se aktualizují');
-    $put($c, $ago('-1 day'), 'impressions', 5);
-    $put($c, $ago('-5 days'), 'impressions', 5);
-    $answer = [$row($ago('-5 days'), 0, 0), $row($ago('-1 day'), 0, 0)];
-    foreach ([0, 1] as $i) { $answer[$i]['metrics']['clicks'] = '0'; $answer[$i]['metrics']['costMicros'] = '0'; }
-    $sync($c, $ago('-6 days'), $ago('today'));
-    check($get($c, $ago('-1 day'), 'impressions') === 0.0 && $get($c, $ago('-5 days'), 'impressions') === 5.0, 'denní synchronizace: včerejšek se opravit smí, den starý 5 dní na nulu nespadne');
+    // Metrika, která uprostřed období ve třech a víc dnech chybí, není oprava.
+    $answer = [];
+    foreach ($days as $i => $d) { $answer[] = $row($d, 8, $i >= 14 && $i < 17 ? 0 : 1); }
+    $sync($c, $from, $to);
+    check([$get($c, $days[14], 'conversions'), $get($c, $days[15], 'conversions'), $get($c, $days[16], 'conversions')] === [1.0, 1.0, 1.0], 'nula ve třech dnech najednou není oprava, čísla zůstanou');
+    // Konec historie: první dva dny období přijdou s nulou konverzí, starší den s konverzí v odpovědi není.
+    foreach ($days as $d) { foreach (['conversions', 'conversion_value'] as $k) { $put($c, $d, $k, 5000); } }
+    $answer = array_map(static fn (string $d): array => $row($d, 8, $d <= $days[1] ? 0 : 1), $days);
+    $sync($c, $from, $to);
+    check($get($c, $days[0], 'conversions') === 5000.0 && $get($c, $days[1], 'conversion_value') === 5000.0 && $get($c, $days[2], 'conversions') === 1.0, 'nula na začátku období není oprava, ale konec historie: číslo zůstane');
+
+    // Výpadek přes několik dnů cronu: metrika přestane chodit, okno se posouvá. Dnešek se změnit smí, nic jiného.
+    $c = $connect('google_ads', '1234567890');
+    $week = $range($ago('-6 days'), $ago('today'));
+    foreach ($range($ago('-9 days'), $ago('today')) as $d) { foreach ($ads as $k) { $put($c, $d, $k, 500); } }
+    foreach ([$week, $week, []] as $dates) {
+        $answer = array_map(static fn (string $d): array => $row($d, 0, 0), $dates);
+        foreach ($answer as $i => $r) { $answer[$i]['metrics']['impressions'] = '600'; }
+        $sync($c, $ago('-6 days'), $ago('today'));
+    }
+    $values = array_map(static fn (string $d): ?float => $get($c, $d, 'conversion_value'), $week);
+    check($values === [500.0, 500.0, 500.0, 500.0, 500.0, 500.0, 0.0] && $get($c, $week[5], 'impressions') === 600.0, 'denní synchronizace: metrika, která přestane chodit, nevynuluje ani včerejšek');
+
+    // --- 2b. den přijde, ale jedna metrika je v něm celá nulová -----------------------------------------------------
+    // Kampaně: účet i rozpad si nechají konverze, zobrazení se aktualizují. $n = kolik dnů má uložené konverze.
+    $campaignRow = static fn (string $d): array => ['campaign' => ['name' => 'Jaro']] + $row($d, 8, 0);
+    $noValue = [
+        'google_ads' => ['1234567890', static fn (string $url, string $body): array => $reply([['results' => array_map(str_contains($body, 'FROM customer') ? static fn (string $d): array => $row($d, 8, 0) : $campaignRow, $days)]])],
+        'tiktok_ads' => ['7000123', static fn (string $url, string $body): array => str_contains(urldecode($url . $body), 'total_purchase_value') ? $reply(['code' => 40002, 'message' => 'Invalid metric'])
+            : $reply(['code' => 0, 'message' => 'OK', 'data' => ['list' => array_map(static fn (string $d): array => ['dimensions' => ['campaign_id' => '1', 'stat_time_day' => $d . ' 00:00:00'],
+                'metrics' => ['campaign_name' => 'Jaro', 'spend' => '3', 'impressions' => '8', 'clicks' => '2', 'conversion' => '0']], str_contains(urldecode($url), $days[0]) ? $days : []), 'page_info' => ['total_page' => 1]]])],
+        'openai_ads' => ['acc', static fn (string $url): array => str_contains($url, 'campaign.conversions') ? $reply(['error' => ['message' => 'unknown field']], 400)
+            : $reply(['data' => array_map(static fn (string $d): array => ['readable_time' => $d, 'campaign_id' => 'c1', 'campaign_name' => 'Jaro', 'impressions' => 8, 'clicks' => 2, 'spend' => 3], $days), 'has_more' => false])],
+        'meta_ads' => ['act_1', static fn (string $url): array => $reply(['data' => str_contains($url, 'level=') && !str_contains($url, 'breakdowns=') && !str_contains($url, 'date_preset') ? array_map(static fn (string $d): array => ['date_start' => $d,
+            'campaign_name' => 'Jaro', 'spend' => '3', 'impressions' => '8', 'clicks' => '2', 'reach' => '0'], $days) : []])],
+        'microsoft_ads' => ['123', $microsoft($days, [8, 2, 3, 0, 0])],
+    ];
+    foreach ($noValue as $provider => [$property, $handler]) {
+        foreach ([30, 2] as $n) {
+            $c = $connect($provider, $property, $provider === 'microsoft_ads' ? $microsoftExtra : []);
+            foreach (array_slice($days, 10, $n) as $d) {
+                foreach (['conversions' => '', 'conversion_value' => '', 'campaign_conversions' => 'Jaro', 'campaign_value' => 'Jaro'] as $k => $dimension) { $put($c, $d, $k, 5000, $dimension); }
+            }
+            foreach ($days as $d) { $put($c, $d, 'impressions', 100); $put($c, $d, 'campaign_impressions', 100, 'Jaro'); }
+            $mock($handler);
+            $result = $sync($c, $from, $to);
+            $n = min($n, 20);
+            $sums = $pdo->query("SELECT metric_key, SUM(metric_value) FROM provider_metrics_daily WHERE connection_id = {$c['id']} GROUP BY metric_key")->fetchAll(PDO::FETCH_KEY_PAIR);
+            foreach (['conversions', 'conversion_value', 'campaign_conversions', 'campaign_value'] as $k) {
+                if ((float) $sums[$k] !== 5000.0 * $n) { throw new RuntimeException("$provider ($n dnů): $k = {$sums[$k]}, mělo zůstat " . 5000 * $n . ' | ' . $result['message']); }
+            }
+            if (!$result['ok'] || (float) $sums['impressions'] !== 240.0 || (float) $sums['campaign_impressions'] !== 240.0) { throw new RuntimeException("$provider: zobrazení se neaktualizovala: " . json_encode($sums) . $result['message']); }
+        }
+        check(true, "$provider: konverze, které přestaly chodit, zůstanou u účtu i kampaní, zobrazení se aktualizují");
+    }
+    // Oprava na nulu projde i v kampaních: konverze ubyly ve dvou dnech uprostřed, ostatní dny je dál mají.
+    $c = $connect('google_ads', '1234567890');
+    foreach ($days as $d) { foreach ($campaign as $k) { $put($c, $d, $k, 50, 'Jaro'); } }
+    $mock(static fn (string $url, string $body): array => $reply([['results' => array_map(static fn (string $d): array => (str_contains($body, 'FROM customer') ? [] : ['campaign' => ['name' => 'Jaro']])
+        + $row($d, 8, in_array($d, [$days[10], $days[11]], true) ? 0 : 1), $days)]]));
+    $sync($c, $from, $to);
+    check(($get($c, $days[10], 'campaign_conversions', 'Jaro') ?? 0.0) === 0.0 && ($get($c, $days[11], 'campaign_value', 'Jaro') ?? 0.0) === 0.0 && $get($c, $days[12], 'campaign_conversions', 'Jaro') === 1.0
+        && $get($c, $days[10], 'campaign_impressions', 'Jaro') === 8.0, 'odebraná konverze zmizí i z kampaně');
+    $c = $connect('openai_ads', 'acc');
+    foreach ($days as $d) { foreach ($campaign as $k) { $put($c, $d, $k, 50, 'Jaro'); } }
+    $none = [$days[10], $days[11]];
+    $mock(static function (string $url) use ($reply, $days, &$none): array {
+        return $reply(['data' => array_map(static fn (string $d): array => ['readable_time' => $d, 'campaign_id' => 'c1', 'campaign_name' => 'Jaro', 'impressions' => 8, 'clicks' => 2, 'spend' => 3,
+            'conversions' => in_array($d, $none, true) ? 0 : 1, 'order_created_attributed_sales' => in_array($d, $none, true) ? 0 : 100], $days), 'has_more' => false]);
+    });
+    $sync($c, $from, $to);
+    $gone = $get($c, $days[10], 'campaign_conversions', 'Jaro') === null && $get($c, $days[11], 'campaign_value', 'Jaro') === null;
+    $none = array_slice($days, 20, 3);
+    $sync($c, $from, $to);
+    check($gone && $get($c, $days[12], 'campaign_conversions', 'Jaro') === 1.0 && $get($c, $days[21], 'campaign_conversions', 'Jaro') === 1.0 && $get($c, $days[22], 'campaign_value', 'Jaro') === 100.0,
+        'kampaně nahrazované po dnech: oprava ve dvou dnech projde, nula ve třech ne');
+
+    // Google Merchant: kliknutí chodí, hodnota konverzí ne.
+    $c = $connect('google_merchant', '777');
+    foreach ($days as $d) {
+        foreach (['clicks', 'product_clicks', 'impressions', 'conversions', 'conversion_value'] as $k) { $put($c, $d, $k, 100); }
+        $put($c, $d, 'conversion_value_currency', 100, 'CZK');
+        $put($c, $d, 'clicks_country', 100, 'CZ');
+        $pdo->exec("INSERT INTO gmc_product_daily (domain_id, connection_id, metric_date, offer_id, title, marketing_method, currency, clicks, impressions, conversions, conversion_value) VALUES ({$c['domain_id']}, {$c['id']}, '$d', 'A', 'A', 'ORGANIC', '', 5, 50, 2, 100)");
+    }
+    $mock(static fn (string $url, string $body): array => $reply(str_contains($gmcQuery($body), ' FROM product_performance_view') ? ['results' => array_map(static fn (string $d): array => ['productPerformanceView' => ['date' => $gmcDate($d),
+        'marketingMethod' => 'ORGANIC', 'customerCountryCode' => 'CZ', 'offerId' => 'A', 'title' => 'A', 'clicks' => '7', 'impressions' => '70', 'conversions' => 0]], $days)] : []));
+    $result = $sync($c, $from, $to);
+    $sums = $pdo->query("SELECT metric_key, SUM(metric_value) FROM provider_metrics_daily WHERE connection_id = {$c['id']} GROUP BY metric_key")->fetchAll(PDO::FETCH_KEY_PAIR);
+    check((float) $sums['conversions'] === 3000.0 && (float) $sums['conversion_value'] === 3000.0 && (float) $sums['conversion_value_currency'] === 3000.0 && (float) $sums['clicks_country'] === 210.0
+        && $pdo->query("SELECT CONCAT(SUM(conversions), '/', SUM(conversion_value)) FROM gmc_product_daily WHERE connection_id = {$c['id']}")->fetchColumn() === '60.00/3000.00', 'google_merchant: hodnota konverzí, která přestala chodit, zůstane u účtu, měn i produktů');
+
+    // GA4 účtu bez práva na tržby: dotaz uspěje a tržby jsou samé nuly. Chráněný je souhrn i rozpad podle kanálů.
+    $c = $connect('ga4', 'properties/3');
+    foreach ($days as $d) {
+        $pdo->exec("INSERT INTO metrics_daily SET domain_id = {$c['domain_id']}, metric_date = '$d', visits = 50, conversions = 3, revenue = 1000");
+        $pdo->exec("INSERT INTO traffic_sources_daily (domain_id, metric_date, source, sessions, conversions, revenue) VALUES ({$c['domain_id']}, '$d', 'Direct', 50, 3, 1000)");
+    }
+    $revenue = static fn (string $d): int => 0;
+    $mock(static function (string $url, string $body) use ($reply, $days, &$revenue): array {
+        $q = json_decode($body, true);
+        $dims = array_column($q['dimensions'] ?? [], 'name');
+        if (!in_array($dims, [['date'], ['date', 'sessionDefaultChannelGroup']], true) || isset($q['dimensionFilter'])) { return $reply(['rows' => []]); }
+
+        return $reply(['metadata' => ['schemaRestrictionResponse' => ['activeMetricRestrictions' => [['metricName' => 'totalRevenue', 'restrictedMetricTypes' => ['REVENUE_DATA']]]]], 'rowCount' => count($days),
+            'rows' => array_map(static fn (string $d): array => ['dimensionValues' => array_map(static fn (string $n): array => ['value' => $n === 'date' ? str_replace('-', '', $d) : 'Direct'], $dims),
+                'metricValues' => array_map(static fn (string $n): array => ['value' => (string) match ($n) { 'totalRevenue' => $revenue($d), 'keyEvents' => 4, default => 60 }], array_column($q['metrics'], 'name'))], $days)]);
+    });
+    $result = $sync($c, $from, $to);
+    $ga4Sums = static fn (): string => $pdo->query("SELECT CONCAT(SUM(visits), '/', SUM(conversions), '/', SUM(revenue)) FROM metrics_daily WHERE domain_id = {$c['domain_id']}")->fetchColumn() . ' '
+        . $pdo->query("SELECT CONCAT(SUM(sessions), '/', SUM(conversions), '/', SUM(revenue)) FROM traffic_sources_daily WHERE domain_id = {$c['domain_id']}")->fetchColumn();
+    check($ga4Sums() === '1800/120/30000.00 1500/90/30000.00' && str_contains($result['message'], '30 starších dnů ponecháno') && str_contains($result['message'], 'nemá v GA4 právo na totalRevenue'), 'ga4: tržby, na které účet ztratil právo, zůstanou v souhrnu i v kanálech');
+    $revenue = static fn (string $d): int => $d === $days[10] ? 0 : 1100;
+    $sync($c, $from, $to);
+    check($ga4Sums() === '1800/120/31900.00 1800/120/31900.00', 'ga4: vrácená objednávka tržbu dne vynulovat smí');
+
+    // Bing: dotazy starých dnů se samými nulami.
+    $c = $connect('bing_wmt', 'https://example.org');
+    foreach ($days as $d) { $put($c, $d, 'query_clicks', 5, 'boty'); $put($c, $d, 'query_impressions', 50, 'boty'); $put($c, $d, 'query_position', 3, 'boty'); }
+    $bing = 0;
+    $mock(static function (string $url) use ($reply, $days, &$bing): array {
+        return $reply(['d' => str_contains($url, 'GetQueryStats') ? array_map(static fn (string $d): array => ['Date' => '/Date(' . (strtotime($d . ' 12:00:00 UTC') * 1000) . ')/', 'Query' => 'boty', 'Clicks' => 0, 'Impressions' => $bing], $days) : []]);
+    });
+    $bingSums = static fn (): array => array_map('floatval', $pdo->query("SELECT metric_key, SUM(metric_value) FROM provider_metrics_daily WHERE connection_id = {$c['id']} GROUP BY metric_key ORDER BY 1")->fetchAll(PDO::FETCH_KEY_PAIR));
+    $sync($c, $from, $to);
+    $zero = $bingSums();
+    $bing = 60;
+    $sync($c, $from, $to);
+    check($zero === ['query_clicks' => 150.0, 'query_impressions' => 1500.0, 'query_position' => 90.0] && $bingSums() === ['query_clicks' => 150.0, 'query_impressions' => 1800.0, 'query_position' => 90.0], 'bing: dotazy se samými nulami uložená čísla ani pozice nezmění');
 
     // Chyba uprostřed: denní souhrn už se přepsal nulami, další dotaz spadl.
     $c = $connect('gsc', 'sc-domain:chyba.org');
@@ -285,6 +408,8 @@ try {
     allstat_funnel_store_source_rows($pdo, (int) $c['domain_id'], $from, $to, ['purchase'], []);
     allstat_funnel_store_source_rows($pdo, (int) $c['domain_id'], $from, $to, ['purchase'], $events([$days[0]]));
     check((int) $pdo->query("SELECT SUM(event_count) FROM events_source_daily WHERE domain_id = {$c['domain_id']}")->fetchColumn() === 60, 'události trychtýře: prázdná odpověď staré dny nesmaže');
+    allstat_funnel_store_source_rows($pdo, (int) $c['domain_id'], $from, $to, ['purchase', 'add_to_cart'], [['date' => $days[0], 'event' => 'add_to_cart', 'source' => 'seznam', 'event_count' => 9, 'total_users' => 1]]);
+    check((int) $pdo->query("SELECT SUM(event_count) FROM events_source_daily WHERE domain_id = {$c['domain_id']}")->fetchColumn() === 69, 'události trychtýře: událost, která za den nepřišla, zůstane');
 
     // Unikátní dosah měsíce je uložený k 1. dni, mimo stahované období.
     $c = $connect('instagram_business', '899');
@@ -302,6 +427,15 @@ try {
     $put($c, $days[3], 'revenue', 0);
     $pdo->commit();
     check($get($c, $days[3], 'revenue') === 0.0, 'vlastní data obchodu se přepočítají i na nulu');
+
+    // Celá kontrola objednávek, která nenašla žádnou, nic nesmaže.
+    foreach ([1, 2, 3] as $i) {
+        $pdo->prepare("INSERT INTO shop_orders (domain_id, connection_id, order_ref, status, currency, total, ordered_at, is_paid, seen_at) VALUES (?, ?, ?, 'completed', 'CZK', 1000, ?, 1, '2026-01-01')")
+            ->execute([(int) $c['domain_id'], (int) $c['id'], md5((string) $i), $days[$i] . ' 10:00:00']);
+    }
+    [$removed, $note] = allstat_woo_remove_missing($pdo, (int) $c['id'], '2026-12-01 00:00:00');
+    $pdo->exec("UPDATE shop_orders SET seen_at = NOW() WHERE connection_id = {$c['id']} ORDER BY ordered_at DESC LIMIT 2");
+    check($removed === 0 && str_contains($note, 'nevrátil 3') && allstat_woo_remove_missing($pdo, (int) $c['id'], '2026-12-01 00:00:00')[0] === 1, 'e-shop, který nevrátí žádnou objednávku, uložené nesmaže; jedna chybějící se odebere');
 
     // --- 3. dny Instagramu a oprava posunu -----------------------------------------------------------------------
     // Skutečný dosah dne D je $truth[D]; Business Suite i API (end_time) ho mají u dne D. Starší než $edge už API nedává.
@@ -347,9 +481,9 @@ try {
     $sync($c, $ago('-6 days'), $ago('today'));
     check(array_filter($calls, static fn (array $r): bool => $r[0] < $ago('-29 days')) === [], 'podruhé se historie nestahuje');
 
-    // Hranice historie v různých místech 27denních úseků: od prvního nenulového dne, který Meta ještě vrátí, jsou dny
+    // Hranice historie v různých místech 24denních úseků: od prvního nenulového dne, který Meta ještě vrátí, jsou dny
     // správně, starší zůstanou, jak byly (den se skutečnou nulou hned za hranicí se od konce historie nepozná).
-    foreach ([-91, -90, -88, -87, -86, -62, -61, -60, -59, -50, -35, -34, -33, -32, -8] as $i => $shift) {
+    foreach (getenv('ALLSTAT_TEST_ALL_EDGES') ? range(-92, -7) : [-91, -90, -89, -88, -87, -86, -79, -78, -77, -56, -55, -54, -53, -52, -50, -34, -33, -32, -31, -30, -29, -8] as $i => $shift) {
         $c = $connect('instagram_business', '93' . (100 + $i));
         $shifted($c);
         $edge = $ago($shift . ' days');
@@ -365,6 +499,20 @@ try {
     }
     check(true, 'dny, které už Meta nedává, zůstanou, jak byly, ať hranice historie padne kamkoli');
     $edge = '2000-01-01';
+
+    // Meta vynuluje jeden nebo dva dny v kterémkoli místě úseku: není to konec historie, oprava pokračuje dál.
+    foreach ([[1, -30], [2, -30], [1, -31], [2, -31], [1, -33], [2, -33], [2, -34], [2, -54]] as [$n, $first]) {
+        $c = $connect('instagram_business', '94' . $n . abs($first));
+        $shifted($c);
+        $saved = $truth;
+        foreach (array_slice($range($ago($first . ' days'), $ago('-7 days')), 0, $n) as $d) { $truth[$d] = 0; }
+        $sync($c, $ago('-6 days'), $ago('today'));
+        // U vynulovaných dnů (uložené o den dřív) smí zůstat uložené číslo, všechny ostatní dny historie musí sedět.
+        $bad = array_diff($wrong($c, $ago('-90 days')), $range($ago(($first - 1) . ' days'), $ago(($first + $n - 1) . ' days')));
+        if ($bad) { throw new RuntimeException("oprava skončila na $n vynulovaných dnech od $first: " . implode(' ', $bad)); }
+        $truth = $saved;
+    }
+    check(true, 'oprava dnů nekončí na jednom ani dvou vynulovaných dnech uprostřed historie');
 
     // Dočasná chyba (limit volání jako HTTP 400, prázdná odpověď) neznamená, že je oprava hotová.
     foreach (['limit' => [400, ['error' => ['code' => 80002, 'message' => 'too many calls']]], 'prázdná odpověď' => [200, ['data' => []]]] as $what => [$status, $json]) {
@@ -382,6 +530,15 @@ try {
     foreach ($range($ago('-28 days'), $ago('-1 day')) as $d) { $put($c, (new DateTimeImmutable($d))->modify('-1 day')->format('Y-m-d'), 'new_follows', $truth[$d]); }
     $sync($c, $ago('-6 days'), $ago('today'));
     check(array_filter($range($ago('-28 days'), $ago('-1 day')), static fn (string $d): bool => $get($c, $d, 'new_follows') !== (float) $truth[$d]) === [], 'posunutí noví sledující se srovnají za posledních 28 dní');
+    // Po hotové opravě už se nic nepřesouvá: nula u dne se stejným číslem jako následující ho nesmí smazat.
+    $saved = $truth;
+    foreach ($truth as $d => $v) { $truth[$d] = 7; }
+    $c = $connect('instagram_business', '922');
+    $sync($c, $ago('-6 days'), $ago('today'));
+    foreach ($range($ago('-28 days'), $ago('-10 days')) as $d) { $truth[$d] = 0; }
+    $sync($c, $ago('-6 days'), $ago('today'));
+    check($get($c, $ago('-10 days'), 'new_follows') === 7.0 && $get($c, $ago('-28 days'), 'new_follows') === 7.0, 'po opravě dnů nula nového sledujícího nesmaže');
+    $truth = $saved;
     $c = $connect('instagram_business', '921');
     $mock(static function (string $url) use ($insights, $ago): ?array {
         $answer = $insights($url);

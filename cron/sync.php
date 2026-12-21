@@ -140,6 +140,12 @@ foreach ($connections as $row) {
     // se tím posune na konec fronty a další běhy cronu na něm neuváznou.
     $markCron->execute([(new DateTimeImmutable('now'))->format('Y-m-d H:i:s'), (int) $connection['id']]);
     $result = allstat_sync_connection($pdo, $config, $connection, $start, $end, 'cron');
+    if (!empty($result['busy'])) {
+        // Napojení zrovna stahuje někdo ručně: není to chyba a další dávka cronu ho zkusí znovu.
+        $markCron->execute([$row['last_cron_at'] ?? null, (int) $connection['id']]);
+        $remaining++;
+        continue;
+    }
     $results[] = [
         'id' => (int) $connection['id'],
         'domain' => $connection['domain_url'],

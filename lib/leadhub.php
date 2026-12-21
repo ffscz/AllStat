@@ -443,12 +443,19 @@ function allstat_engine_leadhub(PDO $pdo, array $config, array $connection, stri
 function allstat_leadhub_sync_item(PDO $pdo, array $connection, string $base, string $token, array $item, string $model, float $stopAt, array &$run): void
 {
     $path = '/campaigns/' . rawurlencode($item['id']);
+    $emptyStats = false;
+    $stored = allstat_fetch_one($pdo, 'SELECT recipients FROM email_campaigns WHERE connection_id = ? AND campaign_id = ?', [(int) $connection['id'], $item['id']]);
     if ($item['stats']) {
         $rows = allstat_leadhub_job($base, $token, $path . '/statistics', ['attribution_model' => $model], $stopAt);
         $fields = isset($rows[0]) ? allstat_leadhub_stats_fields($rows[0], $item['kind']) : ['stats_at' => date('Y-m-d H:i:s')];
         if ($item['kind'] !== 'popup') {
             // Požadovaný model, ne tvar z odpovědi: podle něj engine pozná změnu modelu.
             $fields['attribution_model'] = $model;
+        }
+        if (($fields['recipients'] ?? 1) === 0 && (int) ($stored['recipients'] ?? 0) > 0) {
+            // Prázdné statistiky dřív odeslané kampaně nepřepíšou uložená čísla.
+            $emptyStats = true;
+            $fields = array_intersect_key($fields, ['stats_at' => 1, 'attribution_model' => 1]);
         }
         allstat_email_campaign_upsert($pdo, $connection, $item['id'], $fields);
         $run['stats']++;
@@ -469,6 +476,13 @@ function allstat_leadhub_sync_item(PDO $pdo, array $connection, string $base, st
             throw $e;
         }
         $run['orders_blocked'] = $e->getMessage();
+
+        return;
+    }
+    if (!$result && ($emptyStats || allstat_fetch_one($pdo, 'SELECT 1 AS x FROM email_campaigns WHERE connection_id = ? AND campaign_id = ? AND orders > 0', [(int) $connection['id'], $item['id']]))) {
+        // Statistiky objednávky hlásí (nebo přišly taky prázdné), prázdný seznam je tedy chybějící odpověď: uložené zůstanou.
+        allstat_email_campaign_upsert($pdo, $connection, $item['id'], ['orders_at' => date('Y-m-d H:i:s')]);
+        $run['orders']++;
 
         return;
     }

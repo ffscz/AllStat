@@ -132,14 +132,15 @@ function allstat_engine_tiktok_ads(PDO $pdo, array $config, array $connection, s
                 'clicks' => $num($m['clicks'] ?? null),
                 'cost' => $num($m['spend'] ?? null),
                 'conversions' => $num($m['conversion'] ?? null),
-                'conversion_value' => $num($m['total_purchase_value'] ?? null),
             ];
+            // Report bez hodnoty konverzí (účet ji nemá) není hodnota 0.
+            if (array_key_exists('total_purchase_value', $m)) { $values['conversion_value'] = $num($m['total_purchase_value']); }
             foreach ($values as $k => $v) {
                 $account[$date][$k] = ($account[$date][$k] ?? 0.0) + $v;
             }
             if ($name !== '' && array_sum($values) > 0) {
-                $replaceDay($date);
                 foreach (['impressions' => 'campaign_impressions', 'clicks' => 'campaign_clicks', 'cost' => 'campaign_cost', 'conversions' => 'campaign_conversions', 'conversion_value' => 'campaign_value'] as $k => $ck) {
+                    if (!isset($values[$k]) || !$replaceDay($date, $ck, $values[$k])) { continue; }
                     $campaignStmt->execute([$domainId, $sourceId, $connectionId, $date, $ck, mb_substr($name, 0, 120), $values[$k]]);
                     $campaignRows++;
                 }

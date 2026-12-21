@@ -348,9 +348,10 @@ try {
     $a = $alerts();
     check($a === [], 'první snímek nic nehlásí, není s čím porovnat');
     // Včerejší snímek: tehdy nebyl neschválený žádný vlastní produkt.
+    // Přímý zápis: synchronizace včerejší snímek nikdy nemění a nulou by ho ani přepsat nesměla (lib/sync-guard.php).
     $copy = static function (string $date, array $values) use ($pdo, $source): void {
-        $st = allstat_pm_statement($pdo);
-        foreach ($values as $k => $v) { allstat_pm_put($st, 1, (int) $source['id'], 51, $date, $k, (float) $v); }
+        $st = $pdo->prepare("INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, dimension, metric_value) VALUES (1, ?, 51, ?, ?, '', ?) ON DUPLICATE KEY UPDATE metric_value = VALUES(metric_value)");
+        foreach ($values as $k => $v) { $st->execute([(int) $source['id'], $date, $k, (float) $v]); }
     };
     $copy($day(1), ['feed_total' => 4, 'feed_disapproved' => 0, 'feed_source_known' => 1, 'feed_expiring' => 0]);
     check(!isset($alerts()['feed_expiring']), 'vypršení v jediném snímku se ještě nehlásí');

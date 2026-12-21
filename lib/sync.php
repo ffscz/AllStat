@@ -117,11 +117,11 @@ function allstat_sync_connection(PDO $pdo, array $config, array $connection, str
     $locked = $lockStmt->fetchColumn();
     $lockStmt->closeCursor();
     if ($locked !== null && (int) $locked !== 1) {
-        return ['ok' => false, 'message' => 'Tohle napojení se právě stahuje, zkus to za chvíli.', 'stats' => null];
+        return ['ok' => false, 'busy' => true, 'message' => 'Tohle napojení se právě stahuje, zkus to za chvíli.', 'stats' => null];
     }
 
     try {
-        AllstatRefusedZeros::reset($id);
+        AllstatSyncSeen::reset();
         $stats = match (true) {
             $providerKey === 'ga4' => allstat_ga4_sync($pdo, $config, $connection, $token, $startDate, $endDate),
             $providerKey === 'gsc' => allstat_gsc_sync($pdo, $config, $connection, $token, $startDate, $endDate),
@@ -164,20 +164,21 @@ function allstat_sync_mark(PDO $pdo, array $connection, string $status, string $
  * - bez mazání zůstávaly řádky, které zdroj mezitím zařadil jinam (GA4 zpětně přesouvá návštěvy z „Unassigned“
  *   do správného kanálu), a součet rozpadu pak byl vyšší než počet návštěv,
  * - bez sčítání se přepsaly hodnoty, které databáze bere jako stejné (diakritika, velikost písmen, oříznutá délka).
- * Starší den z $days, za který rozpad nic nevrátil, se vyčistí, jen když rozpad vrátil jiné dny a prázdných dnů je málo:
- * jinak nejde o přesun ve zdroji, ale o chybějící odpověď, a uložené řádky zůstanou.
+ * Den, ve kterém by rozpad přišel o celý uložený sloupec (nebo o všechny řádky), zůstane, jak byl. Výjimkou je dnešek
+ * a opravy na nulu podle allstat_zero_fix_days(): jinak nejde o změnu ve zdroji, ale o chybějící odpověď.
  * Vrátí-li $download false (výsledek narazil na strop a není úplný), nic se nemaže a řádky se jen přepíšou.
  */
 function allstat_daily_replace(PDO $pdo, string $table, int $domainId, array $keys, array $values, callable $download, array $days = []): int
 {
     $buffer = fopen('php://temp/maxmemory:8388608', 'w+b');
-    $wanted = $days;
+    $sums = array_fill_keys($days, []);
     $days = [];
     $seen = [];
     $count = 0;
     try {
-        $complete = $download(static function (string $date, ?array $row, string $id) use ($buffer, &$days, &$seen, &$count): void {
+        $complete = $download(static function (string $date, ?array $row, string $id) use ($buffer, $keys, $values, &$days, &$sums, &$seen, &$count): void {
             $days[$date] = true;
+            $sums[$date] ??= [];
             if ($row === null) { return; }
             // Data za dnešek se mění i mezi stránkami odpovědi, stejný řádek pak přijde dvakrát a sečetl by se.
             $hash = unpack('q', hash('xxh3', $date . "\0" . $id, true))[1];
@@ -187,25 +188,19 @@ function allstat_daily_replace(PDO $pdo, string $table, int $domainId, array $ke
             if (fwrite($buffer, $line) !== strlen($line)) {
                 throw new RuntimeException('Stažená data se nepodařilo odložit do dočasného souboru.');
             }
+            foreach ($values as $i => $column) { $sums[$date][$column] = ($sums[$date][$column] ?? 0) + abs((float) $row[count($keys) + $i]); }
             $count++;
         }) !== false;
         unset($seen);
-        $empty = array_values(array_filter($wanted, static fn (string $day): bool => !isset($days[$day])));
-        $settled = array_values(array_filter($empty, static fn (string $day): bool => $day <= allstat_settled_day()));
-        if ($settled) {
-            $rows = $pdo->prepare('SELECT DISTINCT metric_date FROM ' . $table . ' WHERE domain_id = ? AND metric_date IN (' . implode(',', array_fill(0, count($settled), '?')) . ')');
-            $rows->execute([$domainId, ...$settled]);
-            $filled = $rows->fetchAll(PDO::FETCH_COLUMN);
-            if (!$days || count($filled) >= ALLSTAT_ZERO_FIX_DAYS) { $empty = array_diff($empty, $filled); }
-        }
-        foreach ($empty as $day) { $days[$day] = true; }
+        $hold = $complete ? allstat_daily_hold($pdo, $table, $domainId, array_values(array_diff($values, ['position'])), $sums) : [];
+        $days = $complete ? array_diff_key($sums, $hold) : $days;
         if (!$days) { return 0; }
 
         $columns = [...$keys, ...$values];
         $update = [];
         foreach ($values as $column) {
             if (!$complete) {
-                $update[] = "$column = VALUES($column)";
+                $update[] = "$column = " . allstat_keep_sql($column);
             } elseif ($column === 'position') {
                 // Průměrná pozice se váží zobrazeními. Databáze přiřazuje zleva, proto se musí spočítat dřív, než se zobrazení přičtou.
                 array_unshift($update, 'position = CASE WHEN impressions + VALUES(impressions) > 0 THEN (position * impressions + VALUES(position) * VALUES(impressions)) / (impressions + VALUES(impressions)) ELSE VALUES(position) END');
@@ -230,7 +225,9 @@ function allstat_daily_replace(PDO $pdo, string $table, int $domainId, array $ke
             $params = [];
             $rows = 0;
             while (($line = fgets($buffer)) !== false) {
-                array_push($params, $domainId, ...json_decode($line, true, 8, JSON_THROW_ON_ERROR));
+                $row = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
+                if (isset($hold[$row[0]])) { continue; }
+                array_push($params, $domainId, ...$row);
                 if (++$rows === 200) {
                     $insert($params, $rows);
                     $params = [];
@@ -248,6 +245,38 @@ function allstat_daily_replace(PDO $pdo, string $table, int $domainId, array $ke
     }
 
     return $count;
+}
+
+/**
+ * Dny, které má denní rozpad nechat, jak byly: nový by v nich vynuloval sloupec, který uložený má.
+ *
+ * @param array<string, array<string, float>> $sums den => sloupec => součet v novém rozpadu
+ * @return array<string, true>
+ */
+function allstat_daily_hold(PDO $pdo, string $table, int $domainId, array $columns, array $sums): array
+{
+    $check = array_map('strval', array_keys(array_filter($sums, static fn (array $sum, string $date): bool => $date <= allstat_settled_day()
+        && count(array_filter(array_intersect_key($sum, array_flip($columns)))) < count($columns), ARRAY_FILTER_USE_BOTH)));
+    if (!$check) { return []; }
+    $rows = $pdo->prepare('SELECT metric_date, ' . implode(', ', array_map(static fn (string $c): string => "SUM(ABS($c))", $columns)) . ' FROM ' . $table
+        . ' WHERE domain_id = ? AND metric_date IN (' . implode(',', array_fill(0, count($check), '?')) . ') GROUP BY metric_date');
+    $rows->execute([$domainId, ...$check]);
+    $lost = [];
+    $gone = [];
+    foreach ($rows->fetchAll(PDO::FETCH_NUM) as $row) {
+        // Den úplně bez řádků: GA4 návštěvy přeřadil jinam (odkazující web, který jím být přestal), nebo odpověď chybí.
+        if (!array_filter($sums[$row[0]])) { $gone[$row[0]] = 1.0; continue; }
+        foreach ($columns as $i => $column) {
+            if ((float) $row[$i + 1] > 0 && empty($sums[$row[0]][$column])) { $lost[$column][$row[0]] = $row[$i + 1]; }
+        }
+    }
+    $hold = array_diff_key($gone, array_flip(allstat_zero_fix_days('', $gone, array_map(static fn (array $sum): bool => (bool) array_filter($sum), $sums), true)));
+    foreach ($lost as $column => $days) {
+        $sent = array_map(static fn (array $sum): bool => !empty($sum[$column]), $sums);
+        $hold += array_diff_key($days, array_flip(allstat_zero_fix_days($column, $days, $sent)));
+    }
+
+    return array_fill_keys(array_keys($hold), true);
 }
 
 function allstat_gsc_sync(PDO $pdo, array $config, array $connection, string $accessToken, string $startDate, string $endDate): array
@@ -295,13 +324,15 @@ function allstat_gsc_sync(PDO $pdo, array $config, array $connection, string $ac
     $metricStatement = $pdo->prepare('
         INSERT INTO metrics_daily (domain_id, metric_date, clicks, impressions)
         VALUES (?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE clicks = ' . allstat_keep_sql('clicks', 'impressions') . ', impressions = ' . allstat_keep_sql('impressions') . ', updated_at = NOW()
+        ON DUPLICATE KEY UPDATE clicks = ' . allstat_keep_sql('clicks') . ', impressions = ' . allstat_keep_sql('impressions') . ', updated_at = NOW()
     ');
     $dailyCount = 0;
     $stream(['date'], function (array $row) use ($metricStatement, $domainId, &$dailyCount): void {
         $date = (string) ($row['keys'][0] ?? '');
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { return; }
-        $metricStatement->execute([$domainId, $date, (int) round((float) ($row['clicks'] ?? 0)), (int) round((float) ($row['impressions'] ?? 0))]);
+        $day = ['clicks' => (int) round((float) ($row['clicks'] ?? 0)), 'impressions' => (int) round((float) ($row['impressions'] ?? 0))];
+        $metricStatement->execute([$domainId, $date, ...array_values($day)]);
+        foreach ($day as $key => $value) { AllstatSyncSeen::note('site', $date, $key, $value); }
         $dailyCount++;
     });
 
@@ -348,7 +379,8 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
     $baseUrl = 'https://analyticsdata.googleapis.com/v1beta/' . $property . ':runReport';
 
     $latestQuota = null;
-    $report = function (array $body) use ($baseUrl, $authHeader, &$latestQuota): array {
+    $restricted = [];
+    $report = function (array $body) use ($baseUrl, $authHeader, &$latestQuota, &$restricted): array {
         $body['returnPropertyQuota'] = true;
         $response = allstat_http_request('POST', $baseUrl, $authHeader, json_encode($body), 60);
         if ($response['status'] !== 200) {
@@ -358,6 +390,8 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
         if (isset($response['json']['propertyQuota'])) {
             $latestQuota = $response['json']['propertyQuota'];
         }
+        // Metriky, na které účet v GA4 nemá právo (tržby, náklady), vrací Google jako samé nuly bez chyby.
+        foreach ($response['json']['metadata']['schemaRestrictionResponse']['activeMetricRestrictions'] ?? [] as $r) { $restricted[(string) ($r['metricName'] ?? '')] = true; }
         return $response['json'] ?? [];
     };
 
@@ -385,12 +419,12 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
             ['name' => 'totalRevenue'],
         ],
     ]);
+    $siteColumns = ['visits', 'engaged_sessions', 'engagement_time_sec', 'users_count', 'new_users', 'conversions', 'revenue'];
     $metricStatement = $pdo->prepare('
-        INSERT INTO metrics_daily (domain_id, metric_date, visits, engaged_sessions, engagement_time_sec, users_count, new_users, conversions, revenue)
+        INSERT INTO metrics_daily (domain_id, metric_date, ' . implode(', ', $siteColumns) . ')
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE
-            ' . implode(', ', array_map(static fn (string $c): string => $c . ' = ' . allstat_keep_sql($c, 'visits'),
-                ['visits', 'engaged_sessions', 'engagement_time_sec', 'users_count', 'new_users', 'conversions', 'revenue'])) . ',
+            ' . implode(', ', array_map(static fn (string $c): string => $c . ' = ' . allstat_keep_sql($c), $siteColumns)) . ',
             updated_at = NOW()
     ');
     $dailyCount = 0;
@@ -398,8 +432,7 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
     foreach ($daily['rows'] ?? [] as $row) {
         $date = $toDate($row['dimensionValues'][0]['value'] ?? '');
         if (!$date) { continue; }
-        $metricStatement->execute([
-            $domainId, $date,
+        $day = [
             (int) ($row['metricValues'][0]['value'] ?? 0),
             (int) ($row['metricValues'][1]['value'] ?? 0),
             (int) round((float) ($row['metricValues'][2]['value'] ?? 0)),
@@ -407,7 +440,9 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
             (int) ($row['metricValues'][4]['value'] ?? 0),
             (int) ($row['metricValues'][5]['value'] ?? 0),
             round((float) ($row['metricValues'][6]['value'] ?? 0), 2),
-        ]);
+        ];
+        $metricStatement->execute([$domainId, $date, ...$day]);
+        foreach ($siteColumns as $i => $column) { AllstatSyncSeen::note('site', $date, $column, $day[$i]); }
         $dailyCount++;
         $dailyDates[] = $date;
     }
@@ -499,6 +534,7 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
                 if (count($funnelPageRows) < $pageLimit || $offset >= $rowCount) {
                     break;
                 }
+                if ($funnelPage === 19) { throw new RuntimeException('víc než 200 000 řádků, zkrať období'); } // oříznutá data nesmí nahradit uložená
             }
             $funnelCount = allstat_funnel_store_source_rows($pdo, $domainId, $startDate, $endDate, $funnelEvents, $funnelRows);
         }
@@ -595,7 +631,8 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
         'period_users_rows' => $periodUsersCount,
         'quota' => $latestQuota,
         'summary' => sprintf('%d dní, %d channel, %d landing, %d pages, %d device, %d geo, %d events, %d AI, %d ref, %d utm, %d items, %d demo%s%s (%s → %s)', $dailyCount, $sourceCount, $landingCount, $pageCount, $deviceCount, $geoCount, $eventCount, $aiCount, $referrerCount, $utmCount, $itemCount, $demoCount, $funnelCount > 0 ? sprintf(', %d trychtýř', $funnelCount) : '',
-            $periodUsersCount > 0 ? sprintf(', %d období uživatelů', $periodUsersCount) : ($periodUsersCount < 0 ? ', uživatelé za období: chyba' : ''), $startDate, $endDate),
+            $periodUsersCount > 0 ? sprintf(', %d období uživatelů', $periodUsersCount) : ($periodUsersCount < 0 ? ', uživatelé za období: chyba' : ''), $startDate, $endDate)
+            . ($restricted ? '; účet Google nemá v GA4 právo na ' . implode(', ', array_keys($restricted)) : ''),
     ];
 }
 

@@ -303,10 +303,9 @@ function allstat_engine_microsoft_ads(PDO $pdo, array $config, array $connection
             }
             if (!$hasData) { return; }
             $startCampaign();
-            $replaceDay($date);
             foreach (['Impressions' => 'campaign_impressions', 'Clicks' => 'campaign_clicks', 'Spend' => 'campaign_cost', 'ConversionsQualified' => 'campaign_conversions', 'Revenue' => 'campaign_value'] as $column => $key) {
                 $value = allstat_microsoft_ads_number($row[$column] ?? null);
-                if ($value !== null) {
+                if ($value !== null && $replaceDay($date, $key, $value)) {
                     $campaignStmt->execute([$domainId, $sourceId, $connectionId, $date, $key, $name, $value]);
                 }
             }

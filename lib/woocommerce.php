@@ -496,8 +496,8 @@ function allstat_engine_woocommerce(PDO $pdo, array $config, array $connection, 
 }
 
 /**
- * Objednávky, které celá kontrola v e-shopu nenašla, tam už nejsou. Když jich chybí víc než polovina, jde spíš
- * o chybu (klíč s užším právem, plugin filtrující výpis): nic se nesmaže a poznámka to řekne.
+ * Objednávky, které celá kontrola v e-shopu nenašla, tam už nejsou. Když nenašla žádnou nebo jich chybí víc než
+ * polovina, jde spíš o chybu (klíč s užším právem, plugin filtrující výpis): nic se nesmaže a poznámka to řekne.
  *
  * @return array{0: int, 1: string}
  */
@@ -508,7 +508,7 @@ function allstat_woo_remove_missing(PDO $pdo, int $connectionId, string $started
     if ($missing === 0) {
         return [0, ''];
     }
-    if ($missing > 20 && $missing * 2 > (int) $row['n']) {
+    if ($missing === (int) $row['n'] || ($missing > 20 && $missing * 2 > (int) $row['n'])) {
         return [0, sprintf(', POZOR: e-shop nevrátil %d dřív uložených objednávek, AllStat je nechal', $missing)];
     }
     $statement = $pdo->prepare('DELETE FROM shop_orders WHERE connection_id = ? AND seen_at < ?');

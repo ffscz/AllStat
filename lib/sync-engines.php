@@ -240,9 +240,7 @@ function allstat_pm_put(PDOStatement $stmt, int $domainId, int $sourceId, int $c
         return false;
     }
     $stmt->execute([$domainId, $sourceId, $connectionId, $date, mb_substr($key, 0, 80), mb_substr($dimension, 0, 120), $value]);
-    if ($dimension === '' && $date <= allstat_settled_day()) {
-        if ($value == 0.0) { AllstatRefusedZeros::$zeros[$connectionId][$date][$key] = true; } else { AllstatRefusedZeros::$known[$connectionId][$date] = true; }
-    }
+    if ($dimension === '') { AllstatSyncSeen::note($connectionId, $date, $key, $value); }
 
     return true;
 }
@@ -429,22 +427,26 @@ function allstat_meta_insights_each(PDO $pdo, int $connectionId, string $base, s
  *
  * Celý den se smaže, jen když rozpad dá dohromady aspoň zobrazení celého účtu ($account[den]). Když je menší, něco
  * v odpovědi chybí (dokumentace Mety neříká, jestli vrací i archivované a smazané reklamy), takže se nahradí jen
- * názvy, které přišly, a zbytek uloženého dne zůstane. Samé nuly k ustálenému dni nic nenahradí.
+ * názvy, které přišly, a zbytek uloženého dne zůstane. Metrika, která je za celý ustálený den nulová, nenahradí nic.
  */
 function allstat_ads_breakdown_store(PDO $pdo, array $connection, array $days, array $keys, string $checkKey, array $account): int
 {
     $scope = [(int) $connection['domain_id'], (int) $connection['id']];
     $in = static fn (array $values): string => implode(',', array_fill(0, count($values), '?'));
-    $delete = 'DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ? AND metric_key IN (' . $in($keys) . ')';
     $stmt = allstat_pm_statement($pdo, true);
     $written = 0;
+    $sent = [];
     $pdo->beginTransaction();
     try {
         foreach ($days as $date => $names) {
-            $params = [...$scope, (string) $date, ...$keys];
-            if ((string) $date <= allstat_settled_day()) { $names = array_filter($names, static fn (array $values): bool => (bool) array_filter($values)); }
-            if (!$names) { continue; }
+            $settled = (string) $date <= allstat_settled_day();
+            $live = $settled ? array_values(array_filter($keys, static fn (string $key): bool => (bool) array_filter(array_column($names, $key)))) : $keys;
+            if ($settled) { $names = array_filter($names, static fn (array $values): bool => (bool) array_filter($values)); }
+            if (!$names || !$live) { continue; }
+            $delete = 'DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ? AND metric_key IN (' . $in($live) . ')';
+            $params = [...$scope, (string) $date, ...$live];
             if (isset($account[$date]) && array_sum(array_column($names, $checkKey)) >= $account[$date]) {
+                if ($settled) { foreach ($live as $key) { $sent[$key][(string) $date] = true; } }
                 $pdo->prepare($delete . " AND dimension <> ''")->execute($params);
             } else {
                 foreach (array_chunk(array_map(static fn ($name): string => mb_substr((string) $name, 0, 120), array_keys($names)), 500) as $chunk) {
@@ -452,11 +454,12 @@ function allstat_ads_breakdown_store(PDO $pdo, array $connection, array $days, a
                 }
             }
             foreach ($names as $name => $values) {
-                foreach ($values as $key => $value) {
+                foreach (array_intersect_key($values, array_flip($live)) as $key => $value) {
                     if (allstat_pm_put($stmt, $scope[0], (int) $connection['source_id'], $scope[1], (string) $date, (string) $key, (float) $value, (string) $name)) { $written++; }
                 }
             }
         }
+        allstat_breakdown_zero_fixes($pdo, ...$scope, keys: $keys, sent: $sent);
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }
@@ -561,7 +564,7 @@ function allstat_meta_ig_moved_days(PDO $pdo, int $connectionId, string $key, ar
 }
 
 /**
- * Jednou znovu stáhne dosah Instagramu uložený staršími verzemi o den dřív: od dne před $before po 27 dnech zpátky,
+ * Jednou znovu stáhne dosah Instagramu uložený staršími verzemi o den dřív: od dne před $before po 24 dnech zpátky,
  * takže správné dny určí Meta, ne odhad. Kam se došlo, drží nastavení meta.ig_dates.<napojení> ('ok' = hotovo).
  * Končí u nejstaršího uloženého dne, nebo tam, kam už historie Mety nesahá; starší dny zůstanou, jak byly.
  * Prázdná odpověď a chyba nejsou konec historie: pokračuje se při další synchronizaci.
@@ -581,22 +584,24 @@ function allstat_meta_ig_fix_dates(PDO $pdo, int $connectionId, callable $fetch,
     $to = $state ?? $day($before, '-1 day');
     $deadline = microtime(true) + 20;
     while ($oldest !== null && $to >= $oldest) {
-        $from = max((string) $oldest, $day($to, '-26 days'));
-        // O den víc, než se posouvá: číslo z posledního dne úseku patří k tomu následujícímu.
-        $resp = $fetch(['reach'], $from, $day($to, '+1 day'));
+        $from = max((string) $oldest, $day($to, '-23 days'));
+        // O den víc na konci (číslo z posledního dne úseku patří k tomu následujícímu) a o tři dny víc na začátku, podle
+        // kterých se pozná konec historie. Dohromady 28 dnů, tedy jedno volání.
+        $start = $day($from, '-' . ALLSTAT_ZERO_FIX_DAYS . ' days');
+        $resp = $fetch(['reach'], $start, $day($to, '+1 day'));
         if (($resp['status'] ?? 0) === 400 && (int) ($resp['json']['error']['code'] ?? 0) === 100) { break; } // tak staré dny už Meta nedává
         $points = $resp['json']['data'][0]['values'] ?? [];
         if (($resp['status'] ?? 0) !== 200 || !$points) { return; }
         $dated = array_column($points, 'value', 'end_time');
         $nonZero = array_map(static fn (string $time): string => substr($time, 0, 10), array_keys(array_filter($dated)));
         $first = $nonZero ? min($nonZero) : $day($to, '+2 days');
-        // Uložené číslo dva a víc dnů před prvním nenulovým dnem patří ke dni, za který Meta vrací nulu = její historie
-        // končí tady. Starší dny už správně určit nejde, zůstanou, jak byly. (Den těsně před ním se teprve posouvá.)
-        $older = allstat_fetch_one($pdo, "SELECT 1 AS x FROM provider_metrics_daily WHERE connection_id = ? AND metric_key = 'reach' AND dimension = '' AND metric_value <> 0
-            AND metric_date >= ? AND metric_date < ? LIMIT 1", [$connectionId, $day($from, '-1 day'), $day($first, '-1 day')]);
-        if ($older) {
-            $resp['json']['data'][0]['values'] = array_values(array_filter($points, static fn (array $point): bool => substr((string) ($point['end_time'] ?? ''), 0, 10) >= $first));
-        }
+        // Tři a víc nulových dnů na začátku, ke kterým je uložené číslo = historie Mety končí tady. Starší dny už správně
+        // určit nejde, zůstanou, jak byly. Jeden nebo dva dny umí Meta vynulovat i uprostřed historie, tam se pokračuje.
+        // (Den těsně před prvním nenulovým se teprve posouvá.)
+        $older = $first >= $day($start, '+' . ALLSTAT_ZERO_FIX_DAYS . ' days') && allstat_fetch_one($pdo, "SELECT 1 AS x FROM provider_metrics_daily WHERE connection_id = ? AND metric_key = 'reach'
+            AND dimension = '' AND metric_value <> 0 AND metric_date >= ? AND metric_date < ? LIMIT 1", [$connectionId, $day($start, '-1 day'), $day($first, '-1 day')]);
+        $keepFrom = $older ? max($first, $from) : $from;
+        $resp['json']['data'][0]['values'] = array_values(array_filter($points, static fn (array $point): bool => substr((string) ($point['end_time'] ?? ''), 0, 10) >= $keepFrom));
         $write($resp['json']['data']);
         if ($older) { break; }
         $to = $day($from, '-1 day');
@@ -824,7 +829,9 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
         return $last;
     };
 
-    $writeSeries = function (array $data) use (&$written, $pdo, $metrics, $stmt, $domainId, $sourceId, $connectionId, $object, $today): void {
+    // Přesun čísla na následující den smí zapsat nulu jen při opravě posunutých dnů, potom už je každá nula podezřelá.
+    $igShifted = $object === 'ig' && !allstat_fetch_one($pdo, "SELECT 1 AS x FROM allstat_settings WHERE setting_key = ? AND setting_value = 'ok'", ['meta.ig_dates.' . $connectionId]);
+    $writeSeries = function (array $data) use (&$written, $pdo, $metrics, $stmt, $domainId, $sourceId, $connectionId, $object, $today, $igShifted): void {
         foreach ($data as $series) {
             $apiKey = (string) ($series['name'] ?? '');
             $localKey = $metrics[$apiKey] ?? null;
@@ -843,7 +850,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
                 if (is_array($value)) { $value = array_sum(array_filter($value, 'is_numeric')); }
                 if (is_numeric($value) && $date <= $today) { $days[$date] = (float) $value; }
             }
-            $moved = $object === 'ig' ? allstat_meta_ig_moved_days($pdo, $connectionId, $localKey, $days) : [];
+            $moved = $igShifted ? allstat_meta_ig_moved_days($pdo, $connectionId, $localKey, $days) : [];
             foreach ($days as $date => $value) {
                 if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $localKey, $value)) { $written++; }
             }

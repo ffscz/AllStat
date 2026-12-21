@@ -335,6 +335,14 @@ try {
     allstat_leadhub_sync_item($pdo, $conn, 'https://api.leadhub.co', 'LH_TOKEN', ['id' => 'A', 'kind' => 'campaign', 'date' => '2026-11-10', 'stats' => true, 'orders' => true, 'new' => false], 'v48h14d', microtime(true) + 5, $r);
     check($r['stats'] === 1 && $r['orders'] === 0 && $r['pending'] === 1 && $called('/attributed-orders') === 0,
         'job objednávek se bez času nespustí (nedoběhlý job by blokoval token), statistiky se uloží');
+    // Job doběhne, ale bez dat: uložené statistiky ani objednávky kampaně nesmí zmizet.
+    $before = $pdo->query("SELECT recipients, delivered, unique_opens, orders, revenue, (SELECT CONCAT(COUNT(*), '/', SUM(value)) FROM email_campaign_orders o WHERE o.connection_id = 21 AND o.campaign_id = 'A') AS o FROM email_campaigns WHERE connection_id = 21 AND campaign_id = 'A'")->fetch(PDO::FETCH_NUM);
+    foreach ([['/campaigns/A/statistics' => 'empty', '/campaigns/A/attributed-orders' => 'empty'], ['/campaigns/A/attributed-orders' => 'empty']] as $faults) {
+        allstat_leadhub_sync_item($pdo, $conn, 'https://api.leadhub.co', 'LH_TOKEN', ['id' => 'A', 'kind' => 'campaign', 'date' => '2026-11-10', 'stats' => true, 'orders' => true, 'new' => false], 'v48h14d', microtime(true) + 100, $r);
+        $after = $pdo->query("SELECT recipients, delivered, unique_opens, orders, revenue, (SELECT CONCAT(COUNT(*), '/', SUM(value)) FROM email_campaign_orders o WHERE o.connection_id = 21 AND o.campaign_id = 'A') AS o FROM email_campaigns WHERE connection_id = 21 AND campaign_id = 'A'")->fetch(PDO::FETCH_NUM);
+        check($before === $after && (int) $before[0] > 0 && (int) $before[3] > 0 && $before[5] !== null, 'prázdný výsledek jobu nesmaže statistiky ani objednávky kampaně (' . count($faults) . ')');
+    }
+    $faults = [];
 
     echo "Pořadí práce\n";
     $ago = static fn (string $modify): array => ['stats_at' => date('Y-m-d H:i:s', strtotime($modify)), 'orders_at' => date('Y-m-d H:i:s', strtotime($modify))];

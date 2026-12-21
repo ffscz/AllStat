@@ -147,8 +147,8 @@ function allstat_engine_openai_ads(PDO $pdo, array $config, array $connection, s
         }
         // I řádek s 0 zobrazeními může nést útratu, kliky nebo konverze (reklama zobrazená dřív); vynechá se jen prázdný.
         if ($name !== '' && array_sum($values) > 0) {
-            $replaceDay($date);
             foreach (['impressions' => 'campaign_impressions', 'clicks' => 'campaign_clicks', 'cost' => 'campaign_cost', 'conversions' => 'campaign_conversions', 'conversion_value' => 'campaign_value'] as $k => $ck) {
+                if (!$replaceDay($date, $ck, $values[$k])) { continue; }
                 $campaignStmt->execute([$domainId, $sourceId, $connectionId, $date, $ck, mb_substr($name, 0, 120), $values[$k]]);
                 $campaignRows++;
             }

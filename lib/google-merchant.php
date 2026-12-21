@@ -378,10 +378,12 @@ function allstat_gmc_sync_performance(PDO $pdo, array $connection, string $token
     $clicksTotal = 0.0;
     $pdo->beginTransaction();
     try {
-        if (!$keepProducts) {
-            $replaceDay = allstat_day_replacer($pdo, $domainId, $connectionId, ['clicks_method', 'clicks_country', 'impressions_country', 'conversion_value_currency', ...($byMethod !== [] ? ['impressions_method'] : [])], $from, $to);
-            foreach (array_keys($split) as $date) { $replaceDay((string) $date); }
-            $replaceDay(null);
+        $splitKeys = $keepProducts ? [] : ['clicks_method', 'clicks_country', 'conversion_value_currency', ...($byMethod !== [] ? ['impressions_method'] : [])];
+        $replaceDay = allstat_day_replacer($pdo, $domainId, $connectionId, $splitKeys, $from, $to);
+        if ($split) {
+            // Zobrazení podle země se už neukládají, Google v nich malé řádky skrývá a součet by byl neúplný.
+            $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_key = 'impressions_country' AND metric_date IN (" . implode(',', array_fill(0, count($split), '?')) . ')')
+                ->execute([$domainId, $connectionId, ...array_map('strval', array_keys($split))]);
         }
         $stmt = allstat_pm_statement($pdo);
         for ($day = new DateTimeImmutable($from); ($date = $day->format('Y-m-d')) <= $to; $day = $day->modify('+1 day')) {
@@ -393,11 +395,13 @@ function allstat_gmc_sync_performance(PDO $pdo, array $connection, string $token
             }
             foreach ($split[$date] ?? [] as $key => $values) {
                 foreach ($values as $dimension => $value) {
+                    if ($splitKeys !== [] && !$replaceDay($date, (string) $key, (float) $value)) { continue; }
                     allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $key, $value, (string) $dimension);
                     $written++;
                 }
             }
         }
+        $replaceDay(null);
         allstat_gmc_rebuild_main_value($pdo, $domainId, $sourceId, $connectionId);
         $pdo->commit();
     } catch (Throwable $e) {
@@ -433,15 +437,21 @@ function allstat_gmc_sync_product_days(PDO $pdo, int $domainId, int $connectionI
         $delete->execute([$connectionId, $first, $last]);
         $deleted += $delete->rowCount();
     };
-    $flush = static function () use ($pdo, $domainId, $connectionId, $clear, &$done, &$products, &$current, &$written): void {
+    $stored = $pdo->prepare('SELECT SUM(clicks), SUM(impressions), SUM(conversions), SUM(ABS(conversion_value)) FROM gmc_product_daily WHERE connection_id = ? AND metric_date = ?');
+    $flush = static function () use ($pdo, $domainId, $connectionId, $clear, $stored, &$done, &$products, &$current, &$written): void {
         $rows = [];
         foreach ($products as [$offer, $title, $method, $currency, $clicks, $impressions, $conversions, $value]) {
             if ($clicks + $impressions + $conversions + abs($value) <= 0) { continue; }
             $rows[] = [$domainId, $connectionId, $current, $offer, $title, $method, $currency, (int) $clicks, (int) $impressions, round($conversions, 2), round($value, 2)];
         }
         $products = [];
-        // Ustálený den se smaže, jen když za něj přišly nové řádky.
+        // Ustálený den se nahradí, jen když nové řádky nepřijdou o celý sloupec, který uložené mají (chybějící hodnota
+        // konverzí). Radši o pár prodejů starší den než smazaná čísla, souhrn po dnech se opravuje zvlášť.
         if ($rows && $current <= allstat_settled_day() && !isset($done[$current])) {
+            $stored->execute([$connectionId, $current]);
+            foreach ($stored->fetch(PDO::FETCH_NUM) as $i => $sum) {
+                if ((float) $sum > 0 && array_sum(array_map('abs', array_column($rows, 7 + $i))) == 0) { return; }
+            }
             $done[$current] = true;
             $clear($current, $current);
         }
@@ -529,7 +539,8 @@ function allstat_gmc_rebuild_main_value(PDO $pdo, int $domainId, int $sourceId, 
         WHERE c.domain_id = ? AND c.connection_id = ? AND c.metric_key = 'clicks' AND c.dimension = ''", [$currency, $domainId, $connectionId]);
     $stmt = allstat_pm_statement($pdo);
     foreach ($rows as $r) {
-        allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, (string) $r['metric_date'], 'conversion_value', (float) $r['metric_value']);
+        // Přímo, ne přes allstat_pm_put: přepočet z uložených řádků není číslo od zdroje (lib/sync-guard.php).
+        $stmt->execute([$domainId, $sourceId, $connectionId, (string) $r['metric_date'], 'conversion_value', '', (float) $r['metric_value']]);
     }
 }
 
