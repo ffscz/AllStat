@@ -324,6 +324,7 @@ return [
     'Import Clarity CSV' => 'Clarity CSV import',
     'Import Microsoft Clarity CSV' => 'Microsoft Clarity CSV import',
     'Clarity API neumí historii (jen poslední 1–3 dny), proto jde data doplnit ručně z exportu. Nahraj <strong>jednodenní</strong> export (Clarity → zvol „Dnes" nebo „Včera" → Export CSV). Uloží se návštěvy, boti, průměry (aktivní čas, scroll, stránky/relace) i rozpady (referrery, stránky, prohlížeče, smart events). Vícedenní souhrny (3 dny, celé období) nelze rozpadnout na dny.' => 'The Clarity API has no history (only the last 1–3 days), so data can be added manually from an export. Upload a <strong>single-day</strong> export (Clarity → choose “Today” or “Yesterday” → Export CSV). Sessions, bots, averages (active time, scroll, pages/session) and breakdowns (referrers, pages, browsers, smart events) are saved. Multi-day summaries (3 days, the whole period) cannot be split into days.',
+    'Zařízení, operační systémy a země export nemá, u dne zůstanou uložené hodnoty.' => 'The export has no devices, operating systems or countries; the values stored for that day stay.',
     'Clarity CSV (jeden den)' => 'Clarity CSV (one day)',
     'Importovat' => 'Import',
     'Údržba dat' => 'Data maintenance',

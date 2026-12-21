@@ -2046,6 +2046,7 @@ function allstat_engine_clarity(PDO $pdo, array $config, array $connection, stri
 
     // 2) Best-effort rozpad podle zdroje (referrer), stejné klíče a dimenze jako CSV import. Stránky už dodá
     //    PopularPages z prvního volání, takže se šetří denní limit (10 volání na projekt). Chyba jen přeskočí rozpad.
+    $failed = '';
     foreach (['Source' => 'referrer'] as $apiDimension => $localKey) {
         try {
             foreach ($fetch($apiDimension) as $metric) {
@@ -2060,6 +2061,7 @@ function allstat_engine_clarity(PDO $pdo, array $config, array $connection, stri
             }
         } catch (Throwable) {
             // dimension unsupported / quota reached – keep what we already stored.
+            $failed = '; odkazující weby se nepodařilo stáhnout';
         }
     }
 
@@ -2084,7 +2086,7 @@ function allstat_engine_clarity(PDO $pdo, array $config, array $connection, stri
     }
 
     return ['rows' => $written, 'summary' => sprintf('Clarity %s: %s sessions, %s bot_sessions, %d metrik%s + rozpady (posledních 24 h, denně se akumuluje)', $date, $sessions ?? '0', $bots ?? '0', count($parsed['keys']),
-        $parsed['unknown'] ? '; neznámé: ' . implode(', ', array_slice($parsed['unknown'], 0, 6)) : '')];
+        ($parsed['unknown'] ? '; neznámé: ' . implode(', ', array_slice($parsed['unknown'], 0, 6)) : '') . $failed)];
 }
 
 /**

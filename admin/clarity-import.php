@@ -8,75 +8,7 @@ $user = allstat_require_user($pdo, $config);
 // Správa je jen pro administrátora i pro čtení: stránka ukazuje všechny weby, běžný uživatel smí jen přehled a reporty svých webů.
 allstat_require_admin($user);
 
-// Clean keys the Clarity view understands. Anything else under the Clarity source is legacy junk
-// (from a pre-fix backfill via the old generic-dump engine) and can be purged.
-const ALLSTAT_CLARITY_KEYS = [
-    'sessions', 'bot_sessions', 'new_user_sessions', 'returning_user_sessions',
-    'scroll_depth', 'active_time', 'pages_per_session',
-    'referrer', 'page', 'browser', 'smart_event',
-];
-
-/**
- * Parse a Microsoft Clarity dashboard CSV export (single-day only – multi-day exports are period
- * aggregates that can't be split). Captures additive counts, per-session averages, and breakdowns.
- */
-function allstat_parse_clarity_csv(string $raw): array
-{
-    $lines = preg_split('/\r\n|\r|\n/', $raw) ?: [];
-    $start = null;
-    $end = null;
-    $sessions = null;
-    $bots = null;
-    $scalars = [];
-    $breakdowns = ['referrer' => [], 'page' => [], 'browser' => [], 'smart_event' => []];
-    $sectionToKey = ['Referrer' => 'referrer', 'Top pages' => 'page', 'Browsers' => 'browser', 'Smart events' => 'smart_event'];
-    $section = null;
-
-    foreach ($lines as $line) {
-        if (trim($line) === '') { $section = null; continue; }
-        $cols = str_getcsv($line, ',', '"', '');
-        $c0 = trim((string) ($cols[0] ?? ''));
-        $c1 = trim((string) ($cols[1] ?? ''));
-        $c2 = trim((string) ($cols[2] ?? ''));
-
-        if ($c0 === 'Date range') {
-            if (preg_match('#(\d{2})/(\d{2})/(\d{4}).*?-\s*(\d{2})/(\d{2})/(\d{4})#', $c1, $m)) {
-                $start = $m[3] . '-' . $m[1] . '-' . $m[2];
-                $end = $m[6] . '-' . $m[4] . '-' . $m[5];
-            }
-            continue;
-        }
-        if ($c0 === 'Metric') { $section = $c1; continue; }
-
-        if ($section === 'Sessions') {
-            if ($c1 === 'Total sessions' && is_numeric($c2)) { $sessions = (int) $c2; }
-            elseif ($c1 === 'Bot sessions' && is_numeric($c2)) { $bots = (int) $c2; }
-        } elseif ($section === 'Scroll depth' && $c1 === 'Average' && is_numeric($c2)) {
-            $scalars['scroll_depth'] = (float) $c2;
-        } elseif ($section === 'Active time spent' && $c1 === 'Active time' && is_numeric($c2)) {
-            $scalars['active_time'] = (float) $c2;
-        } elseif ($section === 'Pages per session' && $c1 === 'Average' && is_numeric($c2)) {
-            $scalars['pages_per_session'] = (float) $c2;
-        } elseif ($section === 'Users overview') {
-            if ($c1 === 'Sessions with new users' && is_numeric($c2)) { $scalars['new_user_sessions'] = (float) $c2; }
-            elseif ($c1 === 'Sessions with returning users' && is_numeric($c2)) { $scalars['returning_user_sessions'] = (float) $c2; }
-        } elseif (isset($sectionToKey[$section]) && $c1 !== '' && is_numeric($c2)) {
-            $breakdowns[$sectionToKey[$section]][] = ['name' => $c1, 'value' => (int) $c2];
-        }
-    }
-
-    if (!$start || !$end) {
-        return ['ok' => false, 'message' => t('V CSV se nenašel řádek „Date range", je to opravdu export z Clarity?')];
-    }
-    if ($start !== $end) {
-        return ['ok' => false, 'message' => t('Tohle je agregát za období ({start} → {end}). Pro denní řadu nahraj jednodenní export (Clarity → Dnes nebo Včera). Vícedenní souhrn nelze rozpadnout na dny.', ['start' => $start, 'end' => $end])];
-    }
-    if ($sessions === null) {
-        return ['ok' => false, 'message' => t('V CSV se nenašlo „Total sessions".')];
-    }
-
-    return ['ok' => true, 'date' => $start, 'sessions' => $sessions, 'bots' => $bots ?? 0, 'scalars' => $scalars, 'breakdowns' => $breakdowns];
-}
+require_once __DIR__ . '/../lib/clarity-csv.php';
 
 $claritySourceId = (int) (allstat_fetch_one($pdo, "SELECT id FROM data_sources WHERE provider_key = 'clarity'")['id'] ?? 0);
 
@@ -123,27 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         allstat_redirect($config, 'admin/clarity-import.php');
     }
 
-    // Clean re-import: drop everything stored for this day+connection, then write fresh rows.
-    $pdo->prepare('DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ?')
-        ->execute([$domainId, $clarityConnId, $parsed['date']]);
-
-    $insert = $pdo->prepare("
-        INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, dimension, metric_value)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE metric_value = VALUES(metric_value)
-    ");
-    $insert->execute([$domainId, $claritySourceId, $clarityConnId, $parsed['date'], 'sessions', '', $parsed['sessions']]);
-    $insert->execute([$domainId, $claritySourceId, $clarityConnId, $parsed['date'], 'bot_sessions', '', $parsed['bots']]);
-    foreach ($parsed['scalars'] as $key => $value) {
-        $insert->execute([$domainId, $claritySourceId, $clarityConnId, $parsed['date'], $key, '', $value]);
-    }
-    $dimRows = 0;
-    foreach ($parsed['breakdowns'] as $key => $items) {
-        foreach ($items as $item) {
-            $insert->execute([$domainId, $claritySourceId, $clarityConnId, $parsed['date'], $key, mb_substr((string) $item['name'], 0, 120), (int) $item['value']]);
-            $dimRows++;
-        }
-    }
+    $dimRows = allstat_clarity_csv_store($pdo, $domainId, $claritySourceId, $clarityConnId, $parsed);
 
     // Import má celý včerejšek přesně, dopolední synchronizace ho nesmí přepsat posledními 24 hodinami.
     if ($parsed['date'] === (new DateTimeImmutable('yesterday'))->format('Y-m-d')) {
@@ -178,7 +90,7 @@ allstat_admin_header(t('Import Clarity CSV'), 'sources', $user, $config, 'clarit
     <div class="card-head">
         <div>
             <h2 class="card-title" id="clarity-import-title"><?= h(t('Import Microsoft Clarity CSV')) ?></h2>
-            <p class="card-desc"><?= t('Clarity API neumí historii (jen poslední 1–3 dny), proto jde data doplnit ručně z exportu. Nahraj <strong>jednodenní</strong> export (Clarity → zvol „Dnes" nebo „Včera" → Export CSV). Uloží se návštěvy, boti, průměry (aktivní čas, scroll, stránky/relace) i rozpady (referrery, stránky, prohlížeče, smart events). Vícedenní souhrny (3 dny, celé období) nelze rozpadnout na dny.') ?></p>
+            <p class="card-desc"><?= t('Clarity API neumí historii (jen poslední 1–3 dny), proto jde data doplnit ručně z exportu. Nahraj <strong>jednodenní</strong> export (Clarity → zvol „Dnes" nebo „Včera" → Export CSV). Uloží se návštěvy, boti, průměry (aktivní čas, scroll, stránky/relace) i rozpady (referrery, stránky, prohlížeče, smart events). Vícedenní souhrny (3 dny, celé období) nelze rozpadnout na dny.') ?> <?= h(t('Zařízení, operační systémy a země export nemá, u dne zůstanou uložené hodnoty.')) ?></p>
         </div>
     </div>
     <form method="post" enctype="multipart/form-data" class="card-body form-grid">
