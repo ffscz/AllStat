@@ -51,6 +51,7 @@ Změny ve verzi 1.7.3
  * Bezpečnost přihlášení: přihlášení platí jen v instalaci, ve které vzniklo. Na hostingu,
    kde víc aplikací sdílí úložiště přihlášení, mohl AllStat přijmout i přihlášení z jiné
    aplikace. Aktualizaci doporučujeme všem. Po ní se každý jednou znovu přihlásí.
+ * Přihlášení: požadavek z druhé záložky ve chvíli přihlašování už uživatele neodhlásí.
  * Google Analytics: kanály, stránky, země a další rozpady se při novém stažení dne nahradí
    celé, staré řádky se už nesčítají s novými.
  * Meta Ads: nákup se počítá jednou, dřív se mohl započítat pod každým názvem, který Meta
