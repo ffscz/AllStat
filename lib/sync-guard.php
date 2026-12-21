@@ -138,11 +138,14 @@ function allstat_breakdown_zero_fixes(PDO $pdo, int $domainId, int $connectionId
 
 /**
  * Po úspěšném stažení projde nuly, které zápis odmítl, a opravy zapíše (den musí zdroj dál znát, tedy poslat k němu jiné
- * nenulové číslo). Vrací počet dnů, ve kterých zůstala uložená čísla.
+ * nenulové číslo).
+ *
+ * @return array{0: int, 1: list<string>} počet dnů, ve kterých zůstala uložená čísla, a opravy s původní hodnotou („conversions 2026-11-10: 3 → 0“)
  */
-function allstat_apply_zero_fixes(PDO $pdo, int $domainId, int $connectionId): int
+function allstat_apply_zero_fixes(PDO $pdo, int $domainId, int $connectionId): array
 {
     $kept = [];
+    $fixed = [];
     foreach (AllstatSyncSeen::$values as $scope => $seen) {
         $site = $scope === 'site';
         if (!$site && $scope !== $connectionId) { continue; }
@@ -168,11 +171,14 @@ function allstat_apply_zero_fixes(PDO $pdo, int $domainId, int $connectionId): i
             $fix = $site ? $pdo->prepare("UPDATE metrics_daily SET $key = 0, updated_at = NOW() WHERE domain_id = ? AND metric_date = ?")
                 : $pdo->prepare("UPDATE provider_metrics_daily SET metric_value = 0 WHERE domain_id = ? AND metric_date = ? AND connection_id = ? AND metric_key = ? AND dimension = ''");
             $fixes = array_filter(allstat_zero_fix_days((string) $key, $days, $seen[$key]), static fn (string $date): bool => isset($known[$date]));
-            foreach ($fixes as $date) { $fix->execute($site ? [$domainId, $date] : [$domainId, $date, $connectionId, $key]); }
+            foreach ($fixes as $date) {
+                $fix->execute($site ? [$domainId, $date] : [$domainId, $date, $connectionId, $key]);
+                $fixed[] = $key . ' ' . $date . ': ' . (float) $days[$date] . ' → 0';
+            }
             $kept += array_diff_key($days, array_flip($fixes));
         }
     }
     AllstatSyncSeen::reset();
 
-    return count($kept);
+    return [count($kept), $fixed];
 }

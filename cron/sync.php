@@ -143,7 +143,7 @@ foreach ($connections as $row) {
     if (!empty($result['busy'])) {
         // Napojení zrovna stahuje někdo ručně: není to chyba a další dávka cronu ho zkusí znovu.
         $markCron->execute([$row['last_cron_at'] ?? null, (int) $connection['id']]);
-        $remaining++;
+        if ($batchMode) { $remaining++; } // bez dávek další běh přijde až zítra a upozornění dne na něj nesmí čekat
         continue;
     }
     $results[] = [

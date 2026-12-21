@@ -127,11 +127,18 @@ function allstat_sync_connection(PDO $pdo, array $config, array $connection, str
             $providerKey === 'gsc' => allstat_gsc_sync($pdo, $config, $connection, $token, $startDate, $endDate),
             default => allstat_run_engine($recipe['engine'], $pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
         };
-        $kept = allstat_apply_zero_fixes($pdo, (int) $connection['domain_id'], $id);
+        [$kept, $fixed] = allstat_apply_zero_fixes($pdo, (int) $connection['domain_id'], $id);
         if ($kept > 0) {
             $stats['summary'] .= '; ' . $kept . ' starších dnů ponecháno (zdroj vrátil nuly)';
             allstat_add_sync_log($pdo, (int) $connection['domain_id'], (int) $connection['source_id'], 'warning', strtoupper($providerKey) . ' ' . $label
                 . ': zdroj vrátil u ' . $kept . ' starších dnů nuly, uložená čísla zůstala.');
+        }
+        if ($fixed) {
+            // Původní hodnota zůstane v záznamu, ať se dá oprava dohledat a případně vrátit.
+            $stats['summary'] .= '; opraveno na nulu: ' . implode(', ', $fixed);
+            foreach (array_chunk($fixed, 3) as $part) {
+                allstat_add_sync_log($pdo, (int) $connection['domain_id'], (int) $connection['source_id'], 'warning', strtoupper($providerKey) . ' ' . $label . ': opraveno na nulu podle zdroje: ' . implode(', ', $part));
+            }
         }
         allstat_sync_mark($pdo, $connection, 'ok', $label . ': ' . $stats['summary'], true);
         allstat_add_sync_log($pdo, (int) $connection['domain_id'], (int) $connection['source_id'], 'info', ucfirst($label) . ' ' . strtoupper($providerKey) . ': ' . $stats['summary']);

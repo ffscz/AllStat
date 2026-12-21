@@ -475,5 +475,5 @@ function allstat_add_sync_log(PDO $pdo, int $domainId, int $sourceId, string $le
 {
     $level = in_array($level, ['info', 'warning', 'error'], true) ? $level : 'info';
     $statement = $pdo->prepare('INSERT INTO sync_logs (domain_id, source_id, level, message) VALUES (?, ?, ?, ?)');
-    $statement->execute([$domainId, $sourceId, $level, $message]);
+    $statement->execute([$domainId, $sourceId, $level, mb_substr($message, 0, 255)]); // délka sloupce: dlouhá zpráva nesmí shodit hotové stažení
 }

@@ -216,6 +216,10 @@ try {
     $result = $sync($c, $from, $to);
     check($get($c, $days[10], 'conversions') === 0.0 && $get($c, $days[10], 'conversion_value') === 0.0 && $get($c, $days[10], 'impressions') === 9.0 && $get($c, $days[5], 'conversion_value') === 100.0
         && !str_contains($result['message'], 'ponecháno'), 'nová čísla se zapíšou a odebraná konverze ve dvou dnech spadne na nulu');
+    $log = $pdo->query("SELECT GROUP_CONCAT(message SEPARATOR '|') FROM sync_logs WHERE domain_id = {$c['domain_id']} AND level = 'warning' AND message LIKE '%opraveno na nulu%'")->fetchColumn();
+    check(str_contains($result['message'], 'opraveno na nulu') && str_contains((string) $log, "conversions $days[10]: ") && str_contains((string) $log, "conversion_value $days[20]: "), 'oprava na nulu je v záznamu i s původní hodnotou');
+    allstat_add_sync_log($pdo, (int) $c['domain_id'], (int) $c['source_id'], 'info', str_repeat('ř', 400));
+    check((int) $pdo->query("SELECT MAX(CHAR_LENGTH(message)) FROM sync_logs WHERE domain_id = {$c['domain_id']}")->fetchColumn() === 255, 'dlouhá zpráva záznamu stažení neshodí');
     $answer = array_map(static fn (string $d): array => $row($d, 8, 0), $days);
     $result = $sync($c, $from, $to);
     check($get($c, $days[5], 'conversions') === 1.0 && $get($c, $days[5], 'impressions') === 8.0 && str_contains($result['message'], '28 starších dnů ponecháno'),

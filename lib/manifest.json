@@ -290,8 +290,8 @@
             "h": "18ae399f81182bc9de916e9c77b195df20cc58d6f2d55a62b085a299f1bf1780"
         },
         "cron/sync.php": {
-            "s": 14259,
-            "h": "abda2600e3bbb529aeebc286d4f1d7eb28ca9560d810561f4258231febab64fd"
+            "s": 14366,
+            "h": "8b8428e157b8f6abcfdeae0090ddc72028f1be40f4ed8b97031df1e7ffaf15d0"
         },
         "data-deletion.php": {
             "s": 4829,
@@ -406,8 +406,8 @@
             "h": "71684c38994f6f406b1dff13612beac156a533b1b78076af2b3c15c634f5aa61"
         },
         "lib/admin-repository.php": {
-            "s": 23663,
-            "h": "ec66d3bdd56de1ce21a0cfa426451c0ccb6d9ee1cc9b4d80e497d269d5914deb"
+            "s": 23749,
+            "h": "0e0e9a4db294f3d826bb6dc088528d06235aab7059491ed42b44fba2d30df1ec"
         },
         "lib/ads-overview.php": {
             "s": 8404,
@@ -598,12 +598,12 @@
             "h": "7baed8ce077f091c14f8449e06df0cc76b598170a6bf7397b58aeed9546c839e"
         },
         "lib/sync-guard.php": {
-            "s": 9925,
-            "h": "70a4de8e58146f06a6a8210d942ddc2006ee3538d504b2596a40fb5046ae364f"
+            "s": 10178,
+            "h": "0ef925a7e26071b2444a88c8fb79c3eb307d2be4d6a2e7a98c7e737a33d6dfc2"
         },
         "lib/sync.php": {
-            "s": 41481,
-            "h": "82c8c312957166508bf0566d953fae1ad0904f505b59ca0e3ff28f9d28a30eaf"
+            "s": 41999,
+            "h": "ce0e3a49260fce61f1a25a4efc1c8f9db7826be43508c3d80f0aed6967796301"
         },
         "lib/tiktok-ads.php": {
             "s": 14077,
