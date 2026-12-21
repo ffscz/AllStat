@@ -23,6 +23,27 @@ function check(bool $condition, string $message): void
 date_default_timezone_set('Europe/Prague');
 $_SESSION = [];
 
+// Skutečná session v souboru: musí začít před prvním výpisem.
+$sessionDir = sys_get_temp_dir() . '/allstat-test-' . getmypid();
+mkdir($sessionDir);
+session_save_path($sessionDir);
+ini_set('session.use_cookies', '0');
+ini_set('session.cache_limiter', '');
+session_start();
+$rotated = ['before' => session_id()];
+$_SESSION = ['tajne' => 'prihlaseni'];
+allstat_session_rotate();
+$rotated += ['after' => session_id(), 'data' => $_SESSION];
+session_write_close();
+$rotated += ['old_file' => (string) @file_get_contents($sessionDir . '/sess_' . $rotated['before']), 'new_file' => (string) @file_get_contents($sessionDir . '/sess_' . $rotated['after'])];
+array_map('unlink', glob($sessionDir . '/sess_*'));
+rmdir($sessionDir);
+$_SESSION = [];
+
+echo "Změna id session po přihlášení\n";
+check($rotated['before'] !== $rotated['after'] && $rotated['data'] === ['tajne' => 'prihlaseni'] && str_contains($rotated['new_file'], 'prihlaseni'), 'přihlášení má nové id a obsah zůstane');
+check($rotated['old_file'] !== '' && !str_contains($rotated['old_file'], 'prihlaseni'), 'staré id zůstane známé, ale bez přihlášení: souběžný požadavek nedostane novou cookie');
+
 echo "Adresa klienta a HTTPS za proxy\n";
 check(allstat_ip_in_cidr('104.16.5.9', '104.16.0.0/13') && !allstat_ip_in_cidr('104.24.0.1', '104.16.0.0/13'), 'IPv4 rozsah /13');
 check(allstat_ip_in_cidr('2606:4700:10::1', '2606:4700::/32') && !allstat_ip_in_cidr('2606:4701::1', '2606:4700::/32'), 'IPv6 rozsah /32');

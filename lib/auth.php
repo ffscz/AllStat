@@ -88,15 +88,30 @@ function allstat_auth_update(array $values): void
 }
 
 /**
+ * Nové id session se stejným obsahem. Staré id zůstane do úklidu PHP známé, ale bez přihlášení: kdyby zmizelo, dostal by
+ * souběžný požadavek se starou cookie (druhá záložka, ikona webu) novou prázdnou session a její cookie by přihlášení
+ * v prohlížeči přepsala.
+ */
+function allstat_session_rotate(): void
+{
+    if (session_status() !== PHP_SESSION_ACTIVE) {
+        return;
+    }
+
+    $data = $_SESSION;
+    $_SESSION = ['user_last_seen' => time()];
+    session_regenerate_id(false);
+    $_SESSION = $data;
+}
+
+/**
  * Nové přihlášení: nové id a prázdná session. Nezůstane nic po dřívějším účtu na stejném prohlížeči, po starší verzi ani
  * po tom, kdo by session podstrčil (třeba rozdělané nastavení 2FA se známým tajemstvím). Přežijí jen zprávy: po
  * aktualizaci se může přihlášení vyžádat znovu a její výsledek se má ukázat.
  */
 function allstat_auth_reset(): void
 {
-    if (session_status() === PHP_SESSION_ACTIVE) {
-        session_regenerate_id(true);
-    }
+    allstat_session_rotate();
     $_SESSION = ['user_last_seen' => time()] + array_intersect_key($_SESSION, ['flashes' => true]);
 }
 
@@ -582,7 +597,7 @@ function allstat_complete_totp_login_locked(PDO $pdo, array $config, array $user
     }
 
     $pdo->prepare('UPDATE allstat_users SET last_login_at = NOW() WHERE id = ?')->execute([$userId]);
-    session_regenerate_id(true);
+    allstat_session_rotate();
     // totp_login_at = čas přihlášení kódem z aplikace (ne záložním kódem): souhlas s připojením AI hned po přihlášení nežádá druhý kód.
     allstat_auth_update(['user_id' => $userId, 'totp_verified' => true, 'totp_action_verified_at' => time(), 'totp_login_at' => $backup ? 0 : time()]);
     allstat_audit($pdo, $userId, $userId, $backup ? 'login_backup_code_ok' : 'login_2fa_ok');
