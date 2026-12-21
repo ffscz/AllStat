@@ -1,5 +1,5 @@
 {
-    "version": "1.7.2",
+    "version": "1.7.3",
     "files": {
         "LICENSE": {
             "s": 35823,
@@ -70,8 +70,8 @@
             "h": "44fb37d3eadca96f9f0a2c69bb153f8fc707747e3f84163b258a6d07cdc36161"
         },
         "admin/login-2fa.php": {
-            "s": 5636,
-            "h": "fb8d32cb846ec5c8d0aa558e50d9a0f2367fb7ae2d11b07edbeb2ef504c7b730"
+            "s": 5646,
+            "h": "40d01792084616fb4e35d9e9ff1aa72bf951bac806904633bbd6695280bb5882"
         },
         "admin/login.php": {
             "s": 4426,
@@ -114,12 +114,12 @@
             "h": "f039091c3bc31c644e72b4f2a75b45c2b84f7f7701dff49edbc74db77ab5987f"
         },
         "admin/passkey.php": {
-            "s": 5609,
-            "h": "9013e5c73da91abc9b8868182c767354280fb6adce8e0530441fde5c944f25c3"
+            "s": 5659,
+            "h": "815826ae52fdbf7917d33c3f3ad1b982ed815b8f2340df28bf6a7ede14d24de6"
         },
         "admin/reports.php": {
-            "s": 38017,
-            "h": "821d1671cff9f50bb3472a1a777f6ee97a93313dfb33c24eb18f3fe87c10c038"
+            "s": 36180,
+            "h": "61b8614c24b003489338d35e5e2b32a45d46c84ff62a35c35e7a4536d9811a8c"
         },
         "admin/security.php": {
             "s": 6581,
@@ -130,8 +130,8 @@
             "h": "3bed494737cfe100d9d64dada2a4c37ce1208db9168985f178b0b86aeb23d024"
         },
         "admin/setup-2fa.php": {
-            "s": 23534,
-            "h": "ad894ea063d471fa2077db2ddec10f2a8b14dd27b69a9aad1d3fca3d4f077224"
+            "s": 23545,
+            "h": "ba74f839021e88228dffcfab7bdcb749c6aafac66b213553d001d95e446b367c"
         },
         "admin/share-create.php": {
             "s": 3477,
@@ -350,8 +350,8 @@
             "h": "ac0a655709dd441627aa80ffd02b63c31a93eee067c3ae847d0b363c0265fc54"
         },
         "lang/en/sources.php": {
-            "s": 113561,
-            "h": "d436fe6fe20cca35587fa2ed9256fd78e7fbf0646f426c7a4d5c3bcbc5b55f0f"
+            "s": 113753,
+            "h": "fdf71471274a12dd0c64febf1046272cf7f8564173f78a80d560edb576d660db"
         },
         "lang/en/woocommerce.php": {
             "s": 20941,
@@ -398,8 +398,8 @@
             "h": "943e5ae71c6f21afcae3e57e840fa542de9445c78c8e15ee3484ac19a20464e4"
         },
         "lang/sk/sources.php": {
-            "s": 113587,
-            "h": "4bf9fccd90a1c9c0496fcfa2e03c87adef555c94b9a0eb30b6283d18b476df24"
+            "s": 113774,
+            "h": "16084724c9a41ff6e6221b94b898e74752adebaeff9767d5c5a471eedb1290f9"
         },
         "lang/sk/woocommerce.php": {
             "s": 21216,
@@ -422,20 +422,20 @@
             "h": "a69158be85492bdc37a9e390e9622de3465c78b4684315b21f38603aa9276274"
         },
         "lib/auth.php": {
-            "s": 29463,
-            "h": "db8c298b402002a7c4ee0bd0a358d488796d7ee6fdc871c55c4b6e64a3ed41b4"
+            "s": 31558,
+            "h": "47ce2a94affc28ddbc65ffeb4183cbb6b2d1179856b746c94a1c760cb5686f3a"
         },
         "lib/backup-codes.php": {
             "s": 5037,
             "h": "731bbf18ea47249db9254f09d96595d9b37b317cc6328b0dde48216ff1637c68"
         },
         "lib/bing-wmt.php": {
-            "s": 10955,
-            "h": "e6a58131b68046f6abbbae143deb10ec17d01f30e287b7378db2822287798691"
+            "s": 11844,
+            "h": "c38f1e7fcd4defd5a0ca2528cdf16e205549b13e6a35b092413dd7b3af594000"
         },
         "lib/clarity-csv.php": {
-            "s": 7944,
-            "h": "cef4a7a79d45d7962c37d4a27fee6994f5b9b81450f57f73143283b1685bf85e"
+            "s": 8187,
+            "h": "0f0e10132439f9cca992cc39230f8d4afcf5adec89f3a868ee8eb252d3a9e90d"
         },
         "lib/crypto.php": {
             "s": 11989,
@@ -486,8 +486,8 @@
             "h": "987da2480580dfa6254fd8e67c6a026d01f869e02f75c1da40f6372bc7789b50"
         },
         "lib/google-business.php": {
-            "s": 17073,
-            "h": "12177e5cc2c9719fd0b1eb55df67bced4039c7e517bff133086d312a7addcafa"
+            "s": 17332,
+            "h": "0e046fb86f4b998e0d80e3a721c8e34a700e7401d56167ceb9fad28fdf30d386"
         },
         "lib/google-merchant.php": {
             "s": 91629,
@@ -554,24 +554,24 @@
             "h": "d0ecf2ec32a17cceeb7744691d1b0463a651206b7703581109902dd7d1ba0592"
         },
         "lib/oauth.php": {
-            "s": 37486,
-            "h": "44fbcf721e98303d76b125bb106c46a17d464ea3f29b96f29bfd71d8ded66c9e"
+            "s": 38906,
+            "h": "92c18398b230deee0e8e2d8de87baa3d20bdb3ef2027b4b32983918dd2214b73"
         },
         "lib/openai-ads.php": {
             "s": 11781,
             "h": "d9de5dc59b2d7031eee64a7e3b1e5f2a8104cbb383f50b2c03e56275210c38ad"
         },
         "lib/passkeys.php": {
-            "s": 28197,
-            "h": "8a637b2765ead4fdc2b313c188d4b3cc9be3b7f8d54f8ee5f443f5df8f60247a"
+            "s": 28024,
+            "h": "4b57bb4cc2c92e8bf1fca7185abe6200cfe5b20080a42331f16e14a860584067"
         },
         "lib/providers.php": {
             "s": 86793,
             "h": "c9085eb23b3fd8e58db2c65feca256ea8234d6230701f03176a0e717a07923a2"
         },
         "lib/repository.php": {
-            "s": 260590,
-            "h": "32290c616a1715011885b8d892a9b24d850a85746466a3a8513fcd1650752f0f"
+            "s": 262700,
+            "h": "c3c0bffbbfdc128f167cb7e60865e4ccbfbc1ab2bd8e25d80cb7e547f4a632cc"
         },
         "lib/request.php": {
             "s": 6703,
@@ -594,12 +594,12 @@
             "h": "58943f1125add31f57894bbeceb591247dc76b585de6cee1fd19c3d545194567"
         },
         "lib/sync-engines.php": {
-            "s": 170713,
-            "h": "8c4305ffe6a06aeb048ff2c1ad5cb66b42ab32b0b2c61750fc0aa12e5188807c"
+            "s": 175841,
+            "h": "f814a1a567f11e53448202d1c4e1bce7584a9b91a9e6bcbc6a4deaa1ada474f5"
         },
         "lib/sync.php": {
-            "s": 44124,
-            "h": "de769f17b7c1d66be50e25aff1bf2436e89dce4c006fd67ed2b7fe01a384e37f"
+            "s": 36560,
+            "h": "d1ed985e1ef3d20bd5612bee8392797f5cc1610919cbf947447bf93a6b27593f"
         },
         "lib/tiktok-ads.php": {
             "s": 13943,
@@ -614,8 +614,8 @@
             "h": "1aecfddd14d5fd8ebea9e48bc15386178ba11d61aeaf949b5e3799190227677b"
         },
         "lib/users.php": {
-            "s": 9904,
-            "h": "d876b4281b5c1c034a14d4cf9be293feee19d9dd853d6f74b42de8924fcaa648"
+            "s": 9903,
+            "h": "5297a06489dc0e8d9ef1e69ecf2cbbd70104d2d7f3b7841225d26c2fca3e0486"
         },
         "lib/vendor/lbuchs-webauthn/LICENSE": {
             "s": 1125,
@@ -723,7 +723,7 @@
         },
         "lib/version.php": {
             "s": 542,
-            "h": "d15df092b38287c080e15fcabb6e600e892ef85fa3ce479a0d82ceb572725875"
+            "h": "38b39ca3e490ddd0948fd1eb04d7dd015b2906e14d0c624b7cd27278b8ff3990"
         },
         "lib/woocommerce.php": {
             "s": 56905,
@@ -734,8 +734,8 @@
             "h": "feb0f5b1f84f0e946725d32dcb32cac0eeb63491b00b04c37b89acf132ca74df"
         },
         "oauth/authorize.php": {
-            "s": 26242,
-            "h": "c2d18dc9e93cc07c31a30c3a5474ccefaa3a3351d0b5fc3049d66151262bc21f"
+            "s": 26309,
+            "h": "27557f76b48db07f400c1837525ce686080a4e471e6dea12e2ad306daa589a9c"
         },
         "privacy.php": {
             "s": 9867,

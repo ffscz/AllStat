@@ -46,6 +46,23 @@ Je vždy pro nejnovější verzi a jde vytisknout nebo uložit jako PDF. Tento s
 po instalaci ze serveru smazat.
 
 
+Změny ve verzi 1.7.3
+--------------------
+ * Bezpečnost přihlášení: přihlášení platí jen v instalaci, ve které vzniklo. Na hostingu,
+   kde víc aplikací sdílí úložiště přihlášení, mohl AllStat přijmout i přihlášení z jiné
+   aplikace. Aktualizaci doporučujeme všem. Po ní se každý jednou znovu přihlásí.
+ * Google Analytics: kanály, stránky, země a další rozpady se při novém stažení dne nahradí
+   celé, staré řádky se už nesčítají s novými.
+ * Meta Ads: nákup se počítá jednou, dřív se mohl započítat pod každým názvem, který Meta
+   pro tutéž událost posílá. Stahují se všechny stránky výsledků.
+ * Kampaně, sestavy a hledané výrazy se stejným názvem se sčítají, dřív zůstala jen poslední
+   hodnota. Týká se Google Ads, Meta Ads, Search Console, Bingu, Firemního profilu a Clarity.
+ * Neúplná odpověď služby se ohlásí jako chyba synchronizace, neuloží se jako nula.
+ * Reporty: sledující a další stavy ukazují poslední hodnotu, časy a podíly vážený průměr,
+   stejně jako přehled. Dřív se sčítaly po dnech.
+ * Starší dny: cron přepočítá jen posledních 7 dní. Aby byla správně i starší čísla, stáhněte
+   po aktualizaci u Google Analytics a Meta Ads znovu historii (Zdroje dat).
+
 Změny ve verzi 1.7.2
 --------------------
  * Microsoft Clarity: data se ukládají ke správnému dni. Clarity dává přes API jen
