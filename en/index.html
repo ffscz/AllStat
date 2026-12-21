@@ -597,7 +597,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 <p>When a sign-in expires or Google revokes access, the account shows “Disconnected” and you just click “Renew connection”. Keep the app published in Google Auth Platform, otherwise Google cancels sign-ins after seven days. For an individual connection, you can choose when editing whether it signs in with a Google account or with its own Client ID as before. Removing an account stops the connections that use it, and the data in AllStat stays.</p>
 
 <h3 id="historie">History</h3>
-<p>After connecting, click “Download history” on the source. AllStat pulls in up to 16 months back, 12 for LinkedIn, which does not provide older daily figures. The daily cron then fills in the new days. If a service returns only zeros for older days, the stored figures stay as they were.</p>
+<p>After connecting, click “Download history” on the source. AllStat pulls in up to 16 months back, 12 for LinkedIn, which does not provide older daily figures. The daily cron then fills in the new days. If a service returns only zeros for older days, the stored figures stay as they were. So when you switch a connection to a different account or Google Analytics property, add a new website in AllStat, otherwise older days would mix the figures of both.</p>
 
 <h3 id="trychtyre">Funnels: the path from a visit to an inquiry</h3>
 <p>A funnel shows how many visitors get through the individual steps on your website (for example a visit, starting a calculator, finishing it, a button click, submitting an inquiry) and where most of them drop off. The steps are events from Google Analytics 4. A breakdown by channel, source or campaign shows where the people who reach the end come from.</p>

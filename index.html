@@ -597,7 +597,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 <p>Když přihlášení vyprší nebo Google zruší přístup, u účtu se ukáže „Odpojeno“ a stačí kliknout na „Obnovit připojení“. Aplikaci v Google Auth Platform mějte publikovanou, jinak Google přihlášení ruší po sedmi dnech. U jednotlivého napojení jde v úpravě zvolit, jestli se přihlašuje Google účtem, nebo vlastním Client ID jako dřív. Odebrání účtu zastaví napojení, která ho používají, data v AllStatu zůstanou.</p>
 
 <h3 id="historie">Historie</h3>
-<p>Po napojení klikněte u zdroje na „Stáhnout historii“. AllStat dotáhne až 16 měsíců zpět, u LinkedInu 12, protože starší denní čísla LinkedIn nedává. Denní cron pak doplňuje nové dny. Když služba za starší dny vrátí jen nuly, uložená čísla zůstanou, jak byla.</p>
+<p>Po napojení klikněte u zdroje na „Stáhnout historii“. AllStat dotáhne až 16 měsíců zpět, u LinkedInu 12, protože starší denní čísla LinkedIn nedává. Denní cron pak doplňuje nové dny. Když služba za starší dny vrátí jen nuly, uložená čísla zůstanou, jak byla. Proto při výměně napojení za jiný účet nebo jinou službu Google Analytics založte v AllStatu nový web, jinak by se ve starších dnech míchala čísla obou.</p>
 
 <h3 id="trychtyre">Trychtýře: cesta od návštěvy k poptávce</h3>
 <p>Trychtýř ukazuje, kolik návštěvníků projde jednotlivými kroky na webu (například návštěva, spuštění kalkulačky, dokončení, klik na tlačítko, odeslání poptávky) a kde nejvíc odpadají. Kroky jsou události (eventy) z Google Analytics 4. Rozpad podle kanálu, zdroje nebo kampaně ukáže, odkud přicházejí lidé, kteří dojdou až na konec.</p>
