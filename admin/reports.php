@@ -91,35 +91,7 @@ $quickRanges = [
 // Metriky napojených služeb mimo GA4/GSC (Meta, LinkedIn, Clarity, Meta Ads…) - počítá se už tady,
 // protože každá kategorie služeb (sociální sítě / analytika / PPC…) má VLASTNÍ kartu i záložku
 // a záložky se kreslí hned v hlavičce reportu.
-$pmRows = [];
-if (allstat_table_exists($pdo, 'provider_metrics_daily')) {
-    // Jen účtové (nedimenzované) řádky - per-kampaň/per-stránka rozpady by tu součty zdvojily.
-    $pmRows = allstat_fetch_all($pdo, "
-        SELECT pm.connection_id, COALESCE(NULLIF(conn.account_label, ''), s.name) AS source_name,
-               s.provider_key, s.name AS provider_name, s.category, pm.metric_key, SUM(pm.metric_value) AS total
-        FROM provider_metrics_daily pm
-        INNER JOIN data_sources s ON s.id = pm.source_id
-        LEFT JOIN domain_sources conn ON conn.id = pm.connection_id
-        WHERE pm.domain_id = ? AND pm.metric_date BETWEEN ? AND ? AND COALESCE(pm.dimension, '') = ''
-          AND pm.metric_key NOT IN ('subscribers', 'automation_sent_total')
-        GROUP BY pm.connection_id, source_name, s.provider_key, provider_name, s.category, pm.metric_key
-        ORDER BY source_name ASC, pm.metric_key ASC
-    ", [$domainId, $start, $end]);
-}
-$pmBySource = [];
-foreach ($pmRows as $r) {
-    // České popisky kurátorovaných metrik; nekurátorované klíče zůstávají syrové (viditelně technické).
-    $labels = allstat_provider_metric_labels((string) $r['provider_key']);
-    $r['metric_label'] = $labels[$r['metric_key']] ?? null;
-    $pmBySource[$r['source_name']][] = $r;
-}
-// V dlaždici napřed kurátorované metriky (v pořadí definice popisků), syrové klíče až za nimi.
-foreach ($pmBySource as &$pmGroupRows) {
-    $order = array_flip(array_keys(allstat_provider_metric_labels((string) $pmGroupRows[0]['provider_key'])));
-    usort($pmGroupRows, static fn (array $a, array $b): int =>
-        [($order[$a['metric_key']] ?? PHP_INT_MAX), $a['metric_key']] <=> [($order[$b['metric_key']] ?? PHP_INT_MAX), $b['metric_key']]);
-}
-unset($pmGroupRows);
+$services = allstat_table_exists($pdo, 'provider_metrics_daily') ? allstat_get_service_totals($pdo, $domainId, $start, $end) : [];
 
 // Kategorie služeb: záložka + nadpis + popis karty. Klíč = data_sources.category (a zároveň klíč
 // záložky, proto jen [a-z]). Vykreslí se jen kategorie, které mají napojenou službu s daty.
@@ -134,11 +106,10 @@ $pmCatMeta = [
 ];
 $pmByCategory = [];
 foreach (array_keys($pmCatMeta) as $pmCatKey) {
-    foreach ($pmBySource as $pmName => $pmRows2) {
-        $rowCat = (string) $pmRows2[0]['category'];
-        $bucket = isset($pmCatMeta[$rowCat]) ? $rowCat : 'other';
+    foreach ($services as $service) {
+        $bucket = isset($pmCatMeta[$service['category']]) ? $service['category'] : 'other';
         if ($bucket === $pmCatKey) {
-            $pmByCategory[$pmCatKey][$pmName] = $pmRows2;
+            $pmByCategory[$pmCatKey][] = $service;
         }
     }
 }
@@ -178,20 +149,20 @@ function allstat_report_service_card(string $catKey, array $tiles, array $meta, 
         </div>
         <div class="card-body">
             <div class="grid grid-tiles">
-                <?php foreach ($tiles as $sourceName => $rows): $pmProvider = (string) $rows[0]['provider_key']; $pmProviderName = (string) $rows[0]['provider_name']; ?>
+                <?php foreach ($tiles as $service): ?>
                     <div class="card service">
                         <div class="service-head">
-                            <?= allstat_source_tile($pmProvider, 'md') ?>
+                            <?= allstat_source_tile($service['provider_key'], 'md') ?>
                             <div class="name-stack">
-                                <span class="name-main ellipsis"><?= h($sourceName) ?></span>
-                                <?php if ($pmProviderName !== '' && $pmProviderName !== $sourceName): ?><span class="name-sub ellipsis"><?= h($pmProviderName) ?></span><?php endif; ?>
+                                <span class="name-main ellipsis"><?= h($service['source_name']) ?></span>
+                                <?php if ($service['provider_name'] !== '' && $service['provider_name'] !== $service['source_name']): ?><span class="name-sub ellipsis"><?= h($service['provider_name']) ?></span><?php endif; ?>
                             </div>
                         </div>
                         <div class="rows">
-                            <?php foreach ($rows as $r): ?>
-                                <div class="row" title="<?= h($r['metric_key']) ?>">
-                                    <span class="row-label"><?= $r['metric_label'] !== null ? h($r['metric_label']) : h($r['metric_key']) ?></span>
-                                    <span class="row-value"><?= h(allstat_number((float) $r['total'], 0)) ?></span>
+                            <?php foreach ($service['rows'] as $r): ?>
+                                <div class="row" title="<?= h($r['key']) ?>">
+                                    <span class="row-label"><?= h($r['label']) ?></span>
+                                    <span class="row-value"><?= h($r['value']) ?></span>
                                 </div>
                             <?php endforeach; ?>
                         </div>

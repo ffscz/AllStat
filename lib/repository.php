@@ -2142,19 +2142,6 @@ function allstat_dashboard_provider_options(?PDO $pdo, int $domainId): array
 }
 
 /**
- * Curated, human labels for a provider's headline metric keys. When non-empty, the provider view
- * shows ONLY these keys (in this order) with these labels – hides raw/noisy keys from older syncs.
- */
-function allstat_provider_metric_labels(string $providerKey): array
-{
-    if ($providerKey === 'clarity') {
-        return ['sessions' => t('Návštěvy'), 'bot_sessions' => t('Boti')];
-    }
-
-    return array_map(static fn (array $meta): string => $meta['label'], allstat_provider_metric_meta($providerKey));
-}
-
-/**
  * Curated tile metadata (label + lucide icon + color + tooltip) for a provider's headline metric
  * keys. When non-empty, the generic provider view shows ONLY these keys, in this order, as nicely
  * labelled tiles – and hides raw/deprecated keys. Keys must match the recipe's local metric keys
@@ -2833,6 +2820,52 @@ function allstat_get_clarity_kpis(PDO $pdo, int $domainId, int $connectionId, st
     $metrics = array_values(array_filter($metrics, static fn (array $m): bool => $m['value'] !== null || in_array($m['key'], ['sessions', 'bot_sessions'], true)));
 
     return ['labels' => $labels, 'periodKeys' => array_map('strval', array_keys($buckets)), 'metrics' => $metrics, 'hasData' => $hasAny, 'dates' => count($dates)];
+}
+
+/**
+ * Souhrn napojených služeb mimo GA4 a Search Console pro Reporty: jedna položka za každé napojení s daty v období.
+ * Čísla počítají stejné funkce jako dlaždice na přehledu: stav (sledující) je poslední známý, průměr se váží,
+ * poměr se dělá ze součtů a jen počty se sčítají přes dny.
+ *
+ * @return list<array{connection_id: int, source_name: string, provider_key: string, provider_name: string, category: string, rows: list<array{key: string, label: string, value: string}>}>
+ */
+function allstat_get_service_totals(PDO $pdo, int $domainId, string $start, string $end): array
+{
+    [$start, $end] = allstat_limited_range($start, $end);
+    $connections = allstat_fetch_all($pdo, "
+        SELECT pm.connection_id, COALESCE(NULLIF(MAX(conn.account_label), ''), MAX(s.name)) AS source_name,
+               MAX(s.provider_key) AS provider_key, MAX(s.name) AS provider_name, MAX(s.category) AS category
+        FROM provider_metrics_daily pm
+        INNER JOIN data_sources s ON s.id = pm.source_id
+        LEFT JOIN domain_sources conn ON conn.id = pm.connection_id
+        WHERE pm.domain_id = ? AND pm.metric_date BETWEEN ? AND ? AND pm.dimension = ''
+        GROUP BY pm.connection_id
+        ORDER BY source_name ASC, pm.connection_id ASC
+    ", [$domainId, $start, $end]);
+
+    $services = [];
+    foreach ($connections as $c) {
+        $id = (int) $c['connection_id'];
+        $pk = (string) $c['provider_key'];
+        $view = match ($pk) {
+            'clarity' => allstat_get_clarity_kpis($pdo, $domainId, $id, $start, $end),
+            'meta_ads' => allstat_get_meta_ads_kpis($pdo, $domainId, $id, $start, $end),
+            'google_ads', 'microsoft_ads', 'openai_ads', 'tiktok_ads' => allstat_get_google_ads_kpis($pdo, $domainId, $id, $start, $end, 'day', (string) $c['provider_name']),
+            'leadhub', 'ecomail' => allstat_get_email_kpis($pdo, $domainId, $id, $start, $end),
+            'seznam_wmt' => allstat_get_seznam_wmt_kpis($pdo, $domainId, $id, $start, $end),
+            default => allstat_get_provider_view($pdo, $domainId, $id, $start, $end, 'day', $pk),
+        };
+        $rows = array_map(static fn (array $m): array => [
+            'key' => (string) $m['key'],
+            'label' => (string) $m['label'],
+            'value' => (string) ($m['displayValue'] ?? $m['totalLabel'] ?? ''),
+        ], $view['metrics'] ?? []);
+        if ($rows) {
+            $services[] = ['connection_id' => $id, 'rows' => $rows] + array_map('strval', $c);
+        }
+    }
+
+    return $services;
 }
 
 /**
