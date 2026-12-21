@@ -135,6 +135,90 @@ function allstat_sync_mark(PDO $pdo, array $connection, string $status, string $
     $pdo->prepare($sql)->execute([$status, mb_substr($note, 0, 220), (int) $connection['id']]);
 }
 
+/**
+ * Nahradí denní rozpad (kanály, stránky, dotazy…) čerstvě staženými řádky.
+ *
+ * $download($add) stáhne všechny stránky odpovědi a každý řádek předá přes $add(den, [hodnoty $keys a pak $values],
+ * původní klíč). Null místo hodnot = API den vrátilo, ale tenhle řádek se neukládá. Do databáze se sáhne, až když
+ * stahování doběhne celé, takže chyba uprostřed nechá uložená data, jak byla. Pak se v jedné transakci smažou dny,
+ * které API vrátilo (a dny z $days), a řádky se zapíšou se sčítáním:
+ * - bez mazání zůstávaly řádky, které zdroj mezitím zařadil jinam (GA4 zpětně přesouvá návštěvy z „Unassigned“
+ *   do správného kanálu), a součet rozpadu pak byl vyšší než počet návštěv,
+ * - bez sčítání se přepsaly hodnoty, které databáze bere jako stejné (diakritika, velikost písmen, oříznutá délka).
+ * Vrátí-li $download false (výsledek narazil na strop a není úplný), nic se nemaže a řádky se jen přepíšou.
+ */
+function allstat_daily_replace(PDO $pdo, string $table, int $domainId, array $keys, array $values, callable $download, array $days = []): int
+{
+    $buffer = fopen('php://temp/maxmemory:8388608', 'w+b');
+    $days = array_fill_keys($days, true);
+    $seen = [];
+    $count = 0;
+    try {
+        $complete = $download(static function (string $date, ?array $row, string $id) use ($buffer, &$days, &$seen, &$count): void {
+            $days[$date] = true;
+            if ($row === null) { return; }
+            // Data za dnešek se mění i mezi stránkami odpovědi, stejný řádek pak přijde dvakrát a sečetl by se.
+            $hash = unpack('q', hash('xxh3', $date . "\0" . $id, true))[1];
+            if (isset($seen[$hash])) { return; }
+            $seen[$hash] = true;
+            $line = json_encode([$date, ...$row], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE) . "\n";
+            if (fwrite($buffer, $line) !== strlen($line)) {
+                throw new RuntimeException('Stažená data se nepodařilo odložit do dočasného souboru.');
+            }
+            $count++;
+        }) !== false;
+        unset($seen);
+        if (!$days) { return 0; }
+
+        $columns = [...$keys, ...$values];
+        $update = [];
+        foreach ($values as $column) {
+            if (!$complete) {
+                $update[] = "$column = VALUES($column)";
+            } elseif ($column === 'position') {
+                // Průměrná pozice se váží zobrazeními. Databáze přiřazuje zleva, proto se musí spočítat dřív, než se zobrazení přičtou.
+                array_unshift($update, 'position = CASE WHEN impressions + VALUES(impressions) > 0 THEN (position * impressions + VALUES(position) * VALUES(impressions)) / (impressions + VALUES(impressions)) ELSE VALUES(position) END');
+            } else {
+                $update[] = "$column = $column + VALUES($column)";
+            }
+        }
+        $insert = static function (array $params, int $rows) use ($pdo, $table, $columns, $update): void {
+            $pdo->prepare('INSERT INTO ' . $table . ' (domain_id, metric_date, ' . implode(', ', $columns) . ') VALUES '
+                . implode(',', array_fill(0, $rows, '(' . implode(', ', array_fill(0, count($columns) + 2, '?')) . ')'))
+                . ' ON DUPLICATE KEY UPDATE ' . implode(', ', $update))->execute($params);
+        };
+
+        $ownTransaction = !$pdo->inTransaction();
+        if ($ownTransaction) { $pdo->beginTransaction(); }
+        try {
+            if ($complete) {
+                $pdo->prepare('DELETE FROM ' . $table . ' WHERE domain_id = ? AND metric_date IN (' . implode(',', array_fill(0, count($days), '?')) . ')')
+                    ->execute([$domainId, ...array_map('strval', array_keys($days))]);
+            }
+            rewind($buffer);
+            $params = [];
+            $rows = 0;
+            while (($line = fgets($buffer)) !== false) {
+                array_push($params, $domainId, ...json_decode($line, true, 8, JSON_THROW_ON_ERROR));
+                if (++$rows === 200) {
+                    $insert($params, $rows);
+                    $params = [];
+                    $rows = 0;
+                }
+            }
+            if ($rows > 0) { $insert($params, $rows); }
+            if ($ownTransaction) { $pdo->commit(); }
+        } catch (Throwable $exception) {
+            if ($ownTransaction && $pdo->inTransaction()) { $pdo->rollBack(); }
+            throw $exception;
+        }
+    } finally {
+        fclose($buffer);
+    }
+
+    return $count;
+}
+
 function allstat_gsc_sync(PDO $pdo, array $config, array $connection, string $accessToken, string $startDate, string $endDate): array
 {
     $siteUrl = trim((string) ($connection['property_id'] ?? ''));
@@ -150,12 +234,11 @@ function allstat_gsc_sync(PDO $pdo, array $config, array $connection, string $ac
         'Accept' => 'application/json',
     ];
 
-    // Page through results, streaming each page to $handler (no full-set accumulation → bounded memory).
-    $stream = function (array $dimensions, callable $handler) use ($base, $authHeader, $startDate, $endDate): int {
-        $count = 0;
-        $startRow = 0;
+    // Projde stránky výsledků a řádky předává $handler po jednom (v paměti nikdy není celá odpověď).
+    // Vrací false, když výsledek narazil na strop a není úplný.
+    $stream = function (array $dimensions, callable $handler) use ($base, $authHeader, $startDate, $endDate): bool {
         $rowLimit = 25000;
-        do {
+        for ($startRow = 0; $startRow < 200000; $startRow += $rowLimit) {
             $body = json_encode([
                 'startDate' => $startDate,
                 'endDate' => $endDate,
@@ -165,18 +248,16 @@ function allstat_gsc_sync(PDO $pdo, array $config, array $connection, string $ac
             ]);
             $response = allstat_http_request('POST', $base, $authHeader, $body, 60);
             if ($response['status'] !== 200) {
-                $err = $response['json']['error']['message'] ?? substr($response['body'], 0, 200);
+                $err = $response['json']['error']['message'] ?? (substr($response['body'], 0, 200) ?: allstat_http_transport_detail($response));
                 throw new RuntimeException('GSC API HTTP ' . $response['status'] . ': ' . $err);
             }
             $rows = $response['json']['rows'] ?? [];
-            $fetched = count($rows);
             foreach ($rows as $row) {
-                if ($handler($row)) { $count++; }
+                $handler($row);
             }
-            unset($response, $rows);
-            $startRow += $rowLimit;
-        } while ($fetched === $rowLimit && $startRow < 200000);
-        return $count;
+            if (count($rows) < $rowLimit) { return true; }
+        }
+        return false;
     };
 
     // 1) Daily totals → metrics_daily (only clicks/impressions; preserves GA4 columns)
@@ -185,52 +266,31 @@ function allstat_gsc_sync(PDO $pdo, array $config, array $connection, string $ac
         VALUES (?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE clicks = VALUES(clicks), impressions = VALUES(impressions), updated_at = NOW()
     ');
-    $dailyCount = $stream(['date'], function (array $row) use ($metricStatement, $domainId): bool {
+    $dailyCount = 0;
+    $stream(['date'], function (array $row) use ($metricStatement, $domainId, &$dailyCount): void {
         $date = (string) ($row['keys'][0] ?? '');
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { return false; }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { return; }
         $metricStatement->execute([$domainId, $date, (int) round((float) ($row['clicks'] ?? 0)), (int) round((float) ($row['impressions'] ?? 0))]);
-        return true;
+        $dailyCount++;
     });
 
-    // 2) Queries → search_queries_daily
-    $queryStatement = $pdo->prepare('
-        INSERT INTO search_queries_daily (domain_id, metric_date, query_text, clicks, impressions, position)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE clicks = VALUES(clicks), impressions = VALUES(impressions), position = VALUES(position)
-    ');
-    $queryCount = $stream(['date', 'query'], function (array $row) use ($queryStatement, $domainId): bool {
-        $date = (string) ($row['keys'][0] ?? '');
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { return false; }
-        $text = mb_substr((string) ($row['keys'][1] ?? ''), 0, 220);
-        if ($text === '') { return false; }
-        $queryStatement->execute([
-            $domainId, $date, $text,
-            (int) round((float) ($row['clicks'] ?? 0)),
-            (int) round((float) ($row['impressions'] ?? 0)),
-            round((float) ($row['position'] ?? 0), 2),
-        ]);
-        return true;
-    });
-
-    // 3) Pages → gsc_pages_daily
-    $pageStatement = $pdo->prepare('
-        INSERT INTO gsc_pages_daily (domain_id, metric_date, page, clicks, impressions, position)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE clicks = VALUES(clicks), impressions = VALUES(impressions), position = VALUES(position)
-    ');
-    $pageCount = $stream(['date', 'page'], function (array $row) use ($pageStatement, $domainId): bool {
-        $date = (string) ($row['keys'][0] ?? '');
-        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { return false; }
-        $page = mb_substr((string) ($row['keys'][1] ?? ''), 0, 255);
-        if ($page === '') { return false; }
-        $pageStatement->execute([
-            $domainId, $date, $page,
-            (int) round((float) ($row['clicks'] ?? 0)),
-            (int) round((float) ($row['impressions'] ?? 0)),
-            round((float) ($row['position'] ?? 0), 2),
-        ]);
-        return true;
-    });
+    // 2) Dotazy → search_queries_daily a 3) stránky → gsc_pages_daily
+    $breakdown = static fn (string $table, string $dimension, string $column, int $length): int => allstat_daily_replace(
+        $pdo, $table, $domainId, [$column], ['clicks', 'impressions', 'position'],
+        static fn (callable $add): bool => $stream(['date', $dimension], static function (array $row) use ($add, $length): void {
+            $date = (string) ($row['keys'][0] ?? '');
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { return; }
+            $value = (string) ($row['keys'][1] ?? '');
+            $add($date, $value === '' ? null : [
+                mb_substr($value, 0, $length),
+                (int) round((float) ($row['clicks'] ?? 0)),
+                (int) round((float) ($row['impressions'] ?? 0)),
+                round((float) ($row['position'] ?? 0), 2),
+            ], $value);
+        })
+    );
+    $queryCount = $breakdown('search_queries_daily', 'query', 'query_text', 220);
+    $pageCount = $breakdown('gsc_pages_daily', 'page', 'page', 255);
 
     return [
         'range' => $startDate . ' → ' . $endDate,
@@ -261,7 +321,7 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
         $body['returnPropertyQuota'] = true;
         $response = allstat_http_request('POST', $baseUrl, $authHeader, json_encode($body), 60);
         if ($response['status'] !== 200) {
-            $err = $response['json']['error']['message'] ?? substr($response['body'], 0, 200);
+            $err = $response['json']['error']['message'] ?? (substr($response['body'], 0, 200) ?: allstat_http_transport_detail($response));
             throw new RuntimeException('GA4 API HTTP ' . $response['status'] . ': ' . $err);
         }
         if (isset($response['json']['propertyQuota'])) {
@@ -308,6 +368,7 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
             updated_at = NOW()
     ');
     $dailyCount = 0;
+    $dailyDates = [];
     foreach ($daily['rows'] ?? [] as $row) {
         $date = $toDate($row['dimensionValues'][0]['value'] ?? '');
         if (!$date) { continue; }
@@ -322,124 +383,69 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
             round((float) ($row['metricValues'][6]['value'] ?? 0), 2),
         ]);
         $dailyCount++;
+        $dailyDates[] = $date;
     }
 
-    // 2) Channels
-    $sources = $report([
-        'dateRanges' => [['startDate' => $startDate, 'endDate' => $endDate]],
-        'dimensions' => [['name' => 'date'], ['name' => 'sessionDefaultChannelGroup']],
-        // totalRevenue po kanálech (1.5.5): tržby podle zdroje vedle konverzí reklamních platforem.
-        'metrics' => [['name' => 'sessions'], ['name' => 'keyEvents'], ['name' => 'totalRevenue']],
-    ]);
-    $sourceStatement = $pdo->prepare('
-        INSERT INTO traffic_sources_daily (domain_id, metric_date, source, sessions, conversions, revenue)
-        VALUES (?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE sessions = VALUES(sessions), conversions = VALUES(conversions), revenue = VALUES(revenue)
-    ');
-    $sourceCount = 0;
-    foreach ($sources['rows'] ?? [] as $row) {
-        $date = $toDate($row['dimensionValues'][0]['value'] ?? '');
-        if (!$date) { continue; }
-        $channel = mb_substr((string) ($row['dimensionValues'][1]['value'] ?? '(other)'), 0, 80);
-        $sourceStatement->execute([
-            $domainId, $date, $channel,
-            (int) ($row['metricValues'][0]['value'] ?? 0),
-            (int) ($row['metricValues'][1]['value'] ?? 0),
-            round((float) ($row['metricValues'][2]['value'] ?? 0), 2),
-        ]);
-        $sourceCount++;
-    }
-
-    // 3) Landing pages (paginated)
-    $landingStatement = $pdo->prepare('
-        INSERT INTO landing_pages_daily (domain_id, metric_date, path, sessions, conversions)
-        VALUES (?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE sessions = VALUES(sessions), conversions = VALUES(conversions)
-    ');
-    $landingCount = 0;
-    $offset = 0;
-    $pageLimit = 10000;
-    do {
-        $landings = $report([
-            'dateRanges' => [['startDate' => $startDate, 'endDate' => $endDate]],
-            'dimensions' => [['name' => 'date'], ['name' => 'landingPage']],
-            'metrics' => [['name' => 'sessions'], ['name' => 'keyEvents']],
-            'limit' => $pageLimit,
-            'offset' => $offset,
-        ]);
-        $rows = $landings['rows'] ?? [];
-        foreach ($rows as $row) {
-            $date = $toDate($row['dimensionValues'][0]['value'] ?? '');
-            if (!$date) { continue; }
-            $rawPath = trim((string) ($row['dimensionValues'][1]['value'] ?? ''));
-            if ($rawPath === '' || $rawPath === '(not set)') { continue; }
-            $landingStatement->execute([
-                $domainId, $date, mb_substr($rawPath, 0, 220),
-                (int) ($row['metricValues'][0]['value'] ?? 0),
-                (int) ($row['metricValues'][1]['value'] ?? 0),
-            ]);
-            $landingCount++;
+    // Rozpad GA4 podle dne a dalších dimenzí: stáhne všechny stránky a nahradí jimi uložené dny (allstat_daily_replace).
+    // $map(dimenze bez data, metriky) vrací hodnoty sloupců $keys a $values, nebo null, když se řádek neukládá.
+    // $days = dny, které se mají vyčistit, i když v nich rozpad žádný řádek nemá (jinak jen dny z odpovědi).
+    $breakdown = static function (string $table, array $keys, array $values, array $dimensions, array $metrics, callable $map, array $days = [], ?array $filter = null) use ($pdo, $domainId, $report, $toDate, $startDate, $endDate): int {
+        return allstat_daily_replace($pdo, $table, $domainId, $keys, $values, static function (callable $add) use ($dimensions, $metrics, $map, $filter, $report, $toDate, $startDate, $endDate): bool {
+            $dimensions = ['date', ...$dimensions];
+            $limit = 10000;
+            for ($offset = 0; ; $offset += $limit) {
+                $page = $report([
+                    'dateRanges' => [['startDate' => $startDate, 'endDate' => $endDate]],
+                    'dimensions' => array_map(static fn (string $name): array => ['name' => $name], $dimensions),
+                    'metrics' => array_map(static fn (string $name): array => ['name' => $name], $metrics),
+                    // Pevné pořadí: bez něj GA4 řádky se stejnou hodnotou mezi stránkami přehazuje a některé by chyběly.
+                    'orderBys' => array_map(static fn (string $name): array => ['dimension' => ['dimensionName' => $name]], $dimensions),
+                    'limit' => $limit,
+                    'offset' => $offset,
+                ] + ($filter !== null ? ['dimensionFilter' => ['filter' => $filter]] : []));
+                $rows = $page['rows'] ?? [];
+                foreach ($rows as $row) {
+                    $dims = array_pad(array_map(static fn (array $v): string => (string) ($v['value'] ?? ''), $row['dimensionValues'] ?? []), count($dimensions), '');
+                    $date = $toDate((string) array_shift($dims));
+                    if (!$date) { continue; }
+                    $numbers = array_pad(array_map(static fn (array $v): float => (float) ($v['value'] ?? 0), $row['metricValues'] ?? []), count($metrics), 0.0);
+                    $add($date, $map($dims, $numbers), implode("\0", $dims));
+                }
+                if (count($rows) < $limit || $offset + $limit >= (int) ($page['rowCount'] ?? 0)) {
+                    return true;
+                }
+            }
+        }, $days);
+    };
+    // Rozpad, který některé služby GA4 nemají (metriky e-shopu, Google Signals, filtr): chyba nesmí shodit zbytek.
+    $optional = static function (callable $run): int {
+        try {
+            return $run();
+        } catch (Throwable) {
+            return 0;
         }
-        $rowCount = (int) ($landings['rowCount'] ?? 0);
-        $offset += $pageLimit;
-    } while (count($rows) === $pageLimit && $offset < $rowCount);
+    };
+    $text = static fn (string $value, int $length, string $empty = ''): string => mb_substr($value, 0, $length) ?: $empty;
 
-    // 4) Geography (date × country × region) – bounded, ~tens of rows/day
-    $geo = $report([
-        'dateRanges' => [['startDate' => $startDate, 'endDate' => $endDate]],
-        'dimensions' => [['name' => 'date'], ['name' => 'country'], ['name' => 'region']],
-        'metrics' => [['name' => 'sessions'], ['name' => 'activeUsers'], ['name' => 'keyEvents']],
-        'limit' => 10000,
-    ]);
-    $geoStatement = $pdo->prepare('
-        INSERT INTO geo_daily (domain_id, metric_date, country, region, sessions, users, conversions)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE sessions = VALUES(sessions), users = VALUES(users), conversions = VALUES(conversions)
-    ');
-    $geoCount = 0;
-    foreach ($geo['rows'] ?? [] as $row) {
-        $date = $toDate($row['dimensionValues'][0]['value'] ?? '');
-        if (!$date) { continue; }
-        $country = mb_substr((string) ($row['dimensionValues'][1]['value'] ?? '(not set)'), 0, 80) ?: '(not set)';
-        $region = mb_substr((string) ($row['dimensionValues'][2]['value'] ?? '(not set)'), 0, 120) ?: '(not set)';
-        $geoStatement->execute([
-            $domainId, $date, $country, $region,
-            (int) ($row['metricValues'][0]['value'] ?? 0),
-            (int) ($row['metricValues'][1]['value'] ?? 0),
-            (int) ($row['metricValues'][2]['value'] ?? 0),
-        ]);
-        $geoCount++;
-    }
+    // 2) Kanály. totalRevenue po kanálech (1.5.5): tržby podle zdroje vedle konverzí reklamních platforem.
+    $sourceCount = $breakdown('traffic_sources_daily', ['source'], ['sessions', 'conversions', 'revenue'],
+        ['sessionDefaultChannelGroup'], ['sessions', 'keyEvents', 'totalRevenue'],
+        static fn (array $d, array $m): array => [$text($d[0], 80, '(other)'), (int) $m[0], (int) $m[1], round($m[2], 2)]);
 
-    // 5) Key events (date × eventName). Wrapped so an unsupported metric won't kill the sync.
-    $eventCount = 0;
-    try {
-        $events = $report([
-            'dateRanges' => [['startDate' => $startDate, 'endDate' => $endDate]],
-            'dimensions' => [['name' => 'date'], ['name' => 'eventName']],
-            'metrics' => [['name' => 'eventCount'], ['name' => 'keyEvents']],
-            'limit' => 10000,
-        ]);
-        $eventStatement = $pdo->prepare('
-            INSERT INTO events_daily (domain_id, metric_date, event_name, event_count, key_events)
-            VALUES (?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE event_count = VALUES(event_count), key_events = VALUES(key_events)
-        ');
-        foreach ($events['rows'] ?? [] as $row) {
-            $date = $toDate($row['dimensionValues'][0]['value'] ?? '');
-            if (!$date) { continue; }
-            $name = mb_substr((string) ($row['dimensionValues'][1]['value'] ?? ''), 0, 120);
-            if ($name === '') { continue; }
-            $eventStatement->execute([
-                $domainId, $date, $name,
-                (int) ($row['metricValues'][0]['value'] ?? 0),
-                (int) round((float) ($row['metricValues'][1]['value'] ?? 0)),
-            ]);
-            $eventCount++;
-        }
-    } catch (Throwable) {
-        // keyEvents metric may be unavailable on some properties – skip events, keep the rest.
-    }
+    // 3) Vstupní stránky
+    $landingCount = $breakdown('landing_pages_daily', ['path'], ['sessions', 'conversions'],
+        ['landingPage'], ['sessions', 'keyEvents'],
+        static fn (array $d, array $m): ?array => in_array(trim($d[0]), ['', '(not set)'], true) ? null : [mb_substr(trim($d[0]), 0, 220), (int) $m[0], (int) $m[1]]);
+
+    // 4) Země a kraje
+    $geoCount = $breakdown('geo_daily', ['country', 'region'], ['sessions', 'users', 'conversions'],
+        ['country', 'region'], ['sessions', 'activeUsers', 'keyEvents'],
+        static fn (array $d, array $m): array => [$text($d[0], 80, '(not set)'), $text($d[1], 120, '(not set)'), (int) $m[0], (int) $m[1], (int) $m[2]]);
+
+    // 5) Události (den × název)
+    $eventCount = $optional(static fn (): int => $breakdown('events_daily', ['event_name'], ['event_count', 'key_events'],
+        ['eventName'], ['eventCount', 'keyEvents'],
+        static fn (array $d, array $m): ?array => $d[0] === '' ? null : [mb_substr($d[0], 0, 120), (int) $m[0], (int) round($m[1])]));
 
     // 5b) Trychtýře: eventy z AKTIVNÍCH trychtýřů webu rozpadlé podle kanálu / zdroje / média / kampaně
     //     (date × eventName × session dimenze) → events_source_daily. Stránkuje se přes offset (max. 20 stran),
@@ -474,275 +480,59 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
         error_log('AllStat GA4 trychtýře (domain ' . $domainId . '): ' . $exception->getMessage());
     }
 
-    // 6) AI assistant referrals (date × sessionSource, pre-filtered to known AI tools).
-    // Multiple raw hosts can map to one canonical tool, so aggregate per (date, tool) before writing.
-    $aiCount = 0;
-    try {
-        $aiReport = $report([
-            'dateRanges' => [['startDate' => $startDate, 'endDate' => $endDate]],
-            'dimensions' => [['name' => 'date'], ['name' => 'sessionSource']],
-            'metrics' => [['name' => 'sessions'], ['name' => 'keyEvents']],
-            'dimensionFilter' => [
-                'filter' => [
-                    'fieldName' => 'sessionSource',
-                    'stringFilter' => [
-                        'matchType' => 'PARTIAL_REGEXP',
-                        'value' => allstat_ai_source_regexp(),
-                        'caseSensitive' => false,
-                    ],
-                ],
-            ],
-            'limit' => 10000,
-        ]);
-        $aiAggregate = [];
-        foreach ($aiReport['rows'] ?? [] as $row) {
-            $date = $toDate($row['dimensionValues'][0]['value'] ?? '');
-            if (!$date) { continue; }
-            $label = allstat_classify_ai_source((string) ($row['dimensionValues'][1]['value'] ?? ''));
-            if ($label === null) { continue; }
-            $aiAggregate[$date][$label]['sessions'] = ($aiAggregate[$date][$label]['sessions'] ?? 0) + (int) ($row['metricValues'][0]['value'] ?? 0);
-            $aiAggregate[$date][$label]['conversions'] = ($aiAggregate[$date][$label]['conversions'] ?? 0) + (int) ($row['metricValues'][1]['value'] ?? 0);
-        }
-        $aiStatement = $pdo->prepare('
-            INSERT INTO ai_sources_daily (domain_id, metric_date, source, sessions, conversions)
-            VALUES (?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE sessions = VALUES(sessions), conversions = VALUES(conversions)
-        ');
-        foreach ($aiAggregate as $date => $labels) {
-            foreach ($labels as $label => $values) {
-                $aiStatement->execute([
-                    $domainId, $date, mb_substr($label, 0, 80),
-                    (int) $values['sessions'],
-                    (int) ($values['conversions'] ?? 0),
-                ]);
-                $aiCount++;
+    // 6) Návštěvy z AI nástrojů (den × sessionSource, filtr na známé nástroje). Víc adres patří jednomu nástroji,
+    //    sečtou se při zápisu.
+    $aiCount = $optional(static fn (): int => $breakdown('ai_sources_daily', ['source'], ['sessions', 'conversions'],
+        ['sessionSource'], ['sessions', 'keyEvents'],
+        static function (array $d, array $m): ?array {
+            $label = allstat_classify_ai_source($d[0]);
+            return $label === null ? null : [mb_substr($label, 0, 80), (int) $m[0], (int) $m[1]];
+        }, $dailyDates,
+        ['fieldName' => 'sessionSource', 'stringFilter' => ['matchType' => 'PARTIAL_REGEXP', 'value' => allstat_ai_source_regexp(), 'caseSensitive' => false]]));
+
+    // 7) Odkazující weby (den × sessionSource, médium referral)
+    $referrerCount = $optional(static fn (): int => $breakdown('referrers_daily', ['source'], ['sessions', 'conversions'],
+        ['sessionSource'], ['sessions', 'keyEvents'],
+        static fn (array $d, array $m): ?array => in_array(trim($d[0]), ['', '(not set)'], true) ? null : [mb_substr(trim($d[0]), 0, 190), (int) $m[0], (int) $m[1]],
+        $dailyDates,
+        ['fieldName' => 'sessionMedium', 'stringFilter' => ['matchType' => 'EXACT', 'value' => 'referral', 'caseSensitive' => false]]));
+
+    // 8) Zařízení
+    $deviceCount = $optional(static fn (): int => $breakdown('device_daily', ['device'], ['sessions', 'users', 'conversions'],
+        ['deviceCategory'], ['sessions', 'totalUsers', 'keyEvents'],
+        static fn (array $d, array $m): array => [$text($d[0], 40, '(other)'), (int) $m[0], (int) $m[1], (int) $m[2]]));
+
+    // 9) Všechny stránky
+    $pageCount = $optional(static fn (): int => $breakdown('pages_daily', ['path'], ['views', 'sessions', 'conversions'],
+        ['pagePath'], ['screenPageViews', 'sessions', 'keyEvents'],
+        static fn (array $d, array $m): ?array => in_array(trim($d[0]), ['', '(not set)'], true) ? null : [mb_substr(trim($d[0]), 0, 220), (int) $m[0], (int) $m[1], (int) $m[2]]));
+
+    // 10) UTM kampaně (den × kampaň × zdroj × médium × obsah × vstupní stránka): kdo přišel z utm_campaign=X na stránku Y
+    //     a konvertoval. Ukládá se jen označená návštěvnost, řádky bez kampaně z organického, přímého a odkazujícího
+    //     provozu se přeskočí.
+    $utmCount = $optional(static fn (): int => $breakdown('utm_daily', ['campaign', 'source', 'medium', 'content', 'landing_page'], ['sessions', 'conversions', 'engaged_sessions', 'revenue'],
+        ['sessionCampaignName', 'sessionSource', 'sessionMedium', 'sessionManualAdContent', 'landingPage'], ['sessions', 'keyEvents', 'engagedSessions', 'totalRevenue'],
+        static function (array $d, array $m) use ($text): ?array {
+            $campaign = $text($d[0], 150, '(not set)');
+            $medium = $text($d[2], 60, '(none)');
+            if (in_array($campaign, ['(not set)', '(organic)', '(direct)', '(referral)'], true) && in_array($medium, ['(none)', 'organic', 'referral', '(not set)'], true)) {
+                return null;
             }
-        }
-    } catch (Throwable) {
-        // sessionSource or the regexp filter may be unsupported on some setups – skip AI, keep the rest.
-    }
+            return [$campaign, $text($d[1], 120, '(not set)'), $medium, $text($d[3], 120, '(not set)'), mb_substr(trim($d[4]), 0, 190),
+                (int) $m[0], (int) $m[1], (int) $m[2], round($m[3], 2)];
+        }, $dailyDates));
 
-    // 7) Concrete referrers (date × sessionSource, medium = referral) → referrers_daily.
-    $referrerCount = 0;
-    try {
-        $referrers = $report([
-            'dateRanges' => [['startDate' => $startDate, 'endDate' => $endDate]],
-            'dimensions' => [['name' => 'date'], ['name' => 'sessionSource']],
-            'metrics' => [['name' => 'sessions'], ['name' => 'keyEvents']],
-            'dimensionFilter' => [
-                'filter' => [
-                    'fieldName' => 'sessionMedium',
-                    'stringFilter' => ['matchType' => 'EXACT', 'value' => 'referral', 'caseSensitive' => false],
-                ],
-            ],
-            'limit' => 10000,
-        ]);
-        $referrerStatement = $pdo->prepare('
-            INSERT INTO referrers_daily (domain_id, metric_date, source, sessions, conversions)
-            VALUES (?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE sessions = VALUES(sessions), conversions = VALUES(conversions)
-        ');
-        foreach ($referrers['rows'] ?? [] as $row) {
-            $date = $toDate($row['dimensionValues'][0]['value'] ?? '');
-            if (!$date) { continue; }
-            $source = trim((string) ($row['dimensionValues'][1]['value'] ?? ''));
-            if ($source === '' || $source === '(not set)') { continue; }
-            $referrerStatement->execute([
-                $domainId, $date, mb_substr($source, 0, 190),
-                (int) ($row['metricValues'][0]['value'] ?? 0),
-                (int) ($row['metricValues'][1]['value'] ?? 0),
-            ]);
-            $referrerCount++;
-        }
-    } catch (Throwable) {
-        // sessionMedium filter may be unsupported on some setups – skip referrers, keep the rest.
-    }
+    // 11) Produkty e-shopu
+    $itemCount = $optional(static fn (): int => $breakdown('items_daily', ['item_name'], ['items_viewed', 'items_added_to_cart', 'items_purchased', 'item_revenue'],
+        ['itemName'], ['itemsViewed', 'itemsAddedToCart', 'itemsPurchased', 'itemRevenue'],
+        static fn (array $d, array $m): ?array => in_array(trim($d[0]), ['', '(not set)'], true) ? null : [mb_substr(trim($d[0]), 0, 200), (int) $m[0], (int) $m[1], (int) $m[2], round($m[3], 2)],
+        $dailyDates));
 
-    // 8) Device category (date × deviceCategory) → device_daily. Bounded, ~3-4 rows/day.
-    $deviceCount = 0;
-    try {
-        $devices = $report([
-            'dateRanges' => [['startDate' => $startDate, 'endDate' => $endDate]],
-            'dimensions' => [['name' => 'date'], ['name' => 'deviceCategory']],
-            'metrics' => [['name' => 'sessions'], ['name' => 'totalUsers'], ['name' => 'keyEvents']],
-            'limit' => 10000,
-        ]);
-        $deviceStatement = $pdo->prepare('
-            INSERT INTO device_daily (domain_id, metric_date, device, sessions, users, conversions)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE sessions = VALUES(sessions), users = VALUES(users), conversions = VALUES(conversions)
-        ');
-        foreach ($devices['rows'] ?? [] as $row) {
-            $date = $toDate($row['dimensionValues'][0]['value'] ?? '');
-            if (!$date) { continue; }
-            $device = mb_substr((string) ($row['dimensionValues'][1]['value'] ?? '(other)'), 0, 40) ?: '(other)';
-            $deviceStatement->execute([
-                $domainId, $date, $device,
-                (int) ($row['metricValues'][0]['value'] ?? 0),
-                (int) ($row['metricValues'][1]['value'] ?? 0),
-                (int) ($row['metricValues'][2]['value'] ?? 0),
-            ]);
-            $deviceCount++;
-        }
-    } catch (Throwable) {
-        // deviceCategory may be unsupported on some setups – skip devices, keep the rest.
-    }
-
-    // 9) All pages (date × pagePath, paginated) → pages_daily. Same paging as landing pages.
-    $pageCount = 0;
-    try {
-        $pageStatement = $pdo->prepare('
-            INSERT INTO pages_daily (domain_id, metric_date, path, views, sessions, conversions)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE views = VALUES(views), sessions = VALUES(sessions), conversions = VALUES(conversions)
-        ');
-        $offset = 0;
-        $pageLimit = 10000;
-        do {
-            $pages = $report([
-                'dateRanges' => [['startDate' => $startDate, 'endDate' => $endDate]],
-                'dimensions' => [['name' => 'date'], ['name' => 'pagePath']],
-                'metrics' => [['name' => 'screenPageViews'], ['name' => 'sessions'], ['name' => 'keyEvents']],
-                'limit' => $pageLimit,
-                'offset' => $offset,
-            ]);
-            $rows = $pages['rows'] ?? [];
-            foreach ($rows as $row) {
-                $date = $toDate($row['dimensionValues'][0]['value'] ?? '');
-                if (!$date) { continue; }
-                $rawPath = trim((string) ($row['dimensionValues'][1]['value'] ?? ''));
-                if ($rawPath === '' || $rawPath === '(not set)') { continue; }
-                $pageStatement->execute([
-                    $domainId, $date, mb_substr($rawPath, 0, 220),
-                    (int) ($row['metricValues'][0]['value'] ?? 0),
-                    (int) ($row['metricValues'][1]['value'] ?? 0),
-                    (int) ($row['metricValues'][2]['value'] ?? 0),
-                ]);
-                $pageCount++;
-            }
-            $rowCount = (int) ($pages['rowCount'] ?? 0);
-            $offset += $pageLimit;
-        } while (count($rows) === $pageLimit && $offset < $rowCount);
-    } catch (Throwable) {
-        // pagePath may be unsupported on some setups – skip all-pages, keep the rest.
-    }
-
-    // 10) UTM campaigns (date × campaign × source × medium × landingPage) → utm_daily. Lets the
-    //     dashboard answer "lidé z utm_campaign=X přišli na stránku Y a konvertovali". We keep only
-    //     UTM-tagged / non-passive traffic (skip rows that are BOTH no-campaign AND organic/direct/referral).
-    $utmCount = 0;
-    try {
-        $utmStatement = $pdo->prepare('
-            INSERT INTO utm_daily (domain_id, metric_date, campaign, source, medium, content, landing_page, sessions, conversions, engaged_sessions, revenue)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE sessions = VALUES(sessions), conversions = VALUES(conversions), engaged_sessions = VALUES(engaged_sessions), revenue = VALUES(revenue)
-        ');
-        $offset = 0;
-        $pageLimit = 10000;
-        do {
-            $utm = $report([
-                'dateRanges' => [['startDate' => $startDate, 'endDate' => $endDate]],
-                'dimensions' => [['name' => 'date'], ['name' => 'sessionCampaignName'], ['name' => 'sessionSource'], ['name' => 'sessionMedium'], ['name' => 'sessionManualAdContent'], ['name' => 'landingPage']],
-                'metrics' => [['name' => 'sessions'], ['name' => 'keyEvents'], ['name' => 'engagedSessions'], ['name' => 'totalRevenue']],
-                'limit' => $pageLimit,
-                'offset' => $offset,
-            ]);
-            $rows = $utm['rows'] ?? [];
-            foreach ($rows as $row) {
-                $date = $toDate($row['dimensionValues'][0]['value'] ?? '');
-                if (!$date) { continue; }
-                $campaign = mb_substr((string) ($row['dimensionValues'][1]['value'] ?? '(not set)'), 0, 150) ?: '(not set)';
-                $source = mb_substr((string) ($row['dimensionValues'][2]['value'] ?? '(not set)'), 0, 120) ?: '(not set)';
-                $medium = mb_substr((string) ($row['dimensionValues'][3]['value'] ?? '(none)'), 0, 60) ?: '(none)';
-                $content = mb_substr((string) ($row['dimensionValues'][4]['value'] ?? '(not set)'), 0, 120) ?: '(not set)';
-                $landing = mb_substr(trim((string) ($row['dimensionValues'][5]['value'] ?? '')), 0, 190);
-                $noCampaign = in_array($campaign, ['(not set)', '(organic)', '(direct)', '(referral)'], true);
-                $passiveMedium = in_array($medium, ['(none)', 'organic', 'referral', '(not set)', ''], true);
-                if ($noCampaign && $passiveMedium) { continue; }
-                $utmStatement->execute([
-                    $domainId, $date, $campaign, $source, $medium, $content, $landing,
-                    (int) ($row['metricValues'][0]['value'] ?? 0),
-                    (int) ($row['metricValues'][1]['value'] ?? 0),
-                    (int) ($row['metricValues'][2]['value'] ?? 0),
-                    round((float) ($row['metricValues'][3]['value'] ?? 0), 2),
-                ]);
-                $utmCount++;
-            }
-            $rowCount = (int) ($utm['rowCount'] ?? 0);
-            $offset += $pageLimit;
-        } while (count($rows) === $pageLimit && $offset < $rowCount);
-    } catch (Throwable) {
-        // UTM dimensions unsupported on some setups – skip, keep the rest.
-    }
-
-    // 11) E-commerce items (date × itemName) → items_daily. Only populated on e-commerce properties;
-    //     wrapped so a non-ecommerce property (no item metrics) can't break the rest of the sync.
-    $itemCount = 0;
-    try {
-        $itemStatement = $pdo->prepare('
-            INSERT INTO items_daily (domain_id, metric_date, item_name, items_viewed, items_added_to_cart, items_purchased, item_revenue)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE items_viewed = VALUES(items_viewed), items_added_to_cart = VALUES(items_added_to_cart), items_purchased = VALUES(items_purchased), item_revenue = VALUES(item_revenue)
-        ');
-        $offset = 0;
-        $pageLimit = 10000;
-        do {
-            $items = $report([
-                'dateRanges' => [['startDate' => $startDate, 'endDate' => $endDate]],
-                'dimensions' => [['name' => 'date'], ['name' => 'itemName']],
-                'metrics' => [['name' => 'itemsViewed'], ['name' => 'itemsAddedToCart'], ['name' => 'itemsPurchased'], ['name' => 'itemRevenue']],
-                'limit' => $pageLimit,
-                'offset' => $offset,
-            ]);
-            $rows = $items['rows'] ?? [];
-            foreach ($rows as $row) {
-                $date = $toDate($row['dimensionValues'][0]['value'] ?? '');
-                if (!$date) { continue; }
-                $name = trim((string) ($row['dimensionValues'][1]['value'] ?? ''));
-                if ($name === '' || $name === '(not set)') { continue; }
-                $itemStatement->execute([
-                    $domainId, $date, mb_substr($name, 0, 200),
-                    (int) ($row['metricValues'][0]['value'] ?? 0),
-                    (int) ($row['metricValues'][1]['value'] ?? 0),
-                    (int) ($row['metricValues'][2]['value'] ?? 0),
-                    round((float) ($row['metricValues'][3]['value'] ?? 0), 2),
-                ]);
-                $itemCount++;
-            }
-            $rowCount = (int) ($items['rowCount'] ?? 0);
-            $offset += $pageLimit;
-        } while (count($rows) === $pageLimit && $offset < $rowCount);
-    } catch (Throwable) {
-        // itemName / item metrics unavailable on non-ecommerce properties – skip items, keep the rest.
-    }
-
-    // 12) Demographics (date × age × gender) → demographics_daily. Needs Google Signals; GA4 thresholds
-    //     small segments for privacy (aggregate, modelled estimate). Wrapped so a property without Signals
-    //     can't break the rest of the sync.
-    $demoCount = 0;
-    try {
-        $demoStatement = $pdo->prepare('
-            INSERT INTO demographics_daily (domain_id, metric_date, age_bracket, gender, users)
-            VALUES (?, ?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE users = VALUES(users)
-        ');
-        $demo = $report([
-            'dateRanges' => [['startDate' => $startDate, 'endDate' => $endDate]],
-            'dimensions' => [['name' => 'date'], ['name' => 'userAgeBracket'], ['name' => 'userGender']],
-            'metrics' => [['name' => 'activeUsers']],
-            'limit' => 100000,
-        ]);
-        foreach ($demo['rows'] ?? [] as $row) {
-            $date = $toDate($row['dimensionValues'][0]['value'] ?? '');
-            if (!$date) { continue; }
-            $age = mb_substr((string) ($row['dimensionValues'][1]['value'] ?? ''), 0, 20) ?: 'unknown';
-            $gender = mb_substr((string) ($row['dimensionValues'][2]['value'] ?? ''), 0, 20) ?: 'unknown';
-            $demoStatement->execute([$domainId, $date, $age, $gender, (int) ($row['metricValues'][0]['value'] ?? 0)]);
-            $demoCount++;
-        }
-    } catch (Throwable) {
-        // demographics need Google Signals enabled; unavailable → skip, keep the rest.
-    }
+    // 12) Demografie (den × věk × pohlaví). Potřebuje Google Signals; malé segmenty GA4 kvůli soukromí vynechává,
+    //     proto se nahrazují jen dny, které vrátí.
+    $demoCount = $optional(static fn (): int => $breakdown('demographics_daily', ['age_bracket', 'gender'], ['users'],
+        ['userAgeBracket', 'userGender'], ['activeUsers'],
+        static fn (array $d, array $m): array => [$text($d[0], 20, 'unknown'), $text($d[1], 20, 'unknown'), (int) $m[0]]));
 
     // 13) Počet různých uživatelů za běžná období → period_users. Denní activeUsers se sčítat nedají (vícedenní
     //     návštěvník by byl započten vícekrát), proto se GA4 zeptá za každé období zvlášť. Jen u čerstvé

@@ -8,9 +8,11 @@ const ALLSTAT_HTTP_TOO_LARGE = 'Odpověď API přesahuje povolenou velikost.';
 
 function allstat_http_request(string $method, string $url, array $headers = [], ?string $body = null, int $timeout = 20, bool $followRedirects = true, ?int $maxResponseBytes = null): array
 {
+    // S omezením velikosti se stahují soubory (obrázky, ZIP, gzip s JSONL), jinak se čeká JSON.
+    $expectsJson = $maxResponseBytes === null && str_contains(strtolower((string) ($headers['Accept'] ?? '')), 'application/json');
     // Testovací háček: testy synchronizace podstrčí odpovědi API bez sítě (v provozu proměnná nikdy neexistuje).
     if (PHP_SAPI === 'cli' && isset($GLOBALS['allstat_http_mock']) && is_callable($GLOBALS['allstat_http_mock'])) {
-        return ($GLOBALS['allstat_http_mock'])($method, $url, $headers, $body);
+        return allstat_http_require_json(($GLOBALS['allstat_http_mock'])($method, $url, $headers, $body), $expectsJson);
     }
 
     $headerLines = [];
@@ -45,7 +47,7 @@ function allstat_http_request(string $method, string $url, array $headers = [], 
         $status = (int) $match[1];
     }
 
-    return [
+    return allstat_http_require_json([
         'status' => $status,
         'body' => is_string($response) ? $response : '',
         'json' => is_string($response) ? json_decode($response, true) : null,
@@ -53,7 +55,24 @@ function allstat_http_request(string $method, string $url, array $headers = [], 
         // Důvod, proč se spojení nepovedlo (DNS, SSL, timeout…), jinak ''. Hlášku PHP zbavíme adresy, v ní může být token.
         'error' => $status === 0 ? allstat_http_clean_error((string) ($lastError['message'] ?? '')) : '',
         'elapsed' => round($elapsed, 1),
-    ];
+    ], $expectsJson);
+}
+
+/**
+ * Úspěšná odpověď, která má být JSON a nejde přečíst (spojení se uprostřed přerušilo, brána vrátila HTML), je
+ * chyba spojení: status 0 a důvod. Se stavem 200 by ji synchronizace brala jako „žádná data“ a zapsala by nuly.
+ * Tělo se nahradí důvodem, protože ho volající dávají do hlášek a useknutá odpověď může nést osobní údaje.
+ */
+function allstat_http_require_json(array $response, bool $expectsJson): array
+{
+    $status = (int) ($response['status'] ?? 0);
+    if (!$expectsJson || $status < 200 || $status > 299 || $status === 204 || ($response['json'] ?? null) !== null
+        || trim((string) ($response['body'] ?? '')) === 'null') {
+        return $response;
+    }
+    $reason = t('odpověď API nejde přečíst (HTTP {status}, {size} B), nejspíš přišla neúplná', ['status' => $status, 'size' => strlen((string) ($response['body'] ?? ''))]);
+
+    return ['status' => 0, 'body' => $reason, 'json' => null, 'error' => $reason, 'unreadable' => true] + $response;
 }
 
 /**
@@ -95,6 +114,9 @@ function allstat_http_transport_detail(array $response): string
         return '';
     }
     $reason = trim((string) ($response['error'] ?? ''));
+    if (!empty($response['unreadable'])) {
+        return $reason;
+    }
     $elapsed = $response['elapsed'] ?? null;
     return t('spojení se nenavázalo{after}: {reason}', [
         'after' => is_numeric($elapsed) ? ' ' . t('po {seconds} s', ['seconds' => str_replace('.', ',', (string) $elapsed)]) : '',

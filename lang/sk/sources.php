@@ -368,6 +368,7 @@ return [
     'ani po {seconds} s' => 'ani po {seconds} s',
     'spojení se nenavázalo{after}: {reason}' => 'spojenie sa nenadviazalo{after}: {reason}',
     'po {seconds} s' => 'po {seconds} s',
+    'odpověď API nejde přečíst (HTTP {status}, {size} B), nejspíš přišla neúplná' => 'odpoveď API sa nedá prečítať (HTTP {status}, {size} B), najskôr prišla neúplná',
     'server neposlal žádnou odpověď (nejspíš vypršel časový limit)' => 'server neposlal žiadnu odpoveď (najskôr vypršal časový limit)',
     'Property ID musí být ve formátu "properties/123456789".' => 'Property ID musí byť vo formáte „properties/123456789“.',
     'GA4 property "{property}" odpovídá. Dostupné dimenze: {dims}, metriky: {metrics}.' => 'GA4 property „{property}“ odpovedá. Dostupné dimenzie: {dims}, metriky: {metrics}.',

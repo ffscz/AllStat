@@ -368,6 +368,7 @@ return [
     'ani po {seconds} s' => 'even after {seconds} s',
     'spojení se nenavázalo{after}: {reason}' => 'connection failed{after}: {reason}',
     'po {seconds} s' => 'after {seconds} s',
+    'odpověď API nejde přečíst (HTTP {status}, {size} B), nejspíš přišla neúplná' => 'the API response cannot be read (HTTP {status}, {size} B), it most likely arrived incomplete',
     'server neposlal žádnou odpověď (nejspíš vypršel časový limit)' => 'the server sent no response (most likely a timeout)',
     'Property ID musí být ve formátu "properties/123456789".' => 'The Property ID must be in the format “properties/123456789”.',
     'GA4 property "{property}" odpovídá. Dostupné dimenze: {dims}, metriky: {metrics}.' => 'GA4 property “{property}” responds. Available dimensions: {dims}, metrics: {metrics}.',
