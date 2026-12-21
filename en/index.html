@@ -377,7 +377,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 <p>Do not send the files to anyone by email and never put them in public code repositories.</p>
 
 <h3 id="cron">2. Set up automatic data downloads (cron)</h3>
-<p>Without this step, AllStat downloads data only manually. Once a day, cron downloads the new data for the last seven days for all connections. You download the 16-month history manually with the button on each source.</p>
+<p>Without this step, AllStat downloads data only manually. Once a day, cron downloads the new data for the last seven days for all connections. You download the 16-month history (12 months for LinkedIn) manually with the button on each source.</p>
 <figure><a class="zoom" href="img/10a-nastaveni-cron.webp" title="Open full size"><img src="img/10a-nastaveni-cron.webp" alt="Settings, the Automatic daily sync block" width="780" height="728" loading="lazy" decoding="async"></a><figcaption>The Settings page shows the ready-made command with your secret key and the status of the last run.</figcaption></figure>
 
 <p>The procedure in cPanel:</p>
@@ -597,7 +597,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 <p>When a sign-in expires or Google revokes access, the account shows “Disconnected” and you just click “Renew connection”. Keep the app published in Google Auth Platform, otherwise Google cancels sign-ins after seven days. For an individual connection, you can choose when editing whether it signs in with a Google account or with its own Client ID as before. Removing an account stops the connections that use it, and the data in AllStat stays.</p>
 
 <h3 id="historie">History</h3>
-<p>After connecting, click “Download history” on the source. AllStat pulls in up to 16 months back. The daily cron then fills in the new days.</p>
+<p>After connecting, click “Download history” on the source. AllStat pulls in up to 16 months back, 12 for LinkedIn, which does not provide older daily figures. The daily cron then fills in the new days. If a service returns only zeros for older days, the stored figures stay as they were.</p>
 
 <h3 id="trychtyre">Funnels: the path from a visit to an inquiry</h3>
 <p>A funnel shows how many visitors get through the individual steps on your website (for example a visit, starting a calculator, finishing it, a button click, submitting an inquiry) and where most of them drop off. The steps are events from Google Analytics 4. A breakdown by channel, source or campaign shows where the people who reach the end come from.</p>

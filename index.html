@@ -377,7 +377,7 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
 <p>Soubory nikomu neposílejte <span class="nw">e-mailem</span> a nikdy je nevkládejte do veřejných úložišť kódu.</p>
 
 <h3 id="cron">2. Nastavte automatické stahování dat (cron)</h3>
-<p>Bez tohoto kroku AllStat stahuje data jen ručně. Cron jednou denně stáhne nová data za posledních sedm dní pro všechna napojení. Historii za 16 měsíců stáhnete ručně tlačítkem u každého zdroje.</p>
+<p>Bez tohoto kroku AllStat stahuje data jen ručně. Cron jednou denně stáhne nová data za posledních sedm dní pro všechna napojení. Historii za 16 měsíců (u LinkedInu 12) stáhnete ručně tlačítkem u každého zdroje.</p>
 <figure><a class="zoom" href="img/10a-nastaveni-cron.webp" title="Otevřít v plné velikosti"><img src="img/10a-nastaveni-cron.webp" alt="Nastavení, blok Automatický denní sync" width="780" height="748" loading="lazy" decoding="async"></a><figcaption>Stránka Nastavení ukazuje hotový příkaz s vaším tajným klíčem a stav posledního běhu.</figcaption></figure>
 
 <p>Postup v cPanelu:</p>
@@ -592,12 +592,12 @@ footer{margin-top:64px;padding-top:16px;border-top:1px solid var(--line);color:v
   <li><strong>Google OAuth klient</strong> se zadává jednou pro celou instalaci (Client ID a Client secret z Google Cloud Console). Máte-li už napojený GA4 nebo Search Console, stačí kliknout na „Převzít Client ID a secret“. V Google Cloud Console zapněte navíc <strong>Google Analytics Admin API</strong>, podle něj AllStat najde vaše property. Redirect URI je stejná jako u ostatních napojení Googlu.</li>
   <li><strong>Přidat účet:</strong> napište název (například jméno klienta nebo agentury), klikněte na „Přidat účet“ a přihlaste se Googlem. AllStat požádá jen o čtení Google Analytics a Search Console.</li>
   <li><strong>Vybrat weby:</strong> AllStat načte GA4 property a weby ze Search Console a spáruje je podle domény (doménová property Search Console má přednost). Zaškrtněte weby a klikněte na „Připojit vybrané“. Chybějící weby se založí samy a property, která už je napojená, se jen přepne na tento účet.</li>
-  <li><strong>Stáhnout historii:</strong> po importu tlačítko stáhne historii 16 měsíců postupně pro všechna nová napojení. Stránku během stahování nezavírejte.</li>
+  <li><strong>Stáhnout historii:</strong> po importu tlačítko stáhne historii 16 měsíců (u LinkedInu 12) postupně pro všechna nová napojení. Stránku během stahování nezavírejte.</li>
 </ol>
 <p>Když přihlášení vyprší nebo Google zruší přístup, u účtu se ukáže „Odpojeno“ a stačí kliknout na „Obnovit připojení“. Aplikaci v Google Auth Platform mějte publikovanou, jinak Google přihlášení ruší po sedmi dnech. U jednotlivého napojení jde v úpravě zvolit, jestli se přihlašuje Google účtem, nebo vlastním Client ID jako dřív. Odebrání účtu zastaví napojení, která ho používají, data v AllStatu zůstanou.</p>
 
 <h3 id="historie">Historie</h3>
-<p>Po napojení klikněte u zdroje na „Stáhnout historii“. AllStat dotáhne až 16 měsíců zpět. Denní cron pak doplňuje nové dny.</p>
+<p>Po napojení klikněte u zdroje na „Stáhnout historii“. AllStat dotáhne až 16 měsíců zpět, u LinkedInu 12, protože starší denní čísla LinkedIn nedává. Denní cron pak doplňuje nové dny. Když služba za starší dny vrátí jen nuly, uložená čísla zůstanou, jak byla.</p>
 
 <h3 id="trychtyre">Trychtýře: cesta od návštěvy k poptávce</h3>
 <p>Trychtýř ukazuje, kolik návštěvníků projde jednotlivými kroky na webu (například návštěva, spuštění kalkulačky, dokončení, klik na tlačítko, odeslání poptávky) a kde nejvíc odpadají. Kroky jsou události (eventy) z Google Analytics 4. Rozpad podle kanálu, zdroje nebo kampaně ukáže, odkud přicházejí lidé, kteří dojdou až na konec.</p>
