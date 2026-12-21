@@ -233,7 +233,7 @@ try {
     check($remind['queued'] > 0 && str_contains($annaRemind, "(Připomenutí, poprvé ohlášeno 14.\u{00A0}12.)"), 'trvající problém se po týdnu připomene s datem prvního ohlášení');
 
     echo "Týdenní souhrn do fronty\n";
-    $pdo->exec("UPDATE domain_sources SET status = 'ok', last_sync_at = NOW(), token_expires_at = NULL");
+    $pdo->prepare("UPDATE domain_sources SET status = 'ok', last_sync_at = ?, token_expires_at = NULL")->execute([$at('+3 days')]);
     $pmd = $pdo->prepare('INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, metric_value) VALUES (?, ?, ?, ?, ?, ?)');
     for ($d = new DateTimeImmutable('2026-09-21'); $d <= new DateTimeImmutable('2026-12-13'); $d = $d->modify('+1 day')) {
         $pmd->execute([1, $src['meta_ads'], $meta, $d->format('Y-m-d'), 'clicks', $d >= new DateTimeImmutable('2026-12-07') ? 60 : 20]);
