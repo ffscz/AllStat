@@ -1,10 +1,10 @@
 {
-    "version": "1.7.1",
-    "published": "2026-12-17T17:30:39Z",
-    "zip_url": "https://github.com/ffscz/AllStat/releases/download/v1.7.1/allstat-1.7.1.zip",
-    "sha256": "274c7a3e801983f6442c0ba0e9f668c602f1a49b023e370c35aed85db644e0d1",
-    "signature": "MEYCIQDz+RYRuxc8t9W6b4wdLbpS1OF++hRY+7Bcds5s/mcrewIhANNm5cgYypThczYFsjBsAN1D/yB0Ik9uKqO3WuL3tZOH",
+    "version": "1.7.2",
+    "published": "2026-12-21T11:34:11Z",
+    "zip_url": "https://github.com/ffscz/AllStat/releases/download/v1.7.2/allstat-1.7.2.zip",
+    "sha256": "bb94727c99ef0cecf985524f08350dec5da7d21d87d16efe98bbeabf21453a44",
+    "signature": "MEUCIFntremarT9Gdy+uaZCEw27FnqH1FpGgTPVJOc671M6xAiEAsuqXapsqK92QE3ukuXPgPUWy6HT/zhvZyEnDGus/McE=",
     "min_php": "8.1",
-    "html_url": "https://github.com/ffscz/AllStat/releases/tag/v1.7.1",
-    "notes": "* Nové: zdroj WooCommerce. Objednávky a tržby přímo z e-shopu, typická objednávka\n   (medián i průměr), tržby bez DPH a dopravy, vrácené peníze, zdroje návštěv,\n   stavy a měny. Stačí klíč jen pro čtení, v e-shopu se nic neinstaluje ani nemění.\n * Noví a stálí zákazníci: kolik objednávek a tržeb udělali ti, kteří nakoupili poprvé,\n   a ti, kteří se vrátili.\n * Zákazníci za celou dobu: kolik jich nakoupilo víckrát, za jak dlouho přichází druhý\n   nákup, kdo už nenakupuje a kolik zákazník utratí do 90, 180 a 365 dní.\n * Odkud objednávky přišly: konkrétní zdroj (Google, Seznam, Facebook, ChatGPT…),\n   nejen jeho typ. Neznámý název se ukáže až od pěti objednávek.\n * Kontrola měření: kolik skutečných objednávek zachytil Google Analytics.\n * WooCommerce je i v Přehledu, v cílech, v reportu Analyzovat s AI a v AI konektoru.\n * Soukromí: jména, e-maily, adresy ani telefony se neukládají. Zákazníka AllStat pozná\n   podle otisku e-mailu. Smazáním napojení zmizí i všechny jeho objednávky.\n * Databáze: 1 nová tabulka pro objednávky, vytvoří se sama po aktualizaci."
+    "html_url": "https://github.com/ffscz/AllStat/releases/tag/v1.7.2",
+    "notes": "* Microsoft Clarity: data se ukládají ke správnému dni. Clarity dává přes API jen\n   posledních 24 hodin, dosud se zapsaly pod den stažení, takže noční cron uložil celý\n   včerejšek pod nový den. Teď patří dni, do kterého spadá jejich větší část, a přesnější\n   uložený den už pozdější stažení nepřepíše. Nejpřesnější je cron těsně po půlnoci.\n * Clarity, starší dny: dny uložené před aktualizací zůstanou posunuté. Návštěvy, uživatele,\n   časy, frustrační signály, stránky, odkazy a prohlížeče opravíte importem jednodenních\n   exportů CSV (Zdroje dat, Microsoft Clarity, Import CSV). Zařízení, operační systémy, země\n   a kliknutí s chybou export nemá, u těchto dnů zůstanou z původního stažení.\n * Clarity, import CSV: nově bere i unikátní uživatele, celkový čas a frustrační signály.\n   Údaje, které export nemá, už u dne nesmaže.\n * Clarity, vyčištění starých dat už nemaže platné metriky z API (zařízení, země,\n   frustrační signály a další)."
 }
