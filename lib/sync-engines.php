@@ -10,6 +10,7 @@
  * All family engines here write into the generic provider_metrics_daily store, so no
  * per-provider table/dashboard code is ever needed.
  */
+require_once __DIR__ . '/sync-guard.php';
 
 require_once __DIR__ . '/social-thumbs.php';
 require_once __DIR__ . '/openai-ads.php';
@@ -530,6 +531,50 @@ function allstat_meta_local_time(?string $raw, DateTimeZone $tz): array
 }
 
 /**
+ * Verze 1.5.4 až 1.7.3 ukládaly dosah Instagramu o den dřív, než ho ukazuje Business Suite. Uložené dny před $before se
+ * jednou stáhnou znovu, po 28 dnech od nejnovějších, takže správné dny určí Meta a ne odhad. Kam se došlo, drží nastavení
+ * meta.ig_dates.<napojení> ('ok' = hotovo): na dlouhou historii nemusí stačit jeden běh.
+ * Vrací true, když se v tomhle běhu uložené dny přepisovaly.
+ */
+function allstat_meta_ig_fix_dates(PDO $pdo, int $connectionId, callable $fetch, callable $write, string $before): bool
+{
+    $setting = 'meta.ig_dates.' . $connectionId;
+    $state = allstat_fetch_one($pdo, 'SELECT setting_value FROM allstat_settings WHERE setting_key = ?', [$setting])['setting_value'] ?? null;
+    if ($state === 'ok') { return false; }
+
+    $save = static function (string $value) use ($pdo, $setting): void {
+        $pdo->prepare('INSERT INTO allstat_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
+            ->execute([$setting, $value]);
+    };
+    $rows = $pdo->prepare("SELECT metric_date, metric_value FROM provider_metrics_daily WHERE connection_id = ? AND metric_key = 'reach' AND dimension = '' ORDER BY metric_date");
+    $rows->execute([$connectionId]);
+    $stored = $rows->fetchAll(PDO::FETCH_KEY_PAIR);
+    $oldest = (string) (array_key_first($stored) ?? '');
+    $day = static fn (string $date, string $by): string => (new DateTimeImmutable($date))->modify($by)->format('Y-m-d');
+    $to = $state ?? $day($before, '-1 day');
+    $deadline = microtime(true) + 20;
+    for (; $oldest !== '' && $to >= $oldest; $to = $day($from, '-1 day')) {
+        $from = max($oldest, $day($to, '-27 days'));
+        $resp = $fetch(['reach'], $from, $to);
+        $status = (int) ($resp['status'] ?? 0);
+        // Limit volání (#4, #17, #32, #613) chodí taky jako 400; jiná 400 = tak staré dny už Meta nedává.
+        if ($status === 400 && !in_array((int) ($resp['json']['error']['code'] ?? 0), [4, 17, 32, 613], true)) { break; }
+        if ($status !== 200) { return true; }
+        $sum = 0.0;
+        foreach ($resp['json']['data'][0]['values'] ?? [] as $point) { $sum += (float) (is_numeric($point['value'] ?? null) ? $point['value'] : 0); }
+        // Samé nuly místo uložených čísel (posunutých o den) = konec historie, kterou Meta drží. Starší dny zůstanou.
+        $had = array_filter($stored, static fn ($value, string $date): bool => $date >= $from && $date < $to && (float) $value > 0, ARRAY_FILTER_USE_BOTH);
+        if ($sum <= 0 && $had) { break; }
+        $write($resp['json']['data'] ?? []);
+        $save($day($from, '-1 day'));
+        if (allstat_meta_usage_pct($resp) >= 75 || microtime(true) > $deadline) { return true; }
+    }
+    $save('ok');
+
+    return true;
+}
+
+/**
  * Meta Graph API (Facebook Pages, Instagram Business, Meta Ads).
  * page/ig: GET {base}/{id}/insights?metric=...&period=day&since&until → data[].values[].{value,end_time}
  * ads:     GET {base}/{id}/insights?fields=...&time_increment=1&time_range → data[].{date_start,<field>}
@@ -722,12 +767,12 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
     // until je výlučné: bod za den X má end_time X+1, takže until = konec + 1 den, jinak by poslední den okna
     // (u historie konec každé dávky) zůstal nepřepsaný. Instagram bere nejvýš 30 dní (v sekundách, pozor na
     // přechod času), proto se dotaz dělí na úseky po 28 dnech a řady se spojí.
-    $fetch = static function (array $names) use ($base, $id, $startDate, $endDate, $token, $object): array {
-        $until = (new DateTimeImmutable($endDate))->modify('+1 day');
+    $fetch = static function (array $names, ?string $fromDate = null, ?string $toDate = null) use ($base, $id, $startDate, $endDate, $token, $object): array {
+        $until = (new DateTimeImmutable($toDate ?? $endDate))->modify('+1 day');
         $step = $object === 'ig' ? 28 : 90;
         $merged = [];
         $last = ['status' => 200, 'json' => ['data' => []], 'body' => ''];
-        for ($from = new DateTimeImmutable($startDate); $from < $until; $from = $to) {
+        for ($from = new DateTimeImmutable($fromDate ?? $startDate); $from < $until; $from = $to) {
             $to = min($until, $from->modify('+' . $step . ' days'));
             $url = $base . '/' . rawurlencode($id) . '/insights?metric=' . urlencode(implode(',', $names))
                 . '&period=day&since=' . urlencode($from->format('Y-m-d')) . '&until=' . urlencode($to->format('Y-m-d'))
@@ -747,17 +792,19 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
         return $last;
     };
 
-    $writeSeries = function (array $data) use (&$written, $metrics, $stmt, $domainId, $sourceId, $connectionId): void {
+    $writeSeries = function (array $data) use (&$written, $metrics, $stmt, $domainId, $sourceId, $connectionId, $object): void {
         foreach ($data as $series) {
             $apiKey = (string) ($series['name'] ?? '');
             $localKey = $metrics[$apiKey] ?? null;
             if (!$localKey) { continue; }
             foreach ($series['values'] ?? [] as $point) {
-                // end_time je půlnoc PT NA KONCI dne, hodnota patří dni předtím (since=1. 10. vrátí první bod
+                // Facebook: end_time je půlnoc PT NA KONCI dne, hodnota patří dni předtím (since=1. 10. vrátí první bod
                 // s end_time 2. 10. 07:00). Business Suite ji ukazuje k 1. 10.; ověřeno živě 3. 11. 2026.
+                // Instagram: Business Suite ukazuje hodnotu přímo k datu end_time (ověřeno po dnech 21. 12. 2026,
+                // dosah 78 ze 78 dnů a noví sledující 39 z 39). Verze 1.5.4 až 1.7.3 ho ukládaly o den dřív.
                 $endTime = substr((string) ($point['end_time'] ?? ''), 0, 10);
                 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $endTime)) { continue; }
-                $date = (new DateTimeImmutable($endTime))->modify('-1 day')->format('Y-m-d');
+                $date = $object === 'ig' ? $endTime : (new DateTimeImmutable($endTime))->modify('-1 day')->format('Y-m-d');
                 $value = $point['value'] ?? null;
                 // A few metrics return a per-breakdown object instead of a scalar – sum its numeric parts.
                 if (is_array($value)) { $value = array_sum(array_filter($value, 'is_numeric')); }
@@ -811,6 +858,10 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
             }
         }
     }
+
+    // Dosah Instagramu uložený staršími verzemi o den dřív se jednou stáhne znovu se správnými dny.
+    $rewritten = $object === 'ig' && $recentWindow && in_array('reach', $active, true) && allstat_meta_ig_fix_dates($pdo, $connectionId, $fetch, $writeSeries, $startDate)
+        ? ['reach', 'new_follows'] : [];
 
     // Celkový počet sledujících: insights vrací jen denní PŘÍRŮSTKY (page_daily_follows /
     // follower_count), absolutní stav je object field na Page / IG Useru. Ukládá se k dnešku jako
@@ -1058,6 +1109,9 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
     $postsWritten = 0;
     $network = $object === 'ig' ? 'instagram' : 'facebook';
     $tz = new DateTimeZone((string) ($config['app']['timezone'] ?? 'Europe/Prague'));
+    // Rozpad reakcí drží s celkem: když celkem z API nepřišlo a zůstává uložené, zůstává i rozpad.
+    $keepTypes = implode(', ', array_map(static fn (string $c): string => "$c = IF(VALUES(reactions) = 0 AND reactions > 2, $c, VALUES($c))",
+        ['r_like', 'r_love', 'r_haha', 'r_wow', 'r_sad', 'r_angry']));
     $postStmt = $pdo->prepare("
         INSERT INTO social_posts
             (domain_id, connection_id, metric_date, published_at, network, post_type, post_format, post_id, message, permalink,
@@ -1068,17 +1122,16 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
             post_format = CASE WHEN VALUES(post_format) IN ('', 'status') AND post_format NOT IN ('', 'status') THEN post_format
                                WHEN post_format = 'reel' AND VALUES(post_format) = 'video' THEN 'reel'
                                ELSE VALUES(post_format) END,
-            message = VALUES(message), permalink = VALUES(permalink), reactions = VALUES(reactions),
-            r_like = VALUES(r_like), r_love = VALUES(r_love), r_haha = VALUES(r_haha), r_wow = VALUES(r_wow), r_sad = VALUES(r_sad), r_angry = VALUES(r_angry),
+            message = VALUES(message), permalink = VALUES(permalink), $keepTypes, reactions = " . allstat_post_keep_sql('reactions') . ",
             reactions_viral = GREATEST(reactions_viral, VALUES(reactions_viral)), comments_viral = GREATEST(comments_viral, VALUES(comments_viral)),
-            link_clicks = GREATEST(link_clicks, VALUES(link_clicks)), clicks_json = VALUES(clicks_json), fan_reach = GREATEST(fan_reach, VALUES(fan_reach)),
-            comments = VALUES(comments), shares = GREATEST(shares, VALUES(shares)),
+            link_clicks = GREATEST(link_clicks, VALUES(link_clicks)), clicks_json = IF(VALUES(clicks_json) = '', clicks_json, VALUES(clicks_json)), fan_reach = GREATEST(fan_reach, VALUES(fan_reach)),
+            comments = " . allstat_post_keep_sql('comments') . ", shares = GREATEST(shares, VALUES(shares)),
             saved = GREATEST(saved, VALUES(saved)), total_interactions = GREATEST(total_interactions, VALUES(total_interactions)),
             story_replies = GREATEST(story_replies, VALUES(story_replies)), story_navigation = GREATEST(story_navigation, VALUES(story_navigation)),
             impressions = GREATEST(impressions, VALUES(impressions)), post_clicks = GREATEST(post_clicks, VALUES(post_clicks)),
-            reach = GREATEST(reach, VALUES(reach)), video_views = VALUES(video_views),
+            reach = GREATEST(reach, VALUES(reach)), video_views = " . allstat_post_keep_sql('video_views') . ",
             watch_time_sec = GREATEST(watch_time_sec, VALUES(watch_time_sec)), plays = GREATEST(plays, VALUES(plays)),
-            engagement = VALUES(reactions) + VALUES(comments) + GREATEST(shares, VALUES(shares)), updated_at = NOW()
+            engagement = " . allstat_post_keep_sql('reactions') . ' + ' . allstat_post_keep_sql('comments') . " + GREATEST(shares, VALUES(shares)), updated_at = NOW()
     ");
     // Hodnoty, které doplňuje ruční import CSV z Business Suite (admin/social-import.php), se tu drží přes
     // GREATEST: čísla za celou dobu příspěvku jen rostou a 0 nebo nižší číslo z API nesmí smazat, co přišlo
@@ -1432,9 +1485,8 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
     if ($listErrors) {
         $summary .= '; seznam příspěvků se nestáhl (' . implode('; ', array_map(static fn (string $k, string $v): string => $k . ': ' . $v, array_keys($listErrors), $listErrors)) . ')';
     }
-    return ['rows' => $written, 'posts' => $postsWritten, 'summary' => $summary];
+    return ['rows' => $written, 'posts' => $postsWritten, 'rewritten' => $rewritten, 'summary' => $summary];
 }
-
 
 /**
  * LinkedIn dává denní čísla jen za posledních 12 měsíců: starší dny vrací jako nuly a nejstarší dny v okně neúplné
@@ -2673,6 +2725,7 @@ function allstat_youtube_sync_videos(PDO $pdo, array $connection, string $upload
 
     // c) Analytics per video (celoživotně; best-effort, po 200 ID = strop maxResults pro dimension=video).
     $an = [];
+    $anFailed = [];
     $today = (new DateTimeImmutable('today', $tz))->format('Y-m-d');
     foreach (array_chunk(array_keys($meta), 200) as $chunk) {
         try {
@@ -2685,18 +2738,24 @@ function allstat_youtube_sync_videos(PDO $pdo, array $connection, string $upload
                 if ($vid !== '') { $an[$vid] = $r; }
             }
         } catch (Throwable $e) {
+            $anFailed += array_fill_keys($chunk, true);
             error_log('AllStat YouTube video analytics: ' . $e->getMessage());
         }
     }
 
-    $stmt = $pdo->prepare("INSERT INTO social_posts
+    // Když statistiky z Analytics nepřišly, uložené sdílení, doba sledování a podrobnosti videa zůstanou.
+    $upsert = static fn (bool $withAnalytics): PDOStatement => $pdo->prepare("INSERT INTO social_posts
         (domain_id, connection_id, metric_date, published_at, network, post_type, post_format, post_id, message, permalink,
          reactions, comments, shares, impressions, video_views, watch_time_sec, plays, engagement, stats_json, updated_at)
         VALUES (?, ?, ?, ?, 'youtube', 'video', ?, ?, ?, ?,  ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
         ON DUPLICATE KEY UPDATE metric_date=VALUES(metric_date), published_at=VALUES(published_at), post_format=VALUES(post_format),
           message=VALUES(message), permalink=VALUES(permalink), reactions=VALUES(reactions), comments=VALUES(comments),
-          shares=VALUES(shares), impressions=VALUES(impressions), video_views=VALUES(video_views), watch_time_sec=VALUES(watch_time_sec),
-          plays=VALUES(plays), engagement=VALUES(engagement), stats_json=VALUES(stats_json), updated_at=NOW()");
+          impressions=VALUES(impressions), video_views=VALUES(video_views), plays=VALUES(plays),
+          " . ($withAnalytics
+              ? 'shares=VALUES(shares), watch_time_sec=VALUES(watch_time_sec), engagement=VALUES(engagement), stats_json=VALUES(stats_json)'
+              : 'engagement=VALUES(reactions)+VALUES(comments)+shares') . ", updated_at=NOW()");
+    $stmt = $upsert(true);
+    $keepStmt = $anFailed ? $upsert(false) : null;
     $domainId = (int) $connection['domain_id'];
     $connectionId = (int) $connection['id'];
     // Videa starší než retence metrik nezapisovat: noční údržba maže social_posts podle metric_date (= datum
@@ -2723,7 +2782,7 @@ function allstat_youtube_sync_videos(PDO $pdo, array $connection, string $upload
             'privacy' => $m['privacy'],
             'thumb' => $m['thumb'],
         ];
-        $stmt->execute([
+        (isset($anFailed[$vid]) ? $keepStmt : $stmt)->execute([
             $domainId, $connectionId, $pub['date'], $pub['dt'],
             $m['format'], mb_substr($vid, 0, 150), mb_substr($m['title'], 0, 500), 'https://www.youtube.com/watch?v=' . $vid,
             $m['likes'], $m['comments'], $shares, $m['views'], $m['views'], $watchSec, $m['views'],
