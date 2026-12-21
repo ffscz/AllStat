@@ -104,17 +104,26 @@ function allstat_parse_clarity_csv(string $raw): array
  */
 function allstat_clarity_csv_store(PDO $pdo, int $domainId, int $sourceId, int $connectionId, array $parsed): int
 {
-    $insert = 'INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, dimension, metric_value) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE metric_value = ';
     $dimRows = 0;
     $pdo->beginTransaction();
     try {
-        $put = $pdo->prepare($insert . 'VALUES(metric_value)');
-        foreach (['sessions' => $parsed['sessions'], 'bot_sessions' => $parsed['bots']] + $parsed['scalars'] as $key => $value) {
+        $saved = $pdo->prepare("SELECT metric_key, metric_value FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ? AND dimension = ''");
+        $saved->execute([$domainId, $connectionId, $parsed['date']]);
+        $saved = array_map('floatval', $saved->fetchAll(PDO::FETCH_KEY_PAIR));
+        // Celkový počet signálů z API platí dál, jen když sedí i podíl. Jinak je u dne uložený přehled jiného dne.
+        $scalars = $parsed['scalars'];
+        foreach ($parsed['at_least'] as $key => $value) {
+            $sameDay = abs(($saved[$key . '_pct'] ?? -100.0) - $scalars[$key . '_pct']) < 1;
+            $scalars[$key] = $sameDay ? max($value, $saved[$key] ?? 0.0) : $value;
+        }
+        $put = $pdo->prepare('INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, dimension, metric_value) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE metric_value = VALUES(metric_value)');
+        foreach (['sessions' => $parsed['sessions'], 'bot_sessions' => $parsed['bots']] + $scalars as $key => $value) {
             $put->execute([$domainId, $sourceId, $connectionId, $parsed['date'], $key, '', $value]);
         }
-        $raise = $pdo->prepare($insert . 'GREATEST(metric_value, VALUES(metric_value))');
-        foreach ($parsed['at_least'] as $key => $value) {
-            $raise->execute([$domainId, $sourceId, $connectionId, $parsed['date'], $key, '', $value]);
+        // Podíl relací s chybou JavaScriptu export nedává. K jinému počtu chyb uložený podíl nepatří.
+        if (isset($scalars['script_errors']) && !isset($scalars['script_errors_pct']) && ($saved['script_errors'] ?? null) !== $scalars['script_errors']) {
+            $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ? AND metric_key = 'script_errors_pct'")
+                ->execute([$domainId, $connectionId, $parsed['date']]);
         }
         $clear = $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ? AND metric_key = ? AND dimension <> ''");
         foreach ($parsed['breakdowns'] as $key => $items) {

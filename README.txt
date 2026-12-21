@@ -52,10 +52,12 @@ Změny ve verzi 1.7.2
    posledních 24 hodin, dosud se zapsaly pod den stažení, takže noční cron uložil celý
    včerejšek pod nový den. Teď patří dni, do kterého spadá jejich větší část, a přesnější
    uložený den už pozdější stažení nepřepíše. Nejpřesnější je cron těsně po půlnoci.
- * Clarity, starší dny: dny uložené před aktualizací zůstanou posunuté. Opravíte je
-   importem jednodenních exportů CSV (Zdroje dat, Microsoft Clarity, Import CSV).
+ * Clarity, starší dny: dny uložené před aktualizací zůstanou posunuté. Návštěvy, uživatele,
+   časy, frustrační signály, stránky, odkazy a prohlížeče opravíte importem jednodenních
+   exportů CSV (Zdroje dat, Microsoft Clarity, Import CSV). Zařízení, operační systémy, země
+   a kliknutí s chybou export nemá, u těchto dnů zůstanou z původního stažení.
  * Clarity, import CSV: nově bere i unikátní uživatele, celkový čas a frustrační signály.
-   Zařízení, operační systémy a země, které export nemá, už u dne nesmaže.
+   Údaje, které export nemá, už u dne nesmaže.
  * Clarity, vyčištění starých dat už nemaže platné metriky z API (zařízení, země,
    frustrační signály a další).
 

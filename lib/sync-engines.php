@@ -2085,8 +2085,8 @@ function allstat_engine_clarity(PDO $pdo, array $config, array $connection, stri
         throw $e;
     }
 
-    return ['rows' => $written, 'summary' => sprintf('Clarity %s: %s sessions, %s bot_sessions, %d metrik%s + rozpady (posledních 24 h, denně se akumuluje)', $date, $sessions ?? '0', $bots ?? '0', count($parsed['keys']),
-        ($parsed['unknown'] ? '; neznámé: ' . implode(', ', array_slice($parsed['unknown'], 0, 6)) : '') . $failed)];
+    return ['rows' => $written, 'summary' => sprintf('Clarity %s: %s sessions, %s bot_sessions, %d metrik%s + rozpady (posledních 24 h, denně se akumuluje)%s', $date, $sessions ?? '0', $bots ?? '0', count($parsed['keys']),
+        $parsed['unknown'] ? '; neznámé: ' . implode(', ', array_slice($parsed['unknown'], 0, 6)) : '', $failed)];
 }
 
 /**

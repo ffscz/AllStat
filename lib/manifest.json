@@ -434,8 +434,8 @@
             "h": "e6a58131b68046f6abbbae143deb10ec17d01f30e287b7378db2822287798691"
         },
         "lib/clarity-csv.php": {
-            "s": 6991,
-            "h": "0b5a048933ab3415f86cb4b4a0cd8824f9e963d3ef092915bafeb56e35ce44b5"
+            "s": 7944,
+            "h": "cef4a7a79d45d7962c37d4a27fee6994f5b9b81450f57f73143283b1685bf85e"
         },
         "lib/crypto.php": {
             "s": 11989,
@@ -594,8 +594,8 @@
             "h": "58943f1125add31f57894bbeceb591247dc76b585de6cee1fd19c3d545194567"
         },
         "lib/sync-engines.php": {
-            "s": 170714,
-            "h": "500698fe973b58e92ebb791223bc112bfff4c2ab08b3bbf9ce4e5950440a67c4"
+            "s": 170713,
+            "h": "8c4305ffe6a06aeb048ff2c1ad5cb66b42ab32b0b2c61750fc0aa12e5188807c"
         },
         "lib/sync.php": {
             "s": 44124,

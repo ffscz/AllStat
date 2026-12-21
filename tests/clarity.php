@@ -178,7 +178,7 @@ CSV;
     check($day['scalars']['script_errors'] === 8.0 && !isset($day['scalars']['script_errors_pct']), 'u chyb JavaScriptu jen počet, podíl export nemá');
     check($day['breakdowns']['smart_event'] === [] && !isset($day['breakdowns']['referrer']), 'prázdný oddíl se pozná od chybějícího');
     $put = $pdo->prepare('INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, dimension, metric_value) VALUES (1, 3, ?, ?, ?, ?, ?)');
-    foreach ([['sessions', '', 19], ['dead_clicks', '', 14], ['quickbacks', '', 1], ['rage_clicks', '', 5], ['error_clicks_pct', '', 3], ['page', '/stara', 9], ['smart_event', 'Checkout', 1],
+    foreach ([['sessions', '', 19], ['dead_clicks', '', 14], ['dead_clicks_pct', '', 2.8], ['quickbacks', '', 20], ['quickbacks_pct', '', 30], ['script_errors', '', 0], ['script_errors_pct', '', 0], ['rage_clicks', '', 5], ['error_clicks_pct', '', 3], ['page', '/stara', 9], ['smart_event', 'Checkout', 1],
         ['referrer', 'google', 7], ['device', 'Mobile', 15], ['country', 'Czechia', 18], ['os', 'Android', 11]] as [$key, $dimension, $v]) {
         $put->execute([5, '2026-12-10', $key, $dimension, $v]);
     }
@@ -188,7 +188,11 @@ CSV;
     check(allstat_clarity_csv_store($pdo, 1, 3, 5, $day) === 2 && $dim('sessions') === 71 && $dim('distinct_users') === 64, 'den se přepíše');
     check($dim('device', 'Mobile') === 15 && $dim('country', 'Czechia') === 18 && $dim('os', 'Android') === 11 && $dim('error_clicks_pct') === 3 && $dim('referrer', 'google') === 7, 'co export nemá, zůstane');
     check($dim('page', '/stara') === null && $dim('page', 'https://example.org/') === 11 && $dim('smart_event', 'Checkout') === null, 'oddíly z exportu se nahradí celé');
-    check($dim('dead_clicks') === 14 && $dim('quickbacks') === 6 && $dim('rage_clicks') === 0, 'počet signálů: nejmíň počet relací, nula je nula');
+    check($dim('dead_clicks') === 14 && $dim('quickbacks') === 6 && $dim('rage_clicks') === 0, 'počet signálů: ze stejného dne zůstane, z jiného ne, nula je nula');
+    check($dim('script_errors') === 8 && $dim('script_errors_pct') === null, 'nulový podíl z jiného dne nezůstane u osmi chyb');
+    $put->execute([5, '2026-12-10', 'script_errors_pct', '', 11]);
+    allstat_clarity_csv_store($pdo, 1, 3, 5, $day);
+    check($dim('script_errors_pct') === 11 && $dim('dead_clicks') === 14 && $dim('quickbacks') === 6, 'opakovaný import téhož dne nic nezmění');
     check($value('2026-12-09', 'page', '/stara') === 9 && $value('2026-12-10', 'page', '/stara', 6) === 9, 'jiný den ani napojení se nezmění');
     $stored = $pdo->query("SELECT DISTINCT metric_key FROM provider_metrics_daily")->fetchAll(PDO::FETCH_COLUMN);
     $keys = [];
