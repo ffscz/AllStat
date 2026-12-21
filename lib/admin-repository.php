@@ -434,6 +434,7 @@ function allstat_delete_connection(PDO $pdo, ?int $actorId, int $id): array
             static fn (string $pk): string => $pk . '.currency.' . $id,
             ['microsoft_ads', 'openai_ads', 'google_ads', 'meta_ads', 'tiktok_ads']
         ));
+        $pdo->prepare('DELETE FROM allstat_settings WHERE setting_key = ?')->execute(['clarity.day.' . $id]);
         // Objednávky e-shopu (otisky zákazníků) zmizí hned s napojením, denní souhrny zůstanou podle retence.
         $pdo->prepare('DELETE FROM shop_orders WHERE connection_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM allstat_settings WHERE setting_key IN (?, ?, ?)')->execute(array_map(static fn (string $k): string => 'woocommerce.' . $k . '.' . $id, ['currency', 'customers', 'state']));

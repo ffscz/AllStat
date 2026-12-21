@@ -1967,13 +1967,33 @@ function allstat_linkedin_sync_post_reactions(PDO $pdo, array $connection, array
 }
 
 /**
+ * Kterému dni patří přehled Clarity za posledních 24 hodin: tomu, do kterého spadá jeho větší část. Druhá hodnota je
+ * vzdálenost stažení od konce toho dne v sekundách (0 = přehled pokrývá přesně celý den, čím víc, tím hůř).
+ *
+ * @return array{0: string, 1: int}
+ */
+function allstat_clarity_day(DateTimeImmutable $now): array
+{
+    $day = $now->modify('-12 hours')->setTime(0, 0);
+
+    return [$day->format('Y-m-d'), abs($day->modify('+1 day')->getTimestamp() - $now->getTimestamp())];
+}
+
+/** Zapamatuje si, jak přesně je den uložený, aby ho horší přehled nepřepsal. */
+function allstat_clarity_remember_day(PDO $pdo, int $connectionId, string $date, int $distance): void
+{
+    $pdo->prepare('INSERT INTO allstat_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
+        ->execute(['clarity.day.' . $connectionId, (string) json_encode(['date' => $date, 'distance' => $distance])]);
+}
+
+/**
  * Microsoft Clarity – API token (Bearer). The export API only returns a rolling aggregate of the
  * last 1-3 days (no per-day breakdown, no history, 10 req/day). So we pull a single 24h window and
  * stamp it on the sync day; the daily cron then accumulates a clean day-by-day series going forward
- * (consecutive 24h snapshots, so "Dnes" shows the latest snapshot and older days fill in).
+ * (24h snapshots; allstat_clarity_day() decides which day each one belongs to).
  * Historical days can never be fetched retroactively – use GA4 for traffic history.
  */
-function allstat_engine_clarity(PDO $pdo, array $config, array $connection, string $token, string $startDate, string $endDate, array $recipe): array
+function allstat_engine_clarity(PDO $pdo, array $config, array $connection, string $token, string $startDate, string $endDate, array $recipe, ?DateTimeImmutable $now = null): array
 {
     $base = rtrim((string) ($connection['api_base_url'] ?: 'https://www.clarity.ms/export-data/api'), '/');
     $headers = ['Authorization' => 'Bearer ' . $token, 'Accept' => 'application/json'];
@@ -1999,18 +2019,26 @@ function allstat_engine_clarity(PDO $pdo, array $config, array $connection, stri
         return $resp['json'] ?? [];
     };
 
-    $stmt = allstat_pm_statement($pdo);
     $domainId = (int) $connection['domain_id'];
     $sourceId = (int) $connection['source_id'];
     $connectionId = (int) $connection['id'];
-    $date = preg_match('/^\d{4}-\d{2}-\d{2}$/', $endDate) ? $endDate : (new DateTimeImmutable('today'))->format('Y-m-d');
+
+    // Den se řídí časem stažení, ne $endDate: přehled o půlnoci je celý včerejšek. Běh později v noci nebo dopoledne
+    // má z včerejška míň, proto přesnější uložený přehled nepřepíše a denní limit API nečerpá.
+    [$date, $distance] = allstat_clarity_day($now ?? new DateTimeImmutable('now'));
+    $saved = $pdo->prepare('SELECT setting_value FROM allstat_settings WHERE setting_key = ?');
+    $saved->execute(['clarity.day.' . $connectionId]);
+    $saved = json_decode((string) $saved->fetchColumn(), true) ?: [];
+    if (($saved['date'] ?? '') === $date && (int) ($saved['distance'] ?? PHP_INT_MAX) < $distance) {
+        return ['rows' => 0, 'summary' => sprintf('Clarity %s: den už je uložený přesněji, dnešní data se stáhnou od poledne', $date)];
+    }
 
     // 1) Volání bez dimenze vrací celý přehled: návštěvy, čas zapojení, scroll, frustrační signály (rage/dead
     //    clicks…) i rozpady (prohlížeč, zařízení, OS, země, nejnavštěvovanější stránky). Dřív se z něj brala
     //    jen Traffic a zbytek se zahazoval. Klíče navazují na CSV import (active_time, scroll_depth…).
-    $written = 0;
-    $put = static function (string $key, float $value, string $dimension = '') use ($stmt, $domainId, $sourceId, $connectionId, $date, &$written): void {
-        if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $key, $value, $dimension)) { $written++; }
+    $rows = [];
+    $put = static function (string $key, float $value, string $dimension = '') use (&$rows): void {
+        $rows[] = [$key, $value, $dimension];
     };
     $parsed = allstat_clarity_store_insights($fetch(null), $put);
     $sessions = $parsed['sessions'];
@@ -2026,13 +2054,33 @@ function allstat_engine_clarity(PDO $pdo, array $config, array $connection, stri
                     $name = $info[$apiDimension] ?? null;
                     $value = $info['totalSessionCount'] ?? null;
                     if (is_string($name) && $name !== '' && is_numeric($value)) {
-                        if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $localKey, (float) $value, $name)) { $written++; }
+                        $put($localKey, (float) $value, $name);
                     }
                 }
             }
         } catch (Throwable) {
             // dimension unsupported / quota reached – keep what we already stored.
         }
+    }
+
+    // 3) Uložit najednou. Rozpady se nahrazují celé: stránka nebo odkaz jen z dřívějšího přehledu téhož dne by v něm
+    //    jinak zůstaly, i když patří ke dni předchozímu.
+    $written = 0;
+    $pdo->beginTransaction();
+    try {
+        $clear = $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ? AND metric_key = ? AND dimension <> ''");
+        foreach (array_unique(array_column(array_filter($rows, static fn (array $r): bool => $r[2] !== ''), 0)) as $key) {
+            $clear->execute([$domainId, $connectionId, $date, $key]);
+        }
+        $stmt = allstat_pm_statement($pdo);
+        foreach ($rows as [$key, $value, $dimension]) {
+            if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $key, $value, $dimension)) { $written++; }
+        }
+        if ($written > 0) { allstat_clarity_remember_day($pdo, $connectionId, $date, $distance); }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        throw $e;
     }
 
     return ['rows' => $written, 'summary' => sprintf('Clarity %s: %s sessions, %s bot_sessions, %d metrik%s + rozpady (posledních 24 h, denně se akumuluje)', $date, $sessions ?? '0', $bots ?? '0', count($parsed['keys']),

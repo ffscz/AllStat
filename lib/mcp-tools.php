@@ -2358,7 +2358,7 @@ function allstat_mcp_tool_get_source_metrics(PDO $pdo, array $config, array $a):
             $data['has_data'] = (bool) $kpis['hasData'];
             $data['labels'] = $kpis['labels'] ?? [];
             $data['metrics'] = allstat_mcp_tool_metrics($kpis['metrics'] ?? [], ['expected_days' => $periodDays]);
-            $data['note'] = 'Clarity dává přes API jen posledních 24 hodin, AllStat je ukládá každý den. Den bez synchronizace proto chybí natrvalo (viz days_with_data). Frustrační signály (rage clicks, dead clicks…) jsou podíl relací, ve kterých nastaly; count je jejich počet.';
+            $data['note'] = 'Clarity dává přes API jen posledních 24 hodin, den bez synchronizace proto chybí natrvalo (viz days_with_data). AllStat je ukládá ke dni, do kterého spadá jejich větší část, celý den je tedy přesný jen při synchronizaci kolem půlnoci. Frustrační signály (rage clicks, dead clicks…) jsou podíl relací, ve kterých nastaly; count je jejich počet.';
             $breakdowns = [];
             foreach (allstat_get_clarity_breakdowns($pdo, $id, $cid, $start, $end, 10) as $key => $sec) {
                 $breakdowns[$key] = [

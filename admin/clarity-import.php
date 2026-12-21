@@ -145,6 +145,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    // Import má celý včerejšek přesně, dopolední synchronizace ho nesmí přepsat posledními 24 hodinami.
+    if ($parsed['date'] === (new DateTimeImmutable('yesterday'))->format('Y-m-d')) {
+        require_once __DIR__ . '/../lib/sync.php';
+        allstat_clarity_remember_day($pdo, $clarityConnId, $parsed['date'], 0);
+    }
+
     allstat_audit($pdo, (int) $user['id'], null, 'clarity_csv_imported', $parsed['date'] . ' sessions=' . $parsed['sessions']);
     allstat_flash('ok', t('Importováno z Clarity CSV: {date}, {sessions} návštěv, {bots} botů, {metrics} metrik + {rows} řádků rozpadů.', ['date' => $parsed['date'], 'sessions' => allstat_number($parsed['sessions']), 'bots' => allstat_number($parsed['bots']), 'metrics' => count($parsed['scalars']), 'rows' => $dimRows]));
     allstat_redirect($config, 'admin/clarity-import.php');
