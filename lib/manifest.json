@@ -1,5 +1,5 @@
 {
-    "version": "1.7.1",
+    "version": "1.7.2",
     "files": {
         "LICENSE": {
             "s": 35823,
@@ -22,8 +22,8 @@
             "h": "e69c09c26f86980de949084ad4557965da8eb4b03a8fa62397b15b3f19bfc420"
         },
         "admin/clarity-import.php": {
-            "s": 13208,
-            "h": "618761e6af02e4b797d7864fff0790c0cdb6ded62194e4475751da6cc8ddd554"
+            "s": 8951,
+            "h": "48804da9dca60c012ed0864a9c6fd26bae8823166a862363d1bc68de454f1ed1"
         },
         "admin/connection-sync.php": {
             "s": 5412,
@@ -350,8 +350,8 @@
             "h": "ac0a655709dd441627aa80ffd02b63c31a93eee067c3ae847d0b363c0265fc54"
         },
         "lang/en/sources.php": {
-            "s": 113363,
-            "h": "7592fe37d9d4ea84786bec002a551c09ed93cd334e1415818b67ca224898a8b2"
+            "s": 113561,
+            "h": "d436fe6fe20cca35587fa2ed9256fd78e7fbf0646f426c7a4d5c3bcbc5b55f0f"
         },
         "lang/en/woocommerce.php": {
             "s": 20941,
@@ -398,16 +398,16 @@
             "h": "943e5ae71c6f21afcae3e57e840fa542de9445c78c8e15ee3484ac19a20464e4"
         },
         "lang/sk/sources.php": {
-            "s": 113393,
-            "h": "25bbcdf065f30ffb5b66e3e477e984d31f459e64e0bf54630b19a9a262ea8e7e"
+            "s": 113587,
+            "h": "4bf9fccd90a1c9c0496fcfa2e03c87adef555c94b9a0eb30b6283d18b476df24"
         },
         "lang/sk/woocommerce.php": {
             "s": 21216,
             "h": "71684c38994f6f406b1dff13612beac156a533b1b78076af2b3c15c634f5aa61"
         },
         "lib/admin-repository.php": {
-            "s": 23553,
-            "h": "b022662f96f01f43dd01b7015aca94b269cf84a64043e476510327fcf9ec480f"
+            "s": 23663,
+            "h": "ec66d3bdd56de1ce21a0cfa426451c0ccb6d9ee1cc9b4d80e497d269d5914deb"
         },
         "lib/ads-overview.php": {
             "s": 8404,
@@ -432,6 +432,10 @@
         "lib/bing-wmt.php": {
             "s": 10955,
             "h": "e6a58131b68046f6abbbae143deb10ec17d01f30e287b7378db2822287798691"
+        },
+        "lib/clarity-csv.php": {
+            "s": 6991,
+            "h": "0b5a048933ab3415f86cb4b4a0cd8824f9e963d3ef092915bafeb56e35ce44b5"
         },
         "lib/crypto.php": {
             "s": 11989,
@@ -530,8 +534,8 @@
             "h": "fbcb826423c194bcea19bb46bf3507a73f527f0934dc64b9d9781bcbfd629ad1"
         },
         "lib/mcp-tools.php": {
-            "s": 196971,
-            "h": "1c6b7acaaf2ea158df22d406b25e31714cf83c4d72be9c0b6725e61d06ad515d"
+            "s": 197075,
+            "h": "4fd45e773554f530db9a7a93df363f2e410304b910e809698e508211c9e2fe61"
         },
         "lib/meta-connect.php": {
             "s": 12187,
@@ -590,8 +594,8 @@
             "h": "58943f1125add31f57894bbeceb591247dc76b585de6cee1fd19c3d545194567"
         },
         "lib/sync-engines.php": {
-            "s": 168073,
-            "h": "a56cf81bae9272ff2516ee17f3b55d6a48f18e29b35f8d5dcaf663cf3e4ca441"
+            "s": 170714,
+            "h": "500698fe973b58e92ebb791223bc112bfff4c2ab08b3bbf9ce4e5950440a67c4"
         },
         "lib/sync.php": {
             "s": 44124,
@@ -719,7 +723,7 @@
         },
         "lib/version.php": {
             "s": 542,
-            "h": "4df6d6756f62fd21a5b02a6ababe73b14054d611a7d5afea2343b2a8e4ba653e"
+            "h": "d15df092b38287c080e15fcabb6e600e892ef85fa3ce479a0d82ceb572725875"
         },
         "lib/woocommerce.php": {
             "s": 56905,

@@ -46,6 +46,19 @@ Je vždy pro nejnovější verzi a jde vytisknout nebo uložit jako PDF. Tento s
 po instalaci ze serveru smazat.
 
 
+Změny ve verzi 1.7.2
+--------------------
+ * Microsoft Clarity: data se ukládají ke správnému dni. Clarity dává přes API jen
+   posledních 24 hodin, dosud se zapsaly pod den stažení, takže noční cron uložil celý
+   včerejšek pod nový den. Teď patří dni, do kterého spadá jejich větší část, a přesnější
+   uložený den už pozdější stažení nepřepíše. Nejpřesnější je cron těsně po půlnoci.
+ * Clarity, starší dny: dny uložené před aktualizací zůstanou posunuté. Opravíte je
+   importem jednodenních exportů CSV (Zdroje dat, Microsoft Clarity, Import CSV).
+ * Clarity, import CSV: nově bere i unikátní uživatele, celkový čas a frustrační signály.
+   Zařízení, operační systémy a země, které export nemá, už u dne nesmaže.
+ * Clarity, vyčištění starých dat už nemaže platné metriky z API (zařízení, země,
+   frustrační signály a další).
+
 Změny ve verzi 1.7.1
 --------------------
  * Nové: zdroj WooCommerce. Objednávky a tržby přímo z e-shopu, typická objednávka
