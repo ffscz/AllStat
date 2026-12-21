@@ -46,6 +46,25 @@ Je vždy pro nejnovější verzi a jde vytisknout nebo uložit jako PDF. Tento s
 po instalaci ze serveru smazat.
 
 
+Změny ve verzi 1.7.4
+--------------------
+ * Uložená čísla už nejde přepsat nulou. Služby drží historii jen omezenou dobu a za starší dny
+   vracejí nuly nebo nic, jindy přestane chodit jen jedna metrika (třeba tržby, na které účet
+   ztratil právo). Kromě dneška se proto žádné uložené číslo nulou nepřepíše a jeho rozpad podle
+   kampaní, zemí nebo zdrojů se nesmaže. Platí pro všechny zdroje. Na nulu klesne jen ojedinělá
+   oprava, například odebraná konverze. Zachované dny ukáže záznam synchronizace.
+ * LinkedIn: historie se stahuje jen 12 měsíců zpět, víc LinkedIn nedává. Dřív stažení historie
+   starší dny vynulovalo.
+ * Instagram: dosah a noví sledující jsou u stejného dne jako v Business Suite. Verze 1.5.4 až
+   1.7.3 je ukládaly o den dřív, součty za měsíc byly správně. Uložený dosah se při první
+   synchronizaci po aktualizaci sám stáhne znovu. Noví sledující starší než 28 dní zůstanou
+   o den dřív, Meta je zpětně nedává.
+ * Google Analytics: když účet Google nemá právo na tržby, řekne to výsledek synchronizace.
+ * WooCommerce a Leadhub: prázdná odpověď nesmaže uložené objednávky ani statistiky kampaní.
+ * Příspěvky: chybějící počet lajků, komentářů nebo sdílení nevynuluje uložená čísla.
+ * Dvě stahování stejného napojení najednou si nepřekážejí, druhé počká, až první skončí.
+
+
 Změny ve verzi 1.7.3
 --------------------
  * Bezpečnost přihlášení: přihlášení platí jen v instalaci, ve které vzniklo. Na hostingu,
