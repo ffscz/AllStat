@@ -62,7 +62,7 @@ if ($mode === 'backfill') {
 
     // Chunked: one month per call, driven by frontend loop.
     $chunkStart = (string) ($_POST['chunk_start'] ?? '');
-    $minStart = allstat_backfill_start_date();
+    $minStart = allstat_backfill_start_date($recipe['history_months'] ?? null);
     if ($chunkStart === '' || $chunkStart < $minStart) {
         $chunkStart = $minStart;
     }
@@ -80,7 +80,7 @@ if ($mode === 'backfill') {
         'chunk' => ['start' => $chunk['start'], 'end' => $chunk['end']],
         'next_chunk_start' => $result['ok'] ? $chunk['next'] : null,
         'done' => $chunk['next'] === null,
-        'backfill_start' => allstat_backfill_start_date(),
+        'backfill_start' => $minStart,
         'stats' => $result['stats'],
     ], JSON_UNESCAPED_UNICODE);
     exit;

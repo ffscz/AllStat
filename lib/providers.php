@@ -2,6 +2,8 @@
 
 /** Verze LinkedIn Marketing API (hlavička LinkedIn-Version, formát YYYYMM). 202606 platí do 15. 6. 2027. Používá sync i test napojení. */
 const ALLSTAT_LINKEDIN_VERSION = '202606';
+/** Kolik měsíců zpět LinkedIn vrací denní čísla (organizationalEntityShareStatistics). */
+const ALLSTAT_LINKEDIN_HISTORY_MONTHS = 12;
 
 function allstat_default_providers(): array
 {

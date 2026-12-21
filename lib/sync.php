@@ -9,12 +9,12 @@ const ALLSTAT_BACKFILL_MONTHS = 16;
 const ALLSTAT_INCREMENTAL_DAYS = 7;
 
 /**
- * Rolling backfill start date = yesterday minus N months.
+ * Rolling backfill start date = yesterday minus N months ('history_months' in the recipe for providers with a shorter history).
  */
-function allstat_backfill_start_date(): string
+function allstat_backfill_start_date(?int $months = null): string
 {
     return (new DateTimeImmutable('yesterday'))
-        ->modify('-' . ALLSTAT_BACKFILL_MONTHS . ' months')
+        ->modify('-' . ($months ?? ALLSTAT_BACKFILL_MONTHS) . ' months')
         ->format('Y-m-d');
 }
 

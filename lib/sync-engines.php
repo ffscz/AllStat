@@ -139,6 +139,7 @@ function allstat_sync_recipe(string $providerKey): ?array
         ],
         'linkedin_company' => [
             'engine' => 'linkedin',
+            'history_months' => ALLSTAT_LINKEDIN_HISTORY_MONTHS,
             'metrics' => ['impressionCount' => 'impressions', 'clickCount' => 'clicks', 'likeCount' => 'likes', 'shareCount' => 'shares', 'commentCount' => 'comments', 'engagement' => 'engagement_rate'],
         ],
         'clarity' => [
@@ -1436,6 +1437,28 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
 
 
 /**
+ * LinkedIn dává denní čísla jen za posledních 12 měsíců: starší dny vrací jako nuly a nejstarší dny v okně neúplné
+ * (ověřeno 21. 12. 2026, neúplných bylo asi 11 měsíců a víc zpět). Den mimo okno se proto nezapisuje vůbec a den starší
+ * než 10 měsíců jen tehdy, když ještě uložený není. Jinak by stažení historie přepsalo správná čísla.
+ *
+ * @return Closure(string $date, string $metricKey): bool
+ */
+function allstat_linkedin_writable(PDO $pdo, int $connectionId, string $startDate): Closure
+{
+    $oldest = (new DateTimeImmutable('today'))->modify('-' . ALLSTAT_LINKEDIN_HISTORY_MONTHS . ' months')->format('Y-m-d');
+    $settled = (new DateTimeImmutable('today'))->modify('-10 months')->format('Y-m-d');
+    $saved = [];
+    if ($startDate <= $settled) {
+        $rows = $pdo->prepare("SELECT metric_date, metric_key FROM provider_metrics_daily
+            WHERE connection_id = ? AND dimension = '' AND metric_date BETWEEN ? AND ?");
+        $rows->execute([$connectionId, $oldest, $settled]);
+        foreach ($rows->fetchAll(PDO::FETCH_NUM) as [$date, $key]) { $saved[$date . '|' . $key] = true; }
+    }
+
+    return static fn (string $date, string $key): bool => $date >= $oldest && ($date >= $settled || !isset($saved[$date . '|' . $key]));
+}
+
+/**
  * LinkedIn organizationalEntityShareStatistics with daily time granularity.
  */
 function allstat_engine_linkedin(PDO $pdo, array $config, array $connection, string $token, string $startDate, string $endDate, array $recipe): array
@@ -1479,13 +1502,14 @@ function allstat_engine_linkedin(PDO $pdo, array $config, array $connection, str
     $sourceId = (int) $connection['source_id'];
     $connectionId = (int) $connection['id'];
     $written = 0;
+    $writable = allstat_linkedin_writable($pdo, $connectionId, $startDate);
     foreach ($resp['json']['elements'] ?? [] as $el) {
         $startTs = (int) ($el['timeRange']['start'] ?? 0);
         if ($startTs <= 0) { continue; }
         $date = (new DateTimeImmutable('@' . (int) ($startTs / 1000)))->format('Y-m-d');
         $stats = $el['totalShareStatistics'] ?? [];
         foreach ($metrics as $apiKey => $localKey) {
-            if (isset($stats[$apiKey]) && is_numeric($stats[$apiKey])) {
+            if (isset($stats[$apiKey]) && is_numeric($stats[$apiKey]) && $writable($date, $localKey)) {
                 if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $localKey, (float) $stats[$apiKey])) { $written++; }
             }
         }
@@ -1494,14 +1518,14 @@ function allstat_engine_linkedin(PDO $pdo, array $config, array $connection, str
     // Návštěvy firemní stránky (Fáze C) – denní page_views z organizationPageStatistics (per-období,
     // jde i do historie přes backfill; best-effort, nesmí shodit sync).
     try {
-        $written += allstat_linkedin_sync_page_views($pdo, $connection, $token, $urn, $startMs, $endMs, $stmt);
+        $written += allstat_linkedin_sync_page_views($pdo, $connection, $token, $urn, $startMs, $endMs, $stmt, $writable);
     } catch (Throwable $e) {
         error_log('AllStat LinkedIn page views: ' . $e->getMessage());
     }
 
     // Denní přírůstky sledujících (per-období, jde i do historie přes backfill; best-effort).
     try {
-        $written += allstat_linkedin_sync_follower_gains($pdo, $connection, $token, $urn, $startMs, $endMs, $stmt);
+        $written += allstat_linkedin_sync_follower_gains($pdo, $connection, $token, $urn, $startMs, $endMs, $stmt, $writable);
     } catch (Throwable $e) {
         error_log('AllStat LinkedIn follower gains: ' . $e->getMessage());
     }
@@ -1796,7 +1820,7 @@ function allstat_linkedin_sync_visitor_demographics(PDO $pdo, array $connection,
  * Per-období → volá se v každém okně (backfill i inkrement), takže historie naroste i zpětně, na rozdíl od
  * snapshotu followers_total. Best-effort. Vrací počet zapsaných dní.
  */
-function allstat_linkedin_sync_follower_gains(PDO $pdo, array $connection, string $token, string $orgUrn, int $startMs, int $endMs, PDOStatement $stmt): int
+function allstat_linkedin_sync_follower_gains(PDO $pdo, array $connection, string $token, string $orgUrn, int $startMs, int $endMs, PDOStatement $stmt, Closure $writable): int
 {
     $headers = [
         'Authorization' => 'Bearer ' . $token,
@@ -1819,13 +1843,13 @@ function allstat_linkedin_sync_follower_gains(PDO $pdo, array $connection, strin
         if ($startTs <= 0) { continue; }
         $date = (new DateTimeImmutable('@' . (int) ($startTs / 1000)))->format('Y-m-d');
         $gain = (int) ($el['followerGains']['organicFollowerGain'] ?? 0) + (int) ($el['followerGains']['paidFollowerGain'] ?? 0);
-        if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, 'new_follows', (float) $gain)) { $n++; }
+        if ($writable($date, 'new_follows') && allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, 'new_follows', (float) $gain)) { $n++; }
     }
 
     return $n;
 }
 
-function allstat_linkedin_sync_page_views(PDO $pdo, array $connection, string $token, string $orgUrn, int $startMs, int $endMs, PDOStatement $stmt): int
+function allstat_linkedin_sync_page_views(PDO $pdo, array $connection, string $token, string $orgUrn, int $startMs, int $endMs, PDOStatement $stmt, Closure $writable): int
 {
     $headers = [
         'Authorization' => 'Bearer ' . $token,
@@ -1848,7 +1872,7 @@ function allstat_linkedin_sync_page_views(PDO $pdo, array $connection, string $t
         if ($startTs <= 0) { continue; }
         $date = (new DateTimeImmutable('@' . (int) ($startTs / 1000)))->format('Y-m-d');
         $all = (int) ($el['totalPageStatistics']['views']['allPageViews']['pageViews'] ?? 0);
-        if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, 'page_views', (float) $all)) { $n++; }
+        if ($writable($date, 'page_views') && allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, 'page_views', (float) $all)) { $n++; }
     }
     return $n;
 }
@@ -1954,14 +1978,16 @@ function allstat_linkedin_sync_posts(PDO $pdo, array $config, array $connection,
     try { $stats = allstat_linkedin_post_stats($orgUrn, array_keys($posts), $headers); }
     catch (Throwable $e) { error_log('AllStat LinkedIn post stats: ' . $e->getMessage()); }
 
-    $stmt = $pdo->prepare("INSERT INTO social_posts
+    // Příspěvek, ke kterému statistika nepřišla (chyba, vyčerpaný limit), si nechá uložená čísla.
+    $insert = "INSERT INTO social_posts
         (domain_id, connection_id, metric_date, published_at, network, post_type, post_format, post_id, message, permalink,
          reactions, comments, shares, impressions, post_clicks, reach, engagement, updated_at)
         VALUES (?, ?, ?, ?, 'linkedin', 'post', ?, ?, ?, ?,  ?, ?, ?, ?, ?, ?, ?, NOW())
         ON DUPLICATE KEY UPDATE metric_date=VALUES(metric_date), published_at=VALUES(published_at), post_format=VALUES(post_format),
-          message=VALUES(message), permalink=VALUES(permalink), reactions=VALUES(reactions), comments=VALUES(comments),
-          shares=VALUES(shares), impressions=VALUES(impressions), post_clicks=VALUES(post_clicks), reach=VALUES(reach),
-          engagement=VALUES(engagement), updated_at=NOW()");
+          message=VALUES(message), permalink=VALUES(permalink), updated_at=NOW()";
+    $keepStats = $pdo->prepare($insert);
+    $withStats = $pdo->prepare($insert . ', reactions=VALUES(reactions), comments=VALUES(comments), shares=VALUES(shares),
+          impressions=VALUES(impressions), post_clicks=VALUES(post_clicks), reach=VALUES(reach), engagement=VALUES(engagement)');
     $domainId = (int) $connection['domain_id'];
     $connectionId = (int) $connection['id'];
     $n = 0;
@@ -1971,7 +1997,7 @@ function allstat_linkedin_sync_posts(PDO $pdo, array $config, array $connection,
         $s = $stats[$pid] ?? [];
         $rea = (int) ($s['likeCount'] ?? 0); $com = (int) ($s['commentCount'] ?? 0); $sha = (int) ($s['shareCount'] ?? 0);
         $permalink = 'https://www.linkedin.com/feed/update/' . rawurlencode($pid) . '/';
-        $stmt->execute([
+        (isset($stats[$pid]) ? $withStats : $keepStats)->execute([
             $domainId, $connectionId, $dt->format('Y-m-d'), $dt->format('Y-m-d H:i:s'),
             $p['format'], mb_substr($pid, 0, 150), mb_substr($p['text'], 0, 500), mb_substr($permalink, 0, 400),
             $rea, $com, $sha, (int) ($s['impressionCount'] ?? 0), (int) ($s['clickCount'] ?? 0),
