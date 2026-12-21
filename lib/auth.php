@@ -52,11 +52,12 @@ function allstat_session_start(array $config): void
 /**
  * Klíč v session, pod kterým má stav přihlášení jen tahle instalace. Na sdíleném hostingu ukládají session do téže
  * složky i jiné aplikace a další instalace AllStatu, takže jejich session jde předložit pod cookie AllStatu. Číslo
- * účtu přitom platí jen v databázi, ze které pochází, proto je klíč odvozený z ní.
+ * účtu přitom platí jen v databázi, ze které pochází, proto je klíč odvozený z ní. Nastavuje ho allstat_session_start();
+ * bez něj (null) není nikdo přihlášený.
  */
-function allstat_auth_key(?array $config = null): string
+function allstat_auth_key(?array $config = null): ?string
 {
-    static $key = 'allstat_auth';
+    static $key = null;
 
     if ($config !== null) {
         $db = $config['db'] ?? [];
@@ -74,21 +75,29 @@ function allstat_auth_key(?array $config = null): string
  */
 function allstat_auth_state(): array
 {
-    $state = $_SESSION[allstat_auth_key()] ?? null;
+    $key = allstat_auth_key();
+    $state = $key !== null ? ($_SESSION[$key] ?? null) : null;
 
     return is_array($state) ? $state : [];
 }
 
 function allstat_auth_update(array $values): void
 {
-    $_SESSION[allstat_auth_key()] = $values + allstat_auth_state();
+    $key = allstat_auth_key() ?? throw new LogicException('Stav přihlášení jde uložit až po allstat_session_start().');
+    $_SESSION[$key] = $values + allstat_auth_state();
 }
 
-/** Nové přihlášení: nic nezůstane z dřívějšího účtu na stejném prohlížeči ani z verzí, které stav ukládaly přímo do session. */
+/**
+ * Nové přihlášení: nové id a prázdná session. Nezůstane nic po dřívějším účtu na stejném prohlížeči, po starší verzi ani
+ * po tom, kdo by session podstrčil (třeba rozdělané nastavení 2FA se známým tajemstvím). Přežijí jen zprávy: po
+ * aktualizaci se může přihlášení vyžádat znovu a její výsledek se má ukázat.
+ */
 function allstat_auth_reset(): void
 {
-    unset($_SESSION[allstat_auth_key()], $_SESSION['user_id'], $_SESSION['session_epoch'], $_SESSION['session_started_at'], $_SESSION['user_authed_at'],
-        $_SESSION['totp_verified'], $_SESSION['totp_action_verified_at'], $_SESSION['totp_login_at'], $_SESSION['mcp_pw_confirmed_at']);
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_regenerate_id(true);
+    }
+    $_SESSION = ['user_last_seen' => time()] + array_intersect_key($_SESSION, ['flashes' => true]);
 }
 
 /**
@@ -459,7 +468,6 @@ function allstat_login(PDO $pdo, array $config, string $email, string $password)
         return ['ok' => false, 'message' => t('E-mail nebo heslo nesedí.')];
     }
 
-    session_regenerate_id(true);
     allstat_auth_reset();
     allstat_auth_update(['user_id' => (int) $user['id'], 'user_authed_at' => time(), 'totp_verified' => empty($user['totp_secret_enc']), 'totp_action_verified_at' => 0, 'totp_login_at' => 0]);
     allstat_session_bind($user);

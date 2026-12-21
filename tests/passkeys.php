@@ -326,12 +326,13 @@ try {
     $pdo->exec("UPDATE allstat_users SET is_active = 1 WHERE id = $bertId");
 
     echo "Dokončení přihlášení\n";
-    $_SESSION = ['current_domain_id' => 9];
+    allstat_auth_key(['db' => ['host' => 'localhost', 'port' => 3306, 'database' => 'passkeys']]);
+    $_SESSION = ['current_domain_id' => 9, 'flashes' => [['type' => 'ok', 'message' => 'Aktualizováno']]];
     allstat_auth_update(['user_id' => $bertId, 'totp_verified' => false, 'mcp_pw_confirmed_at' => time()]);
     $anna = allstat_get_user($pdo, $annaId);
     check(allstat_passkey_complete_login($pdo, $anna, 1) === false && allstat_auth_state()['user_id'] === $annaId && allstat_auth_state()['totp_verified'] === true
-        && allstat_auth_state()['user_authed_at'] === 0 && !isset(allstat_auth_state()['mcp_pw_confirmed_at']) && !isset($_SESSION['current_domain_id']),
-        'režim „passkey stačí“: plné přihlášení, session bez zbytků po dřívějším přihlášení, heslo se nepočítá za čerstvé');
+        && allstat_auth_state()['user_authed_at'] === 0 && !isset(allstat_auth_state()['mcp_pw_confirmed_at']) && !isset($_SESSION['current_domain_id']) && isset($_SESSION['flashes']),
+        'režim „passkey stačí“: plné přihlášení, ze session zbudou jen zprávy, heslo se nepočítá za čerstvé');
     allstat_passkey_set_requires_totp($pdo, $annaId, true);
     $anna = allstat_get_user($pdo, $annaId);
     check(allstat_passkey_complete_login($pdo, $anna, 1) === true && allstat_auth_state()['totp_verified'] === false, 'režim „passkey a kód z aplikace“: session čeká na kód');

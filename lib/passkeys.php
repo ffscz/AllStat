@@ -513,11 +513,7 @@ function allstat_passkey_complete_login(PDO $pdo, array $user, int $passkeyId): 
     $userId = (int) $user['id'];
     $requiresTotp = (int) ($user['passkey_requires_totp'] ?? 0) === 1 && allstat_user_has_totp($user);
 
-    $_SESSION = [];
-    if (session_status() === PHP_SESSION_ACTIVE) {
-        session_regenerate_id(true);
-    }
-    $_SESSION['user_last_seen'] = time();
+    allstat_auth_reset();
     allstat_auth_update(['user_id' => $userId, 'user_authed_at' => 0, 'totp_verified' => !$requiresTotp, 'totp_action_verified_at' => 0, 'totp_login_at' => 0]);
     allstat_session_bind($user);
 

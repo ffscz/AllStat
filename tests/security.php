@@ -82,15 +82,24 @@ try {
     // Go, Komplan nebo druhá instalace AllStatu na stejném hostingu ukládají session do téže složky, takže jejich
     // session jde předložit AllStatu pod jeho cookie (a naopak).
     echo "Přihlášení z jiné aplikace\n";
+    $installs = [['db' => ['host' => 'localhost', 'port' => 3306, 'database' => 'prvni']], ['db' => ['host' => 'localhost', 'port' => 3306, 'database' => 'druha']]];
     $foreign = ['user_id' => $adminId, 'user_authed_at' => time(), 'totp_verified' => true];
+    $legacy = $foreign + ['session_epoch' => 0, 'session_started_at' => time(), 'totp_action_verified_at' => time(), 'totp_login_at' => time(), 'mcp_pw_confirmed_at' => time()];
+    $_SESSION = $foreign;
+    check(allstat_auth_key() === null && allstat_auth_state() === [] && allstat_current_user($pdo) === null, 'bez klíče instalace není nikdo přihlášený');
+    // V CLI po výpisu session nezačne (proto @), klíč instalace se ale nastaví ještě před ní.
+    @allstat_session_start($installs[1]);
+    $secondKey = allstat_auth_key();
+    @allstat_session_start($installs[0]);
+    check(is_string($secondKey) && is_string(allstat_auth_key()) && allstat_auth_key() !== $secondKey, 'spuštění session nastaví klíč podle databáze instalace');
     $_SESSION = $foreign;
     check(allstat_current_user($pdo) === null && !allstat_is_authenticated($pdo), 'session jiné aplikace s číslem správce nepřihlásí');
-    $_SESSION = $foreign + ['session_epoch' => 0, 'session_started_at' => time()];
+    $_SESSION = $legacy;
     check(allstat_current_user($pdo) === null, 'ani session starší nebo jiné instalace AllStatu se stejnou epochou');
     $_SESSION = [];
     @allstat_login($pdo, $config, 'b@example.com', 'Heslo-pro-test-456');
     check((int) (allstat_current_user($pdo)['id'] ?? 0) === $otherId, 'přihlášení heslem funguje');
-    check(!array_intersect_key($_SESSION, $foreign), 'AllStat neukládá klíče, podle kterých poznávají přihlášení ostatní aplikace');
+    check(!array_intersect_key($_SESSION, $legacy), 'AllStat neukládá klíče, podle kterých poznávají přihlášení ostatní aplikace');
     $_SESSION = $foreign + $_SESSION;
     check((int) (allstat_current_user($pdo)['id'] ?? 0) === $otherId, 'kdo se s touž session přihlásí jinde jako správce, zůstane v AllStatu sám sebou');
     $pdo->exec("UPDATE allstat_users SET totp_secret_enc = 'x' WHERE id = $otherId");
@@ -99,12 +108,11 @@ try {
     $_SESSION = $foreign + $_SESSION;
     check(allstat_current_user($pdo) !== null && !allstat_is_authenticated($pdo), 'druhý faktor splněný v jiné aplikaci neplatí');
     $pdo->exec("UPDATE allstat_users SET totp_secret_enc = NULL WHERE id = $otherId");
-    $_SESSION = $foreign + ['flashes' => [['type' => 'ok', 'message' => 'Aktualizováno']]];
+    $_SESSION = $legacy + ['totp_setup_secret' => 'PODSTRCENE', 'csrf' => 'znamy', 'flashes' => [['type' => 'ok', 'message' => 'Aktualizováno']]];
     @allstat_login($pdo, $config, 'b@example.com', 'Heslo-pro-test-456');
-    check(!array_intersect_key($_SESSION, $foreign) && isset($_SESSION['flashes']), 'přihlášení odstraní zbytky po starší verzi a nechá zprávy');
+    check(!array_intersect_key($_SESSION, $legacy + ['totp_setup_secret' => 1, 'csrf' => 1]) && isset($_SESSION['flashes']), 'přihlášení nechá ze session jen zprávy, ne zbytky po starší verzi ani podstrčené nastavení 2FA');
 
     // Druhá instalace AllStatu má v téže session vlastní stav, čísla účtů se nepletou.
-    $installs = [['db' => ['host' => 'localhost', 'port' => 3306, 'database' => 'prvni']], ['db' => ['host' => 'localhost', 'port' => 3306, 'database' => 'druha']]];
     $_SESSION = [];
     allstat_auth_key($installs[0]);
     @allstat_login($pdo, $config, 'a@example.com', 'Heslo-pro-test-123');
