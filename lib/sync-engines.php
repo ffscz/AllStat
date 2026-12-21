@@ -121,11 +121,21 @@ function allstat_sync_recipe(string $providerKey): ?array
             'engine' => 'meta_graph',
             'object' => 'ads',
             'metrics' => ['impressions' => 'impressions', 'clicks' => 'clicks', 'spend' => 'spend', 'reach' => 'reach'],
-            // Conversions + value are nested in the Marketing API `actions`/`action_values` arrays.
-            // We sum the values whose action_type is a conversion (for count) / a purchase (for revenue),
-            // so the dashboard can derive ROAS = value/spend and CPA = spend/conversions.
-            'conversion_actions' => ['purchase', 'lead', 'complete_registration', 'submit_application', 'subscribe', 'start_trial', 'offsite_conversion.fb_pixel_purchase', 'offsite_conversion.fb_pixel_lead', 'onsite_conversion.purchase', 'onsite_conversion.lead_grouped'],
-            'value_actions' => ['purchase', 'omni_purchase', 'offsite_conversion.fb_pixel_purchase', 'onsite_conversion.purchase'],
+            // Konverze a jejich hodnota jsou v polích `actions` a `action_values`. Meta tam jednu událost uvádí
+            // pod víc typy: souhrnným (omni_purchase, lead) a zároveň podle místa (pixel, Facebook). Proto se u každé
+            // události bere první souhrnný typ, který v odpovědi je, a součet dílčích typů jen tehdy, když souhrn chybí.
+            // událost => [souhrnné typy podle přednosti, dílčí typy, které se nepřekrývají]
+            'conversion_actions' => [
+                'purchase' => [['omni_purchase', 'purchase'], ['offsite_conversion.fb_pixel_purchase', 'onsite_conversion.purchase']],
+                'lead' => [['lead'], ['offsite_conversion.fb_pixel_lead', 'onsite_conversion.lead_grouped']],
+                'complete_registration' => [['omni_complete_registration', 'complete_registration'], ['offsite_conversion.fb_pixel_complete_registration']],
+                'submit_application' => [['submit_application_total', 'submit_application'], []],
+                'subscribe' => [['subscribe_total', 'subscribe'], []],
+                'start_trial' => [['start_trial_total', 'start_trial'], []],
+            ],
+            'value_actions' => [
+                'purchase' => [['omni_purchase', 'purchase'], ['offsite_conversion.fb_pixel_purchase', 'onsite_conversion.purchase']],
+            ],
         ],
         'linkedin_company' => [
             'engine' => 'linkedin',
@@ -202,12 +212,17 @@ function allstat_sync_recipe(string $providerKey): ?array
     };
 }
 
-function allstat_pm_statement(PDO $pdo): PDOStatement
+/**
+ * Zápis do provider_metrics_daily. $add = true hodnoty stejného klíče sčítá: patří k rozpadům podle textu (kampaň,
+ * dotaz, stránka), kde databáze bere jako stejné i názvy lišící se diakritikou, velikostí písmen nebo až za 120. znakem.
+ * Jen po smazání toho, co se nahrazuje, jinak by se čísla s každou synchronizací zvětšovala.
+ */
+function allstat_pm_statement(PDO $pdo, bool $add = false): PDOStatement
 {
     return $pdo->prepare('
         INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, dimension, metric_value)
         VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE metric_value = VALUES(metric_value)
+        ON DUPLICATE KEY UPDATE metric_value = ' . ($add ? 'metric_value + ' : '') . 'VALUES(metric_value)
     ');
 }
 
@@ -315,28 +330,38 @@ function allstat_meta_batch_get(string $base, string $token, array $ids, string 
 }
 
 /**
- * Sum a Meta insights `actions` / `action_values` array down to (conversions, conversion_value):
- * conversions = Σ values whose action_type is a configured conversion, value = Σ purchase-type values.
- * The arrays look like [['action_type' => 'purchase', 'value' => '3'], ...]; missing/garbage is ignored.
+ * Konverze a jejich hodnota z polí `actions` / `action_values` ([['action_type' => 'purchase', 'value' => '3'], ...]).
+ * $conversionEvents a $valueEvents viz recept meta_ads: každá událost se započítá jednou, i když ji Meta uvádí pod
+ * několika typy. Chybějící nebo nečitelné hodnoty se přeskočí.
  */
-function allstat_meta_parse_actions(array $row, array $conversionTypes, array $valueTypes): array
+function allstat_meta_parse_actions(array $row, array $conversionEvents, array $valueEvents): array
 {
-    $conversions = 0.0;
-    $value = 0.0;
-    foreach (($row['actions'] ?? []) as $action) {
-        if (in_array($action['action_type'] ?? '', $conversionTypes, true) && is_numeric($action['value'] ?? null)) {
-            $conversions += (float) $action['value'];
+    $sum = static function (mixed $actions, array $events): float {
+        $byType = [];
+        foreach (is_array($actions) ? $actions : [] as $action) {
+            if (is_array($action) && is_numeric($action['value'] ?? null)) {
+                $byType[(string) ($action['action_type'] ?? '')] = (float) $action['value'];
+            }
         }
-    }
-    foreach (($row['action_values'] ?? []) as $action) {
-        if (in_array($action['action_type'] ?? '', $valueTypes, true) && is_numeric($action['value'] ?? null)) {
-            $value += (float) $action['value'];
+        $total = 0.0;
+        foreach ($events as [$totals, $parts]) {
+            foreach ($totals as $type) {
+                if (isset($byType[$type])) {
+                    $total += $byType[$type];
+                    continue 2;
+                }
+            }
+            $total += array_sum(array_intersect_key($byType, array_flip($parts)));
         }
-    }
+
+        return $total;
+    };
+    $conversions = $sum($row['actions'] ?? null, $conversionEvents);
+    $value = $sum($row['action_values'] ?? null, $valueEvents);
     // Awareness/traffic actions – always extracted (the useful metrics for accounts with no conversions:
     // link clicks, landing-page views, video views, post engagement). Stored as their own metric keys.
     $aware = ['link_click' => 0.0, 'landing_page_view' => 0.0, 'video_view' => 0.0, 'post_engagement' => 0.0];
-    foreach (($row['actions'] ?? []) as $action) {
+    foreach (is_array($row['actions'] ?? null) ? $row['actions'] : [] as $action) {
         $t = (string) ($action['action_type'] ?? '');
         if (array_key_exists($t, $aware) && is_numeric($action['value'] ?? null)) {
             $aware[$t] = (float) $action['value'];
@@ -363,6 +388,73 @@ function allstat_meta_sum_action_field($field): float
     }
 
     return $sum;
+}
+
+/**
+ * Projde všechny stránky insights a každý řádek předá $row. Bez `limit` vrací Meta 25 řádků na stránku, měsíc po dnech
+ * by tedy přišel o konec. Chybový stav, nečitelná odpověď i odpověď delší než 100 stránek jsou výjimka: oříznutá data
+ * by vypadala jako skutečná. Vrací poslední odpověď (nese vytížení limitu API).
+ */
+function allstat_meta_insights_each(PDO $pdo, int $connectionId, string $base, string $url, callable $row): array
+{
+    for ($page = 1; ; $page++) {
+        $resp = allstat_http_request('GET', $url, ['Accept' => 'application/json'], null, 60);
+        $url = $resp['status'] === 200 ? allstat_meta_paging_next($resp, $base) : '';
+        if ($resp['status'] !== 200 || $url !== '') {
+            allstat_meta_guard($pdo, $connectionId, $resp);
+        }
+        if ($resp['status'] !== 200) {
+            throw new RuntimeException('Meta Ads API HTTP ' . $resp['status'] . ': ' . (substr((string) $resp['body'], 0, 180) ?: allstat_http_transport_detail($resp)));
+        }
+        foreach ($resp['json']['data'] ?? [] as $data) {
+            $row($data);
+        }
+        if ($url === '') { return $resp; }
+        if ($page >= 100) {
+            throw new RuntimeException('Meta Ads: odpověď má víc než 100 stránek, zkrať období.');
+        }
+    }
+}
+
+/**
+ * Uloží rozpad reklam $days[den][název][klíč metriky] = hodnota místo toho, co je za tyhle dny uložené. Kampaně, sestavy
+ * a reklamy se stejným názvem se sčítají. $keys = všechny klíče rozpadu, $checkKey = klíč se zobrazeními.
+ *
+ * Celý den se smaže, jen když rozpad dá dohromady aspoň zobrazení celého účtu ($account[den]). Když je menší, něco
+ * v odpovědi chybí (dokumentace Mety neříká, jestli vrací i archivované a smazané reklamy), takže se nahradí jen
+ * názvy, které přišly, a zbytek uloženého dne zůstane.
+ */
+function allstat_ads_breakdown_store(PDO $pdo, array $connection, array $days, array $keys, string $checkKey, array $account): int
+{
+    $scope = [(int) $connection['domain_id'], (int) $connection['id']];
+    $in = static fn (array $values): string => implode(',', array_fill(0, count($values), '?'));
+    $delete = 'DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ? AND metric_key IN (' . $in($keys) . ')';
+    $stmt = allstat_pm_statement($pdo, true);
+    $written = 0;
+    $pdo->beginTransaction();
+    try {
+        foreach ($days as $date => $names) {
+            $params = [...$scope, (string) $date, ...$keys];
+            if (isset($account[$date]) && array_sum(array_column($names, $checkKey)) >= $account[$date]) {
+                $pdo->prepare($delete . " AND dimension <> ''")->execute($params);
+            } else {
+                foreach (array_chunk(array_map(static fn ($name): string => mb_substr((string) $name, 0, 120), array_keys($names)), 500) as $chunk) {
+                    $pdo->prepare($delete . ' AND dimension IN (' . $in($chunk) . ')')->execute([...$params, ...$chunk]);
+                }
+            }
+            foreach ($names as $name => $values) {
+                foreach ($values as $key => $value) {
+                    if (allstat_pm_put($stmt, $scope[0], (int) $connection['source_id'], $scope[1], (string) $date, (string) $key, (float) $value, (string) $name)) { $written++; }
+                }
+            }
+        }
+        $pdo->commit();
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        throw $e;
+    }
+
+    return $written;
 }
 
 /**
@@ -480,14 +572,14 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
         $fields = array_keys($metrics);
         if ($wantActions) { $fields[] = 'actions'; $fields[] = 'action_values'; }
         $url = $base . '/' . rawurlencode($id) . '/insights?level=account&time_increment=1&fields=' . implode(',', $fields)
-            . '&time_range=' . $timeRange . $attrParam . '&access_token=' . urlencode($token);
-        $resp = allstat_http_request('GET', $url, ['Accept' => 'application/json'], null, 60);
+            . '&time_range=' . $timeRange . $attrParam . '&limit=500&access_token=' . urlencode($token);
+        $accountRows = [];
+        $resp = allstat_meta_insights_each($pdo, $connectionId, $base, $url, static function (array $row) use (&$accountRows): void { $accountRows[] = $row; });
         allstat_meta_guard($pdo, $connectionId, $resp);
-        if ($resp['status'] !== 200) {
-            throw new RuntimeException('Meta Ads API HTTP ' . $resp['status'] . ': ' . substr($resp['body'], 0, 180));
-        }
-        foreach ($resp['json']['data'] ?? [] as $row) {
+        $accountImpressions = [];
+        foreach ($accountRows as $row) {
             $date = (string) ($row['date_start'] ?? '');
+            $accountImpressions[$date] = (float) ($row['impressions'] ?? 0);
             foreach ($metrics as $apiKey => $localKey) {
                 if (isset($row[$apiKey]) && is_numeric($row[$apiKey])) {
                     if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $localKey, (float) $row[$apiKey])) { $written++; }
@@ -512,7 +604,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
         //    (`<prefix>_video_views`) and the ad level also thruplays, so the dashboard can show the
         //    hook rate. Frequency over a whole campaign comes from allstat_meta_ads_sync_totals() below.
         $breakdown = function (string $level, string $nameField, string $prefix, bool $withVideo)
-                use ($base, $id, $timeRange, $attrParam, $token, $wantActions, $conversionTypes, $valueTypes, $stmt, $domainId, $sourceId, $connectionId): int {
+                use ($pdo, $connection, $base, $id, $timeRange, $attrParam, $token, $wantActions, $conversionTypes, $valueTypes, $connectionId, $accountImpressions): int {
             // POZOR na dva různé „prokliky": `clicks` jsou VŠECHNA kliknutí (i lajky, jméno stránky,
             // rozbalení textu), kdežto `inline_link_clicks` jsou kliknutí NA ODKAZ. Business Suite ukazuje
             // v hlavičce reklamy to druhé („Kliknutí na odkaz" a „Za kliknutí na odkaz"), takže bez něj
@@ -527,64 +619,54 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
             if ($withVideo) { $fields[] = 'video_thruplay_watched_actions'; }
             $url = $base . '/' . rawurlencode($id) . '/insights?level=' . $level . '&time_increment=1&fields=' . implode(',', $fields)
                 . '&time_range=' . $timeRange . $attrParam . '&limit=500&access_token=' . urlencode($token);
-            $resp = allstat_http_request('GET', $url, ['Accept' => 'application/json'], null, 60);
-            if ($resp['status'] !== 200) { return 0; }
-            $w = 0;
-            foreach ($resp['json']['data'] ?? [] as $row) {
+            $days = [];
+            allstat_meta_insights_each($pdo, $connectionId, $base, $url, static function (array $row) use (&$days, $nameField, $prefix, $withVideo, $wantActions, $conversionTypes, $valueTypes): void {
                 $date = (string) ($row['date_start'] ?? '');
                 $name = trim((string) ($row[$nameField] ?? ''));
-                if ($name === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { continue; }
-                foreach (['spend', 'impressions', 'clicks', 'reach'] as $f) {
-                    if (isset($row[$f]) && is_numeric($row[$f])) {
-                        if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $prefix . '_' . $f, (float) $row[$f], $name)) { $w++; }
-                    }
-                }
+                if ($name === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { return; }
+                $values = [];
                 // Kliknutí na odkaz se ukládají pod vlastní klíč (na účtové úrovni je to `link_clicks`,
                 // tady s prefixem úrovně), ať jde spočítat cena za proklik na odkaz per reklama.
-                if (isset($row['inline_link_clicks']) && is_numeric($row['inline_link_clicks'])) {
-                    if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $prefix . '_link_clicks', (float) $row['inline_link_clicks'], $name)) { $w++; }
+                foreach (['spend' => 'spend', 'impressions' => 'impressions', 'clicks' => 'clicks', 'reach' => 'reach', 'inline_link_clicks' => 'link_clicks'] as $field => $key) {
+                    if (isset($row[$field]) && is_numeric($row[$field])) { $values[$key] = (float) $row[$field]; }
                 }
                 $p = allstat_meta_parse_actions($row, $conversionTypes, $valueTypes);
                 if ($wantActions) {
-                    allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $prefix . '_conversions', $p['conversions'], $name);
-                    allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $prefix . '_value', $p['conversion_value'], $name);
-                    $w += 2;
+                    $values['conversions'] = $p['conversions'];
+                    $values['value'] = $p['conversion_value'];
                 }
-                allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $prefix . '_video_views', $p['aware']['video_view'], $name);
-                $w++;
-                if ($withVideo) {
-                    allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $prefix . '_thruplays', allstat_meta_sum_action_field($row['video_thruplay_watched_actions'] ?? null), $name);
-                    $w++;
+                $values['video_views'] = $p['aware']['video_view'];
+                if ($withVideo) { $values['thruplays'] = allstat_meta_sum_action_field($row['video_thruplay_watched_actions'] ?? null); }
+                foreach ($values as $key => $value) {
+                    $days[$date][$name][$prefix . '_' . $key] = ($days[$date][$name][$prefix . '_' . $key] ?? 0.0) + $value;
                 }
-            }
-            return $w;
+            });
+            $keys = array_map(static fn (string $key): string => $prefix . '_' . $key, ['spend', 'impressions', 'clicks', 'reach', 'link_clicks', 'conversions', 'value', 'video_views', 'thruplays']);
+
+            return allstat_ads_breakdown_store($pdo, $connection, $days, $keys, $prefix . '_impressions', $accountImpressions);
         };
+        $missing = [];
         foreach ([['campaign', 'campaign_name', 'campaign', false], ['adset', 'adset_name', 'adset', false], ['ad', 'ad_name', 'ad', true]] as [$lvl, $nameField, $prefix, $withVideo]) {
-            try { $written += $breakdown($lvl, $nameField, $prefix, $withVideo); } catch (Throwable) { /* per-level best-effort */ }
+            try { $written += $breakdown($lvl, $nameField, $prefix, $withVideo); } catch (Throwable) { $missing[] = $lvl; }
         }
 
         // 3) Demografie a umístění reklam: age / gender / region / publisher_platform (impressions per hodnota,
         //    denně → dimension). Best-effort: od 6. 8. 2026 mohou region/publisher_platform bez opt-inu v Ads
         //    Manageru vrátit chybu → daný breakdown se jen přeskočí, zbytek (a účtová data) zůstává.
         $demoBreakdown = function (string $bd, string $key)
-                use ($base, $id, $timeRange, $token, $stmt, $domainId, $sourceId, $connectionId): int {
+                use ($pdo, $connection, $base, $id, $timeRange, $token, $connectionId, $accountImpressions): int {
             $url = $base . '/' . rawurlencode($id) . '/insights?level=account&time_increment=1&breakdowns=' . $bd
                 . '&fields=impressions&time_range=' . $timeRange . '&limit=500&access_token=' . urlencode($token);
-            $w = 0; $guard = 0;
-            while ($url !== '' && $guard < 25) {
-                $resp = allstat_http_request('GET', $url, ['Accept' => 'application/json'], null, 60);
-                if ($resp['status'] !== 200) { return $w; } // opt-in / nepodporováno → skip celého breakdownu
-                foreach ($resp['json']['data'] ?? [] as $row) {
-                    $date = (string) ($row['date_start'] ?? '');
-                    $dim = trim((string) ($row[$bd] ?? ''));
-                    $imp = (float) ($row['impressions'] ?? 0);
-                    if ($dim === '' || $imp <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { continue; }
-                    if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $key, $imp, $dim)) { $w++; }
-                }
-                $url = allstat_meta_paging_next($resp, $base);
-                $guard++;
-            }
-            return $w;
+            $days = [];
+            allstat_meta_insights_each($pdo, $connectionId, $base, $url, static function (array $row) use (&$days, $bd, $key): void {
+                $date = (string) ($row['date_start'] ?? '');
+                $dim = trim((string) ($row[$bd] ?? ''));
+                $imp = (float) ($row['impressions'] ?? 0);
+                if ($dim === '' || $imp <= 0 || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { return; }
+                $days[$date][$dim][$key] = ($days[$date][$dim][$key] ?? 0.0) + $imp;
+            });
+
+            return allstat_ads_breakdown_store($pdo, $connection, $days, [$key], $key, $accountImpressions);
         };
         foreach ([['age', 'ads_age'], ['gender', 'ads_gender'], ['region', 'ads_region'], ['publisher_platform', 'ads_platform']] as [$bd, $key]) {
             try { $written += $demoBreakdown($bd, $key); } catch (Throwable) { /* breakdown best-effort */ }
@@ -597,7 +679,8 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
             try { $written += allstat_meta_ads_sync_totals($pdo, $base, $id, $token, $connectionId); } catch (Throwable) { /* souhrny jsou bonus */ }
         }
 
-        return ['rows' => $written, 'summary' => sprintf('%d metrik (%s → %s)', $written, $startDate, $endDate)];
+        return ['rows' => $written, 'summary' => sprintf('%d metrik (%s → %s)', $written, $startDate, $endDate)
+            . ($missing ? '; nestažené úrovně, zůstávají dřívější čísla: ' . implode(', ', $missing) : '')];
     }
 
     // page / ig insights. Meta keeps retiring Page Insights metrics (page_impressions + page_fans
@@ -2075,8 +2158,9 @@ function allstat_engine_clarity(PDO $pdo, array $config, array $connection, stri
             $clear->execute([$domainId, $connectionId, $date, $key]);
         }
         $stmt = allstat_pm_statement($pdo);
+        $dimStmt = allstat_pm_statement($pdo, true);
         foreach ($rows as [$key, $value, $dimension]) {
-            if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $key, $value, $dimension)) { $written++; }
+            if (allstat_pm_put($dimension === '' ? $stmt : $dimStmt, $domainId, $sourceId, $connectionId, $date, $key, $value, $dimension)) { $written++; }
         }
         if ($written > 0) { allstat_clarity_remember_day($pdo, $connectionId, $date, $distance); }
         $pdo->commit();
@@ -2186,6 +2270,7 @@ function allstat_engine_google_ads(PDO $pdo, array $config, array $connection, s
     $sourceId = (int) $connection['source_id'];
     $connectionId = (int) $connection['id'];
     $written = 0;
+    $accountImpressions = [];
     // searchStream returns an array of batches, each with results[] (int64 metriky chodí jako string).
     $batches = is_array($resp['json']) ? $resp['json'] : [];
     if (isset($batches['results'])) { $batches = [$batches]; }
@@ -2203,6 +2288,7 @@ function allstat_engine_google_ads(PDO $pdo, array $config, array $connection, s
             foreach ($map as $key => $value) {
                 if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $key, $value)) { $written++; }
             }
+            $accountImpressions[$date] = $map['impressions'];
         }
     }
 
@@ -2221,9 +2307,12 @@ function allstat_engine_google_ads(PDO $pdo, array $config, array $connection, s
             60
         );
         if ($cresp['status'] === 200) {
-            $campaignRows = allstat_google_ads_store_campaigns(is_array($cresp['json']) ? $cresp['json'] : [], static function (string $date, string $key, float $value, string $name) use ($stmt, $domainId, $sourceId, $connectionId): bool {
-                return allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $key, $value, $name);
+            $days = [];
+            allstat_google_ads_store_campaigns(is_array($cresp['json']) ? $cresp['json'] : [], static function (string $date, string $key, float $value, string $name) use (&$days): bool {
+                $days[$date][$name][$key] = $value;
+                return true;
             });
+            $campaignRows = allstat_ads_breakdown_store($pdo, $connection, $days, ['campaign_impressions', 'campaign_clicks', 'campaign_cost', 'campaign_conversions', 'campaign_value'], 'campaign_impressions', $accountImpressions);
             $written += $campaignRows;
         } else {
             $campaignNote = '; kampaně HTTP ' . $cresp['status'];

@@ -85,6 +85,7 @@ function allstat_engine_bing_wmt(PDO $pdo, array $config, array $connection, str
     }
 
     $stmt = allstat_pm_statement($pdo);
+    $addStmt = allstat_pm_statement($pdo, true);
     $domainId = (int) $connection['domain_id'];
     $sourceId = (int) $connection['source_id'];
     $connectionId = (int) $connection['id'];
@@ -138,17 +139,24 @@ function allstat_engine_bing_wmt(PDO $pdo, array $config, array $connection, str
             $placeholders = implode(',', array_fill(0, count($byDate), '?'));
             $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_key IN (?, ?, ?) AND metric_date IN ($placeholders)")
                 ->execute(array_merge([$domainId, $connectionId, $prefix . '_clicks', $prefix . '_impressions', $prefix . '_position'], array_keys($byDate)));
+            // Pozice se ukládá nejdřív jako součet pozice × zobrazení a vydělí se až v databázi: ta bere dotazy lišící se
+            // diakritikou nebo velikostí písmen jako jeden řádek a průměry se sečíst nedají.
             foreach ($byDate as $date => $labels) {
                 uasort($labels, static fn (array $a, array $b): int => $b['impressions'] <=> $a['impressions']);
                 foreach (array_slice($labels, 0, ALLSTAT_BING_WMT_TOP, true) as $label => $agg) {
-                    allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, (string) $date, $prefix . '_clicks', $agg['clicks'], (string) $label);
-                    allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, (string) $date, $prefix . '_impressions', $agg['impressions'], (string) $label);
+                    allstat_pm_put($addStmt, $domainId, $sourceId, $connectionId, (string) $date, $prefix . '_clicks', $agg['clicks'], (string) $label);
+                    allstat_pm_put($addStmt, $domainId, $sourceId, $connectionId, (string) $date, $prefix . '_impressions', $agg['impressions'], (string) $label);
                     if ($agg['impressions'] > 0 && $agg['posw'] > 0) {
-                        allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, (string) $date, $prefix . '_position', round($agg['posw'] / $agg['impressions'], 2), (string) $label);
+                        allstat_pm_put($addStmt, $domainId, $sourceId, $connectionId, (string) $date, $prefix . '_position', $agg['posw'], (string) $label);
                     }
                     $dimRows++;
                 }
             }
+            $pdo->prepare("UPDATE provider_metrics_daily p JOIN provider_metrics_daily i ON i.domain_id = p.domain_id AND i.connection_id = p.connection_id
+                    AND i.metric_date = p.metric_date AND i.metric_key = ? AND i.dimension = p.dimension
+                SET p.metric_value = ROUND(p.metric_value / i.metric_value, 2)
+                WHERE p.domain_id = ? AND p.connection_id = ? AND p.metric_key = ? AND p.metric_date IN ($placeholders) AND i.metric_value > 0")
+                ->execute(array_merge([$prefix . '_impressions', $domainId, $connectionId, $prefix . '_position'], array_keys($byDate)));
         }
         $pdo->commit();
     } catch (Throwable $e) {

@@ -243,6 +243,7 @@ function allstat_google_business_keywords(PDO $pdo, string $base, string $token,
     $sourceId = (int) $connection['source_id'];
     $connectionId = (int) $connection['id'];
     $stmt = allstat_pm_statement($pdo);
+    $addStmt = allstat_pm_statement($pdo, true);
     $written = 0;
     for ($guard = 0; $month->format('Y-m') <= $lastMonth && $month->format('Y-m') < $currentMonth && $guard < 24; $month = $month->modify('+1 month'), $guard++) {
         $y = (int) $month->format('Y');
@@ -273,7 +274,7 @@ function allstat_google_business_keywords(PDO $pdo, string $base, string $token,
         $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ? AND metric_key IN ('keyword_impressions', 'keyword_threshold')")
             ->execute([$domainId, $connectionId, $date]);
         foreach ($rows as $keyword => [$value, $belowThreshold]) {
-            allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, 'keyword_impressions', $value, (string) $keyword);
+            allstat_pm_put($addStmt, $domainId, $sourceId, $connectionId, $date, 'keyword_impressions', $value, (string) $keyword);
             if ($belowThreshold) {
                 allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, 'keyword_threshold', 1.0, (string) $keyword);
             }

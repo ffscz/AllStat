@@ -116,7 +116,10 @@ function allstat_clarity_csv_store(PDO $pdo, int $domainId, int $sourceId, int $
             $sameDay = abs(($saved[$key . '_pct'] ?? -100.0) - $scalars[$key . '_pct']) < 1;
             $scalars[$key] = $sameDay ? max($value, $saved[$key] ?? 0.0) : $value;
         }
-        $put = $pdo->prepare('INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, dimension, metric_value) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE metric_value = VALUES(metric_value)');
+        $insert = 'INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, dimension, metric_value) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE metric_value = ';
+        $put = $pdo->prepare($insert . 'VALUES(metric_value)');
+        // Stránky a weby lišící se jen velikostí písmen, diakritikou nebo až za 120. znakem jsou v databázi jeden řádek.
+        $add = $pdo->prepare($insert . 'metric_value + VALUES(metric_value)');
         foreach (['sessions' => $parsed['sessions'], 'bot_sessions' => $parsed['bots']] + $scalars as $key => $value) {
             $put->execute([$domainId, $sourceId, $connectionId, $parsed['date'], $key, '', $value]);
         }
@@ -129,7 +132,7 @@ function allstat_clarity_csv_store(PDO $pdo, int $domainId, int $sourceId, int $
         foreach ($parsed['breakdowns'] as $key => $items) {
             $clear->execute([$domainId, $connectionId, $parsed['date'], $key]);
             foreach ($items as $item) {
-                $put->execute([$domainId, $sourceId, $connectionId, $parsed['date'], $key, mb_substr((string) $item['name'], 0, 120), (int) $item['value']]);
+                $add->execute([$domainId, $sourceId, $connectionId, $parsed['date'], $key, mb_substr((string) $item['name'], 0, 120), (int) $item['value']]);
                 $dimRows++;
             }
         }
