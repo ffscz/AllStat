@@ -5,9 +5,9 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
 /**
  * Run: php tests/sync-guard.php
  * Stažení nesmí vynulovat ani smazat starší uložená čísla. Každý zdroj projde celou synchronizací proti podvrženému API,
- * které za staré dny vrací nuly nebo prázdnou odpověď (žádná síť, žádný token). Dál: oprava jednoho čísla na nulu projde,
- * chyba uprostřed nic nezničí, dny Instagramu sedí s Business Suite a posunutý dosah se sám opraví, čísla příspěvků
- * nespadnou na nulu.
+ * které za staré dny vrací nuly nebo prázdnou odpověď (žádná síť, žádný token). Clarity tu není, zapisuje jen poslední den.
+ * Dál: oprava jednoho čísla na nulu projde, stažení přerušené v kterémkoli místě ani dvě stažení najednou nic nezničí,
+ * dny Instagramu sedí s Business Suite a posunutý dosah se sám opraví, čísla příspěvků nespadnou na nulu.
  * Potřebuje lokální MySQL, založí si vlastní dočasnou databázi (ALLSTAT_TEST_DSN / _USER / _PASS, výchozí
  * root@127.0.0.1 bez hesla) a na konci ji smaže.
  */
@@ -20,6 +20,16 @@ require_once __DIR__ . '/../lib/sync-engines.php';
 require_once __DIR__ . '/../lib/sync.php';
 require_once __DIR__ . '/../lib/migrations.php';
 
+// Držitel zámku pro zkoušku dvou stahování najednou: php sync-guard.php --lock <zámek> <sekundy>
+if (($argv[1] ?? '') === '--lock') {
+    $db = new PDO(getenv('ALLSTAT_TEST_DSN') ?: 'mysql:host=127.0.0.1;charset=utf8mb4', getenv('ALLSTAT_TEST_USER') ?: 'root', getenv('ALLSTAT_TEST_PASS') ?: '');
+    $db->query('SELECT GET_LOCK(' . $db->quote($argv[2]) . ', 5)')->fetchColumn();
+    echo "drzim\n";
+    usleep((int) ((float) $argv[3] * 1000000));
+    exit;
+}
+
+define('ALLSTAT_THUMBS_DIR', sys_get_temp_dir() . '/allstat-test-thumbs-guard-' . getmypid());
 date_default_timezone_set('Europe/Prague');
 ini_set('error_log', PHP_OS_FAMILY === 'Windows' ? 'NUL' : '/dev/null');
 
@@ -52,7 +62,7 @@ try {
     allstat_migrate($pdo);
 
     $nextId = 0;
-    $connect = static function (string $provider, string $property) use ($pdo, $config, &$nextId): array {
+    $connect = static function (string $provider, string $property, array $extra = []) use ($pdo, $config, &$nextId): array {
         $id = ++$nextId;
         $sid = (int) $pdo->query('SELECT id FROM data_sources WHERE provider_key = ' . $pdo->quote($provider))->fetchColumn();
         if ($sid === 0) { throw new RuntimeException('Chybí zdroj ' . $provider); }
@@ -60,7 +70,7 @@ try {
         $pdo->prepare("INSERT INTO domain_sources (id, domain_id, source_id, account_label, property_id, access_token_enc, status, is_enabled) VALUES (?, ?, ?, 't', ?, ?, 'ok', 1)")
             ->execute([$id, $id, $sid, $property, allstat_encrypt_secret('TOKEN', $config)]);
 
-        return (array) allstat_get_connection($pdo, $id);
+        return array_replace((array) allstat_get_connection($pdo, $id), $extra);
     };
     $sync = static fn (array $c, string $from, string $to): array => allstat_sync_connection($pdo, $config, $c, $from, $to, 'backfill');
     $put = static function (array $c, string $date, string $key, float $value, string $dimension = '') use ($pdo): void {
@@ -113,22 +123,67 @@ try {
         'bing_wmt' => ['https://example.org', ['clicks', 'impressions', 'in_index'], ['nuly' => static fn (string $url): array => $reply(['d' => str_contains($url, 'GetRankAndTrafficStats') || str_contains($url, 'GetCrawlStats')
             ? array_map(static fn (string $d): array => ['Date' => '/Date(' . (strtotime($d . ' 12:00:00 UTC') * 1000) . ')/', 'Clicks' => 0, 'Impressions' => 0, 'InIndex' => 0], $days) : []])]],
     ];
+    // Reklamní systémy s vlastním tvarem odpovědi: nuly u účtu i kampaně, u Microsoftu a Mety navíc prázdná odpověď.
+    $gmcDate = static fn (string $d): array => array_combine(['year', 'month', 'day'], array_map('intval', explode('-', $d)));
+    $gmcQuery = static fn (string $body): string => (string) (json_decode($body, true)['query'] ?? '');
+    $csvZip = static function (array $rows): string {
+        $csv = implode("\n", array_map(static fn (array $row): string => implode(',', $row), $rows)) . "\n";
+        $file = (string) tempnam(sys_get_temp_dir(), 'zip');
+        $zip = new ZipArchive();
+        $zip->open($file, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+        $zip->addFromString('report.csv', $csv);
+        $zip->close();
+        $data = (string) file_get_contents($file);
+        unlink($file);
+
+        return $data;
+    };
+    $microsoft = static function (array $dates) use ($reply, $csvZip): Closure {
+        $campaigns = false;
+
+        return static function (string $url, string $body) use ($reply, $csvZip, $dates, &$campaigns): array {
+            if (str_ends_with($url, '/Submit')) { $campaigns = str_contains($body, 'CampaignName'); return $reply(['ReportRequestId' => $campaigns ? 'k' : 'u']); }
+            if (str_ends_with($url, '/Poll')) { return $reply(['ReportRequestStatus' => ['Status' => 'Success', 'ReportDownloadUrl' => 'https://example.blob.core.windows.net/report.zip?sig=t']]); }
+            $head = ['TimePeriod', 'AccountId', 'AccountName', 'CurrencyCode', 'CampaignName', 'Impressions', 'Clicks', 'Spend', 'ConversionsQualified', 'Revenue'];
+
+            return ['status' => 200, 'body' => $csvZip([$head, ...array_map(static fn (string $d): array => [$d, '1', 'Test', 'CZK', 'Jaro', 0, 0, 0, 0, 0], $dates)]), 'headers' => []];
+        };
+    };
+    $microsoftExtra = ['property_id' => '123', 'config_json' => json_encode(['customer_id' => '456', 'developer_token' => 'dev']), 'api_base_url' => 'https://reporting.api.bingads.microsoft.com',
+        'auth_url' => 'https://login.microsoftonline.com/common/oauth2/v2.0/authorize', 'token_url' => 'https://login.microsoftonline.com/common/oauth2/v2.0/token'];
+    $sources += [
+        'meta_ads' => ['act_1', ['spend', 'impressions', 'clicks', 'reach', 'campaign_spend', 'campaign_impressions'], [
+            'nuly' => static fn (string $url): array => $reply(['data' => str_contains($url, 'level=') && !str_contains($url, 'breakdowns=') ? array_map(static fn (string $d): array => ['date_start' => $d, 'campaign_name' => 'Jaro',
+                'spend' => '0', 'impressions' => '0', 'clicks' => '0', 'reach' => '0'], $days) : []]),
+            'prázdná odpověď' => static fn (string $url): array => $reply(['data' => []])]],
+        'microsoft_ads' => ['123', [...$ads, ...$campaign], ['nuly' => $microsoft($days), 'prázdná odpověď' => $microsoft([])]],
+        // Google vrátí prodeje jen za první a poslední den, ostatní dny období AllStat doplňuje nulou.
+        'google_merchant' => ['777', ['clicks', 'product_clicks', 'impressions', 'conversions', 'conversion_value'], ['nuly' => static fn (string $url, string $body): array => $reply(
+            str_contains($gmcQuery($body), ' FROM product_performance_view') ? ['results' => array_map(static fn (string $d): array => ['productPerformanceView' => ['date' => $gmcDate($d), 'marketingMethod' => 'ORGANIC',
+                'customerCountryCode' => 'CZ', 'offerId' => 'A', 'title' => 'A', 'clicks' => '0', 'impressions' => '0', 'conversions' => 0]], [$days[0], $days[29]])] : [])]],
+    ];
     foreach ($sources as $provider => [$property, $keys, $answers]) {
         foreach ($answers as $what => $handler) {
-            $c = $connect($provider, $property);
-            foreach ($days as $i => $d) { foreach ($keys as $k) { $put($c, $d, $k, 10 + $i, str_starts_with($k, 'campaign_') ? 'Jaro' : ''); } }
+            $c = $connect($provider, $property, $provider === 'microsoft_ads' ? $microsoftExtra : []);
+            $isCampaign = static fn (string $k): bool => str_starts_with($k, 'campaign_');
+            if ($provider === 'google_merchant') { foreach ($days as $i => $d) { $put($c, $d, 'conversion_value_currency', 10 + $i, 'CZK'); $put($c, $d, 'clicks_country', 3, 'CZ'); } }
+            // Snímky stavu (počet sledujících) nesmí ochranu dne vypnout.
+            foreach ($days as $d) { $put($c, $d, 'followers_total', 55); }
+            foreach ($days as $i => $d) { foreach ($keys as $k) { $put($c, $d, $k, 10 + $i, $isCampaign($k) ? 'Jaro' : ''); } }
             $mock($handler);
             $result = $sync($c, $from, $to);
             if (!$result['ok']) { throw new RuntimeException($provider . ' skončil chybou: ' . $result['message']); }
             foreach ($days as $i => $d) {
                 foreach ($keys as $k) {
-                    $v = $get($c, $d, $k, str_starts_with($k, 'campaign_') ? 'Jaro' : '');
+                    $v = $get($c, $d, $k, $isCampaign($k) ? 'Jaro' : '');
                     if ($v !== (float) (10 + $i)) { throw new RuntimeException("$provider ($what): $d $k = " . var_export($v, true) . ', mělo zůstat ' . (10 + $i)); }
                 }
             }
+            // Upozornění patří k nulám; prázdná odpověď nic nezapisuje, takže není co odmítnout.
             $warned = (int) $pdo->query("SELECT COUNT(*) FROM sync_logs WHERE domain_id = {$c['domain_id']} AND level = 'warning'")->fetchColumn();
-            if ($warned !== 1 || !str_contains($result['message'], count($days) . ' starších dnů ponecháno')) { throw new RuntimeException("$provider: chybí upozornění ({$result['message']})"); }
-            check(true, "$provider, $what: 30 starých dnů zůstalo, v záznamu je upozornění");
+            if ($what === 'nuly' && $provider !== 'linkedin_company' && ($warned !== 1 || !preg_match('/(30|28) starších dnů ponecháno/', $result['message']))) { throw new RuntimeException("$provider: chybí upozornění ({$result['message']})"); }
+            if ($provider === 'google_merchant' && $get($c, $days[5], 'clicks_country', 'CZ') !== 3.0) { throw new RuntimeException('google_merchant: zmizel rozpad podle země'); }
+            check(true, "$provider, $what: 30 starých dnů zůstalo");
         }
     }
 
@@ -146,7 +201,7 @@ try {
             return $reply(['rows' => count($q['dimensions'] ?? []) === 1 ? array_map(static fn (string $d): array => $ga4Row($d, [0, 0, 0, 0, 0, 0, 0]), $days) : []]);
         });
         $result = $sync($c, $from, $to);
-        check($result['ok'] && $sum() === $expected && str_contains($result['message'], '30 starších dnů ponecháno'), "$provider, nuly: souhrn webu zůstal");
+        check($result['ok'] && $sum() === $expected, "$provider, nuly: souhrn webu zůstal");
     }
 
     // --- 2. běžné opravy dál procházejí --------------------------------------------------------------------------
@@ -179,7 +234,74 @@ try {
         ? $reply(['rows' => array_map(static fn (string $d): array => ['keys' => [$d], 'clicks' => 0, 'impressions' => 0], $days)]) : $reply(['error' => ['message' => 'výpadek']], 500));
     $result = $sync($c, $from, $to);
     check(!$result['ok'] && $pdo->query("SELECT CONCAT(SUM(clicks), '/', SUM(impressions), '/', SUM(visits)) FROM metrics_daily WHERE domain_id = {$c['domain_id']}")->fetchColumn() === '210/2700/330', 'po chybě uprostřed stahování zůstala původní čísla');
-    check(allstat_sync_guard($pdo, $connect('woocommerce', 'https://obchod.example'), allstat_sync_recipe('woocommerce'), $from, $to)() === 0, 'WooCommerce, Leadhub a Ecomail se nehlídají, čísla skládají z vlastních dat');
+    // Přerušení (časový limit, pád): zápis sám nulu odmítne, i když po něm už nic neproběhne.
+    $c = $connect('google_ads', '1234567890');
+    foreach ($days as $d) { foreach ($ads as $k) { $put($c, $d, $k, 4); } }
+    $mock(static function (string $url, string $body) use ($reply, $row, $days): array {
+        if (!str_contains($body, 'FROM customer')) { throw new Error('konec skriptu'); }
+
+        return $reply([['results' => array_map(static fn (string $d): array => array_replace_recursive($row($d, 0, 0), ['metrics' => ['clicks' => '0', 'costMicros' => '0']]), $days)]]);
+    });
+    $recipe = allstat_sync_recipe('google_ads');
+    try { allstat_run_engine($recipe['engine'], $pdo, $config, $c, 'TOKEN', $from, $to, $recipe); } catch (Throwable) { }
+    check($pdo->query("SELECT CONCAT(COUNT(*), '/', MIN(metric_value)) FROM provider_metrics_daily WHERE connection_id = {$c['id']} AND metric_date <= '$to'")->fetchColumn() === '150/4.0000', 'přerušené stahování: žádné číslo nespadlo');
+
+    // Dvě stahování téhož napojení: druhé počká, až první skončí.
+    $lock = 'allstat_sync_' . md5($dbName . ':' . $c['id']);
+    $holder = proc_open([PHP_BINARY, __FILE__, '--lock', $lock, '1.5'], [1 => ['pipe', 'w']], $pipes);
+    fgets($pipes[1]);
+    $mock(static fn (string $url, string $body): array => $reply([]));
+    $started = microtime(true);
+    $result = $sync($c, $from, $to);
+    $waited = microtime(true) - $started;
+    proc_close($holder);
+    check($result['ok'] && $waited > 0.8 && $waited < 15, sprintf('druhé stahování téhož napojení počkalo (%.1f s)', $waited));
+    check((int) $pdo->query('SELECT IS_FREE_LOCK(' . $pdo->quote($lock) . ')')->fetchColumn() === 1, 'po stažení je zámek volný');
+
+    // Rozpad GA4, který za staré dny nevrátí nic nebo jen část dnů.
+    $c = $connect('ga4', 'properties/2');
+    foreach ($days as $d) {
+        $pdo->exec("INSERT INTO metrics_daily SET domain_id = {$c['domain_id']}, metric_date = '$d', visits = 50");
+        $pdo->exec("INSERT INTO referrers_daily (domain_id, metric_date, source, sessions) VALUES ({$c['domain_id']}, '$d', 'seznam.cz', 5)");
+    }
+    $referrers = [];
+    $mock(static function (string $url, string $body) use ($reply, $ga4Row, $days, &$referrers): array {
+        $q = json_decode($body, true);
+        $isReferrer = ($q['dimensionFilter']['filter']['fieldName'] ?? '') === 'sessionMedium';
+
+        return $reply(['rows' => count($q['dimensions'] ?? []) === 1 && isset($q['dateRanges']) && count($q['metrics'] ?? []) === 7 ? array_map(static fn (string $d): array => $ga4Row($d, [60, 1, 1, 1, 1, 0, 0]), $days)
+            : ($isReferrer ? array_map(static fn (string $d): array => ['dimensionValues' => [['value' => str_replace('-', '', $d)], ['value' => 'seznam.cz']], 'metricValues' => [['value' => '6'], ['value' => '0']]], $referrers) : [])]);
+    });
+    $stored = static fn (): string => (string) $pdo->query("SELECT CONCAT(COUNT(*), '/', SUM(sessions)) FROM referrers_daily WHERE domain_id = {$c['domain_id']}")->fetchColumn();
+    $sync($c, $from, $to);
+    $empty = $stored();
+    $referrers = array_slice($days, 20);
+    $sync($c, $from, $to);
+    check($empty === '30/150' && $stored() === '30/160' && (int) $pdo->query("SELECT SUM(visits) FROM metrics_daily WHERE domain_id = {$c['domain_id']}")->fetchColumn() === 1800, 'GA4: rozpad, který staré dny nevrátí, je nesmaže, vrácené dny se aktualizují');
+
+    // Události trychtýře podle zdroje.
+    $events = static fn (array $dates): array => array_map(static fn (string $d): array => ['date' => $d, 'event' => 'purchase', 'source' => 'seznam', 'event_count' => 2, 'total_users' => 1], $dates);
+    allstat_funnel_store_source_rows($pdo, (int) $c['domain_id'], $from, $to, ['purchase'], $events($days));
+    allstat_funnel_store_source_rows($pdo, (int) $c['domain_id'], $from, $to, ['purchase'], []);
+    allstat_funnel_store_source_rows($pdo, (int) $c['domain_id'], $from, $to, ['purchase'], $events([$days[0]]));
+    check((int) $pdo->query("SELECT SUM(event_count) FROM events_source_daily WHERE domain_id = {$c['domain_id']}")->fetchColumn() === 60, 'události trychtýře: prázdná odpověď staré dny nesmaže');
+
+    // Unikátní dosah měsíce je uložený k 1. dni, mimo stahované období.
+    $c = $connect('instagram_business', '899');
+    $month = (new DateTimeImmutable('first day of last month'))->format('Y-m-d');
+    $put($c, $month, 'reach_month_unique', 4321, substr($month, 0, 7));
+    $mock(static fn (string $url): ?array => str_contains($url, 'total_value') ? $reply(['data' => [['total_value' => ['value' => 0]]]]) : null);
+    $sync($c, $ago('-6 days'), $ago('today'));
+    check($get($c, $month, 'reach_month_unique', substr($month, 0, 7)) === 4321.0, 'unikátní dosah měsíce nespadne na nulu');
+
+    // WooCommerce skládá dny z vlastních objednávek: vrácená objednávka tržbu dne vynulovat smí.
+    $c = $connect('woocommerce', 'https://obchod.example');
+    $put($c, $days[3], 'revenue', 500);
+    $pdo->beginTransaction();
+    $pdo->exec("DELETE FROM provider_metrics_daily WHERE connection_id = {$c['id']}");
+    $put($c, $days[3], 'revenue', 0);
+    $pdo->commit();
+    check($get($c, $days[3], 'revenue') === 0.0, 'vlastní data obchodu se přepočítají i na nulu');
 
     // --- 3. dny Instagramu a oprava posunu -----------------------------------------------------------------------
     // Skutečný dosah dne D je $truth[D]; Business Suite i API (end_time) ho mají u dne D. Starší než $edge už API nedává.
@@ -225,12 +347,51 @@ try {
     $sync($c, $ago('-6 days'), $ago('today'));
     check(array_filter($calls, static fn (array $r): bool => $r[0] < $ago('-29 days')) === [], 'podruhé se historie nestahuje');
 
-    $c = $connect('instagram_business', '904');
-    $shifted($c);
-    $edge = $ago('-40 days');
-    $sync($c, $ago('-6 days'), $ago('today'));
-    check($get($c, $ago('-80 days'), 'reach') === (float) $truth[$ago('-79 days')] && $wrong($c, $ago('-34 days')) === [], 'dny, které už Meta nedává, se nulou nepřepíšou');
+    // Hranice historie v různých místech 27denních úseků: od prvního nenulového dne, který Meta ještě vrátí, jsou dny
+    // správně, starší zůstanou, jak byly (den se skutečnou nulou hned za hranicí se od konce historie nepozná).
+    foreach ([-91, -90, -88, -87, -86, -62, -61, -60, -59, -50, -35, -34, -33, -32, -8] as $i => $shift) {
+        $c = $connect('instagram_business', '93' . (100 + $i));
+        $shifted($c);
+        $edge = $ago($shift . ' days');
+        $sync($c, $ago('-6 days'), $ago('today'));
+        for ($real = new DateTimeImmutable($edge); ($truth[$real->format('Y-m-d')] ?? 0) === 0; $real = $real->modify('+1 day')) { }
+        $real = $real->format('Y-m-d');
+        foreach ($range($ago('-91 days'), $ago('today')) as $d) {
+            $value = $get($c, $d, 'reach');
+            if ($value !== (float) ($truth[$d] ?? 0) && ($d >= $real || $value !== (float) $truth[(new DateTimeImmutable($d))->modify('+1 day')->format('Y-m-d')])) {
+                throw new RuntimeException("hranice $edge: $d = " . var_export($value, true) . ', mělo být ' . ($truth[$d] ?? '?'));
+            }
+        }
+    }
+    check(true, 'dny, které už Meta nedává, zůstanou, jak byly, ať hranice historie padne kamkoli');
     $edge = '2000-01-01';
+
+    // Dočasná chyba (limit volání jako HTTP 400, prázdná odpověď) neznamená, že je oprava hotová.
+    foreach (['limit' => [400, ['error' => ['code' => 80002, 'message' => 'too many calls']]], 'prázdná odpověď' => [200, ['data' => []]]] as $what => [$status, $json]) {
+        $c = $connect('instagram_business', '91' . $status);
+        $shifted($c);
+        $mock(static fn (string $url): ?array => preg_match('/period=day&since=(\d{4}-\d\d-\d\d)&/', $url, $m) && $m[1] < $ago('-29 days') ? $reply($json, $status) : $insights($url));
+        $sync($c, $ago('-6 days'), $ago('today'));
+        $mock($insights);
+        $partly = count($wrong($c, $ago('-90 days')));
+        $sync($c, $ago('-6 days'), $ago('today'));
+        check($partly > 0 && $wrong($c, $ago('-90 days')) === [], "$what při opravě: příště se pokračuje");
+    }
+    // Noví sledující posunutí o den: nuly mezi nimi se opraví také, protože se číslo našlo o den dál.
+    $c = $connect('instagram_business', '920');
+    foreach ($range($ago('-28 days'), $ago('-1 day')) as $d) { $put($c, (new DateTimeImmutable($d))->modify('-1 day')->format('Y-m-d'), 'new_follows', $truth[$d]); }
+    $sync($c, $ago('-6 days'), $ago('today'));
+    check(array_filter($range($ago('-28 days'), $ago('-1 day')), static fn (string $d): bool => $get($c, $d, 'new_follows') !== (float) $truth[$d]) === [], 'posunutí noví sledující se srovnají za posledních 28 dní');
+    $c = $connect('instagram_business', '921');
+    $mock(static function (string $url) use ($insights, $ago): ?array {
+        $answer = $insights($url);
+        foreach ($answer['json']['data'] ?? [] as $i => $series) { $answer['json']['data'][$i]['values'][] = ['value' => 7, 'end_time' => $ago('+1 day') . 'T07:00:00+0000']; }
+
+        return $answer;
+    });
+    $sync($c, $ago('-6 days'), $ago('today'));
+    check((int) $pdo->query("SELECT COUNT(*) FROM provider_metrics_daily WHERE connection_id = {$c['id']} AND metric_date > CURDATE()")->fetchColumn() === 0, 'zítřejší den se neuloží');
+    $mock($insights);
 
     $c = $connect('instagram_business', '905');
     $shifted($c);
@@ -254,6 +415,8 @@ try {
     $seen = [];
     foreach ([10, null, 12, 9] as $likes) { $sync($c, $ago('-6 days'), $ago('today')); $seen[] = $post(); }
     check($seen === ['10/4/14', '10/4/14', '12/4/16', '9/4/13'], 'příspěvek: chybějící lajky a komentáře nepřepíšou uložené, skutečný pokles ano');
+    foreach ([2, null] as $likes) { $sync($c, $ago('-6 days'), $ago('today')); }
+    check($post() === '2/4/6', 'příspěvek: i jeden nebo dva lajky zůstanou, když údaj chybí');
 
     $c = $connect('youtube', 'UCx');
     $down = false;
@@ -262,6 +425,7 @@ try {
         : ['items' => [['id' => 'v1', 'snippet' => ['title' => 'Video', 'publishedAt' => $ago('-20 days') . 'T10:00:00Z'], 'contentDetails' => ['duration' => 'PT5M'], 'status' => ['privacyStatus' => 'public'],
             'statistics' => ['viewCount' => $views, 'likeCount' => 6, 'commentCount' => 2]]]];
     $analytics = static function (array $params) use (&$down): array {
+        if ($down === 'prázdno') { return []; }
         if ($down) { throw new RuntimeException('HTTP 503'); }
 
         return [['video' => 'v1', 'views' => 90, 'estimatedMinutesWatched' => 30, 'averageViewDuration' => 20, 'averageViewPercentage' => 40, 'shares' => 5, 'subscribersGained' => 1]];
@@ -276,8 +440,17 @@ try {
     $after = $video();
     check((int) $before[1] === 5 && (int) $before[2] === 1800 && (int) $after[0] === 130 && array_slice($after, 1) === array_slice($before, 1), 'YouTube: když statistiky videí nepřijdou, sdílení a doba sledování zůstanou, zhlédnutí se aktualizují');
 
+    $down = 'prázdno';
+    $dataGet3 = static fn (string $path, array $params): array => $path === 'videos' ? ['items' => array_map(static fn (array $v): array => ['statistics' => ['viewCount' => 131]] + $v, $dataGet($path, $params)['items'])] : $dataGet($path, $params);
+    allstat_youtube_sync_videos($pdo, $c, 'UUx', 'channel==UCx', $dataGet3, $analytics, new DateTimeZone('Europe/Prague'));
+    $after = $video();
+    $likesNow = (int) $pdo->query("SELECT reactions FROM social_posts WHERE post_id = 'v1'")->fetchColumn();
+    check((int) $after[0] === 131 && $likesNow === 6 && array_slice($after, 1) === array_slice($before, 1), 'YouTube: prázdná odpověď statistik ani chybějící počet lajků uložená čísla nevynulují');
+
     echo "Hotovo.\n";
 } finally {
     unset($GLOBALS['allstat_http_mock']);
     $pdo->exec("DROP DATABASE `$dbName`");
+    foreach (glob(ALLSTAT_THUMBS_DIR . '/{,.}[!.]*', GLOB_BRACE) ?: [] as $file) { @unlink($file); }
+    @rmdir(ALLSTAT_THUMBS_DIR);
 }

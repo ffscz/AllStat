@@ -129,8 +129,7 @@ function allstat_engine_openai_ads(PDO $pdo, array $config, array $connection, s
     $campaignRows = 0;
     $pdo->beginTransaction();
     try {
-    $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date BETWEEN ? AND ? AND metric_key IN ('campaign_impressions','campaign_clicks','campaign_cost','campaign_conversions','campaign_value')")
-        ->execute([$domainId, $connectionId, $startDate, $endDate]);
+    $replaceDay = allstat_day_replacer($pdo, $domainId, $connectionId, ['campaign_impressions', 'campaign_clicks', 'campaign_cost', 'campaign_conversions', 'campaign_value'], $startDate, $endDate);
     foreach ($rows as $r) {
         $date = (string) ($r['readable_time'] ?? '');
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date)) { continue; }
@@ -148,12 +147,14 @@ function allstat_engine_openai_ads(PDO $pdo, array $config, array $connection, s
         }
         // I řádek s 0 zobrazeními může nést útratu, kliky nebo konverze (reklama zobrazená dřív); vynechá se jen prázdný.
         if ($name !== '' && array_sum($values) > 0) {
+            $replaceDay($date);
             foreach (['impressions' => 'campaign_impressions', 'clicks' => 'campaign_clicks', 'cost' => 'campaign_cost', 'conversions' => 'campaign_conversions', 'conversion_value' => 'campaign_value'] as $k => $ck) {
                 $campaignStmt->execute([$domainId, $sourceId, $connectionId, $date, $ck, mb_substr($name, 0, 120), $values[$k]]);
                 $campaignRows++;
             }
         }
     }
+    $replaceDay(null);
     $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) { $pdo->rollBack(); }

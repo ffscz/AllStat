@@ -379,9 +379,9 @@ function allstat_gmc_sync_performance(PDO $pdo, array $connection, string $token
     $pdo->beginTransaction();
     try {
         if (!$keepProducts) {
-            $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date BETWEEN ? AND ?
-                AND metric_key IN ('clicks_method', " . ($byMethod !== [] ? "'impressions_method', " : '') . "'clicks_country', 'impressions_country', 'conversion_value_currency')")
-                ->execute([$domainId, $connectionId, $from, $to]);
+            $replaceDay = allstat_day_replacer($pdo, $domainId, $connectionId, ['clicks_method', 'clicks_country', 'impressions_country', 'conversion_value_currency', ...($byMethod !== [] ? ['impressions_method'] : [])], $from, $to);
+            foreach (array_keys($split) as $date) { $replaceDay((string) $date); }
+            $replaceDay(null);
         }
         $stmt = allstat_pm_statement($pdo);
         for ($day = new DateTimeImmutable($from); ($date = $day->format('Y-m-d')) <= $to; $day = $day->modify('+1 day')) {
@@ -426,13 +426,25 @@ function allstat_gmc_sync_product_days(PDO $pdo, int $domainId, int $connectionI
     $written = 0;
     $current = '';
     $products = [];
-    $flush = static function () use ($pdo, $domainId, $connectionId, &$products, &$current, &$written): void {
+    $deleted = 0;
+    $done = [];
+    $clear = static function (string $first, string $last) use ($pdo, $connectionId, &$deleted): void {
+        $delete = $pdo->prepare('DELETE FROM gmc_product_daily WHERE connection_id = ? AND metric_date BETWEEN ? AND ?');
+        $delete->execute([$connectionId, $first, $last]);
+        $deleted += $delete->rowCount();
+    };
+    $flush = static function () use ($pdo, $domainId, $connectionId, $clear, &$done, &$products, &$current, &$written): void {
         $rows = [];
         foreach ($products as [$offer, $title, $method, $currency, $clicks, $impressions, $conversions, $value]) {
             if ($clicks + $impressions + $conversions + abs($value) <= 0) { continue; }
             $rows[] = [$domainId, $connectionId, $current, $offer, $title, $method, $currency, (int) $clicks, (int) $impressions, round($conversions, 2), round($value, 2)];
         }
         $products = [];
+        // Ustálený den se smaže, jen když za něj přišly nové řádky.
+        if ($rows && $current <= allstat_settled_day() && !isset($done[$current])) {
+            $done[$current] = true;
+            $clear($current, $current);
+        }
         $written += count($rows);
         // Kdyby Google den rozdělil (řazení se nedodrží), druhá část se k první přičte.
         allstat_gmc_insert_rows($pdo, 'INSERT INTO gmc_product_daily (domain_id, connection_id, metric_date, offer_id, title, marketing_method, currency, clicks, impressions, conversions, conversion_value) VALUES ', $rows,
@@ -442,8 +454,7 @@ function allstat_gmc_sync_product_days(PDO $pdo, int $domainId, int $connectionI
         . " WHERE date BETWEEN '" . $from . "' AND '" . $to . "' ORDER BY date");
     $pdo->beginTransaction();
     try {
-        $delete = $pdo->prepare('DELETE FROM gmc_product_daily WHERE connection_id = ? AND metric_date BETWEEN ? AND ?');
-        $delete->execute([$connectionId, $from, $to]);
+        $clear(max($from, (new DateTimeImmutable(allstat_settled_day()))->modify('+1 day')->format('Y-m-d')), $to);
         allstat_gmc_replay($file, static function (array $r) use (&$products, &$current, $flush, $num, $from, $to): void {
                 $date = allstat_gmc_date($r['date'] ?? null);
                 $offer = mb_substr(trim((string) ($r['offerId'] ?? '')), 0, 100);
@@ -466,7 +477,7 @@ function allstat_gmc_sync_product_days(PDO $pdo, int $domainId, int $connectionI
                 $products[$key] = $row;
             });
         $flush();
-        if ($written === 0 && $delete->rowCount() > 0) {
+        if ($written === 0 && $deleted > 0) {
             throw new RuntimeException('Google vrátil prázdný seznam, zůstávají uložené řádky.');
         }
         $pdo->commit();

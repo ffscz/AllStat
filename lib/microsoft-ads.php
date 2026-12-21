@@ -248,8 +248,8 @@ function allstat_engine_microsoft_ads(PDO $pdo, array $config, array $connection
         if ($accountStarted) { return; }
         $pdo->beginTransaction();
         $accountStarted = true;
-        $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date BETWEEN ? AND ? AND metric_key IN ('impressions','clicks','cost','conversions','conversion_value')")
-            ->execute([$domainId, $connectionId, $startDate, $endDate]);
+        // Settled days are only overwritten, never cleared: a day missing from the report keeps its stored numbers.
+        allstat_day_replacer($pdo, $domainId, $connectionId, ['impressions', 'clicks', 'cost', 'conversions', 'conversion_value'], $startDate, $endDate)(null);
     };
     try {
         allstat_microsoft_ads_report($connection, $token, $startDate, $endDate, false, static function (array $row) use ($stmt, $domainId, $sourceId, $connectionId, $startDate, $endDate, $startAccount, &$written, &$currency, &$accountName): void {
@@ -263,7 +263,7 @@ function allstat_engine_microsoft_ads(PDO $pdo, array $config, array $connection
                 if ($value !== null && allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $key, $value)) { $written++; }
             }
         }, $pdo);
-        $startAccount(); // An empty successful report also removes stale values in this range.
+        $startAccount(); // An empty successful report also removes stale values of the last days.
         $pdo->commit();
     } catch (Throwable $error) {
         if ($accountStarted && $pdo->inTransaction()) { $pdo->rollBack(); }
@@ -283,16 +283,16 @@ function allstat_engine_microsoft_ads(PDO $pdo, array $config, array $connection
     $campaignCount = 0;
     $campaignNote = '';
     $campaignStarted = false;
+    $replaceDay = null;
     try {
         $campaignStmt = $pdo->prepare('INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, dimension, metric_value) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE metric_value = metric_value + VALUES(metric_value)');
-        $startCampaign = static function () use ($pdo, $domainId, $connectionId, $startDate, $endDate, &$campaignStarted): void {
+        $startCampaign = static function () use ($pdo, $domainId, $connectionId, $startDate, $endDate, &$campaignStarted, &$replaceDay): void {
             if ($campaignStarted) { return; }
             $pdo->beginTransaction();
             $campaignStarted = true;
-            $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date BETWEEN ? AND ? AND metric_key IN ('campaign_impressions','campaign_clicks','campaign_cost','campaign_conversions','campaign_value')")
-                ->execute([$domainId, $connectionId, $startDate, $endDate]);
+            $replaceDay = allstat_day_replacer($pdo, $domainId, $connectionId, ['campaign_impressions', 'campaign_clicks', 'campaign_cost', 'campaign_conversions', 'campaign_value'], $startDate, $endDate);
         };
-        allstat_microsoft_ads_report($connection, $token, $startDate, $endDate, true, static function (array $row) use ($campaignStmt, $domainId, $sourceId, $connectionId, $startDate, $endDate, $startCampaign): void {
+        allstat_microsoft_ads_report($connection, $token, $startDate, $endDate, true, static function (array $row) use ($campaignStmt, $domainId, $sourceId, $connectionId, $startDate, $endDate, $startCampaign, &$replaceDay): void {
             $date = (string) ($row['TimePeriod'] ?? '');
             $name = mb_substr(trim((string) ($row['CampaignName'] ?? '')), 0, 120);
             if ($date < $startDate || $date > $endDate || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) || $name === '') { return; }
@@ -303,6 +303,7 @@ function allstat_engine_microsoft_ads(PDO $pdo, array $config, array $connection
             }
             if (!$hasData) { return; }
             $startCampaign();
+            $replaceDay($date);
             foreach (['Impressions' => 'campaign_impressions', 'Clicks' => 'campaign_clicks', 'Spend' => 'campaign_cost', 'ConversionsQualified' => 'campaign_conversions', 'Revenue' => 'campaign_value'] as $column => $key) {
                 $value = allstat_microsoft_ads_number($row[$column] ?? null);
                 if ($value !== null) {
@@ -311,6 +312,7 @@ function allstat_engine_microsoft_ads(PDO $pdo, array $config, array $connection
             }
         }, $pdo);
         $startCampaign();
+        $replaceDay(null);
         $pdo->commit();
         $countStmt = $pdo->prepare("SELECT COUNT(*) FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date BETWEEN ? AND ? AND metric_key IN ('campaign_impressions','campaign_clicks','campaign_cost','campaign_conversions','campaign_value')");
         $countStmt->execute([$domainId, $connectionId, $startDate, $endDate]);

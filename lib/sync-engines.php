@@ -218,13 +218,14 @@ function allstat_sync_recipe(string $providerKey): ?array
  * Zápis do provider_metrics_daily. $add = true hodnoty stejného klíče sčítá: patří k rozpadům podle textu (kampaň,
  * dotaz, stránka), kde databáze bere jako stejné i názvy lišící se diakritikou, velikostí písmen nebo až za 120. znakem.
  * Jen po smazání toho, co se nahrazuje, jinak by se čísla s každou synchronizací zvětšovala.
+ * Bez $add nula nepřepíše číslo ustáleného dne (lib/sync-guard.php).
  */
 function allstat_pm_statement(PDO $pdo, bool $add = false): PDOStatement
 {
     return $pdo->prepare('
         INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, dimension, metric_value)
         VALUES (?, ?, ?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE metric_value = ' . ($add ? 'metric_value + ' : '') . 'VALUES(metric_value)
+        ON DUPLICATE KEY UPDATE metric_value = ' . ($add ? 'metric_value + VALUES(metric_value)' : allstat_keep_sql('metric_value')) . '
     ');
 }
 
@@ -239,6 +240,10 @@ function allstat_pm_put(PDOStatement $stmt, int $domainId, int $sourceId, int $c
         return false;
     }
     $stmt->execute([$domainId, $sourceId, $connectionId, $date, mb_substr($key, 0, 80), mb_substr($dimension, 0, 120), $value]);
+    if ($dimension === '' && $date <= allstat_settled_day()) {
+        if ($value == 0.0) { AllstatRefusedZeros::$zeros[$connectionId][$date][$key] = true; } else { AllstatRefusedZeros::$known[$connectionId][$date] = true; }
+    }
+
     return true;
 }
 
@@ -424,7 +429,7 @@ function allstat_meta_insights_each(PDO $pdo, int $connectionId, string $base, s
  *
  * Celý den se smaže, jen když rozpad dá dohromady aspoň zobrazení celého účtu ($account[den]). Když je menší, něco
  * v odpovědi chybí (dokumentace Mety neříká, jestli vrací i archivované a smazané reklamy), takže se nahradí jen
- * názvy, které přišly, a zbytek uloženého dne zůstane.
+ * názvy, které přišly, a zbytek uloženého dne zůstane. Samé nuly k ustálenému dni nic nenahradí.
  */
 function allstat_ads_breakdown_store(PDO $pdo, array $connection, array $days, array $keys, string $checkKey, array $account): int
 {
@@ -437,6 +442,8 @@ function allstat_ads_breakdown_store(PDO $pdo, array $connection, array $days, a
     try {
         foreach ($days as $date => $names) {
             $params = [...$scope, (string) $date, ...$keys];
+            if ((string) $date <= allstat_settled_day()) { $names = array_filter($names, static fn (array $values): bool => (bool) array_filter($values)); }
+            if (!$names) { continue; }
             if (isset($account[$date]) && array_sum(array_column($names, $checkKey)) >= $account[$date]) {
                 $pdo->prepare($delete . " AND dimension <> ''")->execute($params);
             } else {
@@ -531,47 +538,72 @@ function allstat_meta_local_time(?string $raw, DateTimeZone $tz): array
 }
 
 /**
- * Verze 1.5.4 až 1.7.3 ukládaly dosah Instagramu o den dřív, než ho ukazuje Business Suite. Uložené dny před $before se
- * jednou stáhnou znovu, po 28 dnech od nejnovějších, takže správné dny určí Meta a ne odhad. Kam se došlo, drží nastavení
- * meta.ig_dates.<napojení> ('ok' = hotovo): na dlouhou historii nemusí stačit jeden běh.
- * Vrací true, když se v tomhle běhu uložené dny přepisovaly.
+ * Dny Instagramu, ke kterým API vrátilo nulu a uložené číslo přitom přišlo k následujícímu dni: verze 1.5.4 až 1.7.3
+ * ukládaly řady o den dřív. Číslo se neztrácí, jen se stěhuje na správný den, takže tady se nula zapsat smí.
+ *
+ * @param array<string, float> $days den => hodnota z API
+ * @return list<string>
  */
-function allstat_meta_ig_fix_dates(PDO $pdo, int $connectionId, callable $fetch, callable $write, string $before): bool
+function allstat_meta_ig_moved_days(PDO $pdo, int $connectionId, string $key, array $days): array
+{
+    $zeros = array_keys(array_filter($days, static fn (float $value): bool => $value === 0.0));
+    if (!$zeros) { return []; }
+    $rows = $pdo->prepare("SELECT metric_date, metric_value FROM provider_metrics_daily
+        WHERE connection_id = ? AND metric_key = ? AND dimension = '' AND metric_value <> 0 AND metric_date BETWEEN ? AND ?");
+    $rows->execute([$connectionId, $key, min($zeros), max($zeros)]);
+    $stored = $rows->fetchAll(PDO::FETCH_KEY_PAIR);
+
+    return array_values(array_filter($zeros, static function (string $date) use ($days, $stored): bool {
+        $next = $days[(new DateTimeImmutable($date))->modify('+1 day')->format('Y-m-d')] ?? 0.0;
+
+        return $next > 0 && isset($stored[$date]) && (float) $stored[$date] === $next;
+    }));
+}
+
+/**
+ * Jednou znovu stáhne dosah Instagramu uložený staršími verzemi o den dřív: od dne před $before po 27 dnech zpátky,
+ * takže správné dny určí Meta, ne odhad. Kam se došlo, drží nastavení meta.ig_dates.<napojení> ('ok' = hotovo).
+ * Končí u nejstaršího uloženého dne, nebo tam, kam už historie Mety nesahá; starší dny zůstanou, jak byly.
+ * Prázdná odpověď a chyba nejsou konec historie: pokračuje se při další synchronizaci.
+ */
+function allstat_meta_ig_fix_dates(PDO $pdo, int $connectionId, callable $fetch, callable $write, string $before): void
 {
     $setting = 'meta.ig_dates.' . $connectionId;
     $state = allstat_fetch_one($pdo, 'SELECT setting_value FROM allstat_settings WHERE setting_key = ?', [$setting])['setting_value'] ?? null;
-    if ($state === 'ok') { return false; }
+    if ($state === 'ok') { return; }
 
     $save = static function (string $value) use ($pdo, $setting): void {
         $pdo->prepare('INSERT INTO allstat_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)')
             ->execute([$setting, $value]);
     };
-    $rows = $pdo->prepare("SELECT metric_date, metric_value FROM provider_metrics_daily WHERE connection_id = ? AND metric_key = 'reach' AND dimension = '' ORDER BY metric_date");
-    $rows->execute([$connectionId]);
-    $stored = $rows->fetchAll(PDO::FETCH_KEY_PAIR);
-    $oldest = (string) (array_key_first($stored) ?? '');
     $day = static fn (string $date, string $by): string => (new DateTimeImmutable($date))->modify($by)->format('Y-m-d');
+    $oldest = allstat_fetch_one($pdo, "SELECT MIN(metric_date) AS d FROM provider_metrics_daily WHERE connection_id = ? AND metric_key = 'reach' AND dimension = '' AND metric_value <> 0", [$connectionId])['d'] ?? null;
     $to = $state ?? $day($before, '-1 day');
     $deadline = microtime(true) + 20;
-    for (; $oldest !== '' && $to >= $oldest; $to = $day($from, '-1 day')) {
-        $from = max($oldest, $day($to, '-27 days'));
-        $resp = $fetch(['reach'], $from, $to);
-        $status = (int) ($resp['status'] ?? 0);
-        // Limit volání (#4, #17, #32, #613) chodí taky jako 400; jiná 400 = tak staré dny už Meta nedává.
-        if ($status === 400 && !in_array((int) ($resp['json']['error']['code'] ?? 0), [4, 17, 32, 613], true)) { break; }
-        if ($status !== 200) { return true; }
-        $sum = 0.0;
-        foreach ($resp['json']['data'][0]['values'] ?? [] as $point) { $sum += (float) (is_numeric($point['value'] ?? null) ? $point['value'] : 0); }
-        // Samé nuly místo uložených čísel (posunutých o den) = konec historie, kterou Meta drží. Starší dny zůstanou.
-        $had = array_filter($stored, static fn ($value, string $date): bool => $date >= $from && $date < $to && (float) $value > 0, ARRAY_FILTER_USE_BOTH);
-        if ($sum <= 0 && $had) { break; }
-        $write($resp['json']['data'] ?? []);
-        $save($day($from, '-1 day'));
-        if (allstat_meta_usage_pct($resp) >= 75 || microtime(true) > $deadline) { return true; }
+    while ($oldest !== null && $to >= $oldest) {
+        $from = max((string) $oldest, $day($to, '-26 days'));
+        // O den víc, než se posouvá: číslo z posledního dne úseku patří k tomu následujícímu.
+        $resp = $fetch(['reach'], $from, $day($to, '+1 day'));
+        if (($resp['status'] ?? 0) === 400 && (int) ($resp['json']['error']['code'] ?? 0) === 100) { break; } // tak staré dny už Meta nedává
+        $points = $resp['json']['data'][0]['values'] ?? [];
+        if (($resp['status'] ?? 0) !== 200 || !$points) { return; }
+        $dated = array_column($points, 'value', 'end_time');
+        $nonZero = array_map(static fn (string $time): string => substr($time, 0, 10), array_keys(array_filter($dated)));
+        $first = $nonZero ? min($nonZero) : $day($to, '+2 days');
+        // Uložené číslo dva a víc dnů před prvním nenulovým dnem patří ke dni, za který Meta vrací nulu = její historie
+        // končí tady. Starší dny už správně určit nejde, zůstanou, jak byly. (Den těsně před ním se teprve posouvá.)
+        $older = allstat_fetch_one($pdo, "SELECT 1 AS x FROM provider_metrics_daily WHERE connection_id = ? AND metric_key = 'reach' AND dimension = '' AND metric_value <> 0
+            AND metric_date >= ? AND metric_date < ? LIMIT 1", [$connectionId, $day($from, '-1 day'), $day($first, '-1 day')]);
+        if ($older) {
+            $resp['json']['data'][0]['values'] = array_values(array_filter($points, static fn (array $point): bool => substr((string) ($point['end_time'] ?? ''), 0, 10) >= $first));
+        }
+        $write($resp['json']['data']);
+        if ($older) { break; }
+        $to = $day($from, '-1 day');
+        $save($to);
+        if (allstat_meta_usage_pct($resp) >= 75 || microtime(true) > $deadline) { return; }
     }
     $save('ok');
-
-    return true;
 }
 
 /**
@@ -792,11 +824,12 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
         return $last;
     };
 
-    $writeSeries = function (array $data) use (&$written, $metrics, $stmt, $domainId, $sourceId, $connectionId, $object): void {
+    $writeSeries = function (array $data) use (&$written, $pdo, $metrics, $stmt, $domainId, $sourceId, $connectionId, $object, $today): void {
         foreach ($data as $series) {
             $apiKey = (string) ($series['name'] ?? '');
             $localKey = $metrics[$apiKey] ?? null;
             if (!$localKey) { continue; }
+            $days = [];
             foreach ($series['values'] ?? [] as $point) {
                 // Facebook: end_time je půlnoc PT NA KONCI dne, hodnota patří dni předtím (since=1. 10. vrátí první bod
                 // s end_time 2. 10. 07:00). Business Suite ji ukazuje k 1. 10.; ověřeno živě 3. 11. 2026.
@@ -808,9 +841,15 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
                 $value = $point['value'] ?? null;
                 // A few metrics return a per-breakdown object instead of a scalar – sum its numeric parts.
                 if (is_array($value)) { $value = array_sum(array_filter($value, 'is_numeric')); }
-                if (is_numeric($value)) {
-                    if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $localKey, (float) $value)) { $written++; }
-                }
+                if (is_numeric($value) && $date <= $today) { $days[$date] = (float) $value; }
+            }
+            $moved = $object === 'ig' ? allstat_meta_ig_moved_days($pdo, $connectionId, $localKey, $days) : [];
+            foreach ($days as $date => $value) {
+                if (allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, $localKey, $value)) { $written++; }
+            }
+            if ($moved) {
+                $pdo->prepare("UPDATE provider_metrics_daily SET metric_value = 0 WHERE domain_id = ? AND connection_id = ? AND metric_key = ? AND dimension = ''
+                    AND metric_date IN (" . implode(',', array_fill(0, count($moved), '?')) . ')')->execute([$domainId, $connectionId, $localKey, ...$moved]);
             }
         }
     };
@@ -860,8 +899,9 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
     }
 
     // Dosah Instagramu uložený staršími verzemi o den dřív se jednou stáhne znovu se správnými dny.
-    $rewritten = $object === 'ig' && $recentWindow && in_array('reach', $active, true) && allstat_meta_ig_fix_dates($pdo, $connectionId, $fetch, $writeSeries, $startDate)
-        ? ['reach', 'new_follows'] : [];
+    if ($object === 'ig' && $recentWindow && in_array('reach', $active, true)) {
+        allstat_meta_ig_fix_dates($pdo, $connectionId, $fetch, $writeSeries, $startDate);
+    }
 
     // Celkový počet sledujících: insights vrací jen denní PŘÍRŮSTKY (page_daily_follows /
     // follower_count), absolutní stav je object field na Page / IG Useru. Ukládá se k dnešku jako
@@ -1110,7 +1150,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
     $network = $object === 'ig' ? 'instagram' : 'facebook';
     $tz = new DateTimeZone((string) ($config['app']['timezone'] ?? 'Europe/Prague'));
     // Rozpad reakcí drží s celkem: když celkem z API nepřišlo a zůstává uložené, zůstává i rozpad.
-    $keepTypes = implode(', ', array_map(static fn (string $c): string => "$c = IF(VALUES(reactions) = 0 AND reactions > 2, $c, VALUES($c))",
+    $keepTypes = implode(', ', array_map(static fn (string $c): string => "$c = IF(VALUES(reactions) = 0, $c, VALUES($c))",
         ['r_like', 'r_love', 'r_haha', 'r_wow', 'r_sad', 'r_angry']));
     $postStmt = $pdo->prepare("
         INSERT INTO social_posts
@@ -1485,7 +1525,7 @@ function allstat_engine_meta_graph(PDO $pdo, array $config, array $connection, s
     if ($listErrors) {
         $summary .= '; seznam příspěvků se nestáhl (' . implode('; ', array_map(static fn (string $k, string $v): string => $k . ': ' . $v, array_keys($listErrors), $listErrors)) . ')';
     }
-    return ['rows' => $written, 'posts' => $postsWritten, 'rewritten' => $rewritten, 'summary' => $summary];
+    return ['rows' => $written, 'posts' => $postsWritten, 'summary' => $summary];
 }
 
 /**
@@ -1502,7 +1542,7 @@ function allstat_linkedin_writable(PDO $pdo, int $connectionId, string $startDat
     $saved = [];
     if ($startDate <= $settled) {
         $rows = $pdo->prepare("SELECT metric_date, metric_key FROM provider_metrics_daily
-            WHERE connection_id = ? AND dimension = '' AND metric_date BETWEEN ? AND ?");
+            WHERE connection_id = ? AND dimension = '' AND metric_value <> 0 AND metric_date BETWEEN ? AND ?");
         $rows->execute([$connectionId, $oldest, $settled]);
         foreach ($rows->fetchAll(PDO::FETCH_NUM) as [$date, $key]) { $saved[$date . '|' . $key] = true; }
     }
@@ -2038,8 +2078,8 @@ function allstat_linkedin_sync_posts(PDO $pdo, array $config, array $connection,
         ON DUPLICATE KEY UPDATE metric_date=VALUES(metric_date), published_at=VALUES(published_at), post_format=VALUES(post_format),
           message=VALUES(message), permalink=VALUES(permalink), updated_at=NOW()";
     $keepStats = $pdo->prepare($insert);
-    $withStats = $pdo->prepare($insert . ', reactions=VALUES(reactions), comments=VALUES(comments), shares=VALUES(shares),
-          impressions=VALUES(impressions), post_clicks=VALUES(post_clicks), reach=VALUES(reach), engagement=VALUES(engagement)');
+    $withStats = $pdo->prepare($insert . ', engagement=' . implode(' + ', array_map('allstat_post_keep_sql', ['reactions', 'comments', 'shares'])) . ', '
+        . implode(', ', array_map(static fn (string $c): string => $c . '=' . allstat_post_keep_sql($c), ['reactions', 'comments', 'shares', 'impressions', 'post_clicks', 'reach'])));
     $domainId = (int) $connection['domain_id'];
     $connectionId = (int) $connection['id'];
     $n = 0;
@@ -2725,7 +2765,6 @@ function allstat_youtube_sync_videos(PDO $pdo, array $connection, string $upload
 
     // c) Analytics per video (celoživotně; best-effort, po 200 ID = strop maxResults pro dimension=video).
     $an = [];
-    $anFailed = [];
     $today = (new DateTimeImmutable('today', $tz))->format('Y-m-d');
     foreach (array_chunk(array_keys($meta), 200) as $chunk) {
         try {
@@ -2738,24 +2777,22 @@ function allstat_youtube_sync_videos(PDO $pdo, array $connection, string $upload
                 if ($vid !== '') { $an[$vid] = $r; }
             }
         } catch (Throwable $e) {
-            $anFailed += array_fill_keys($chunk, true);
             error_log('AllStat YouTube video analytics: ' . $e->getMessage());
         }
     }
 
-    // Když statistiky z Analytics nepřišly, uložené sdílení, doba sledování a podrobnosti videa zůstanou.
+    // Video, ke kterému Analytics nic nevrátilo, si nechá uložené sdílení, dobu sledování a podrobnosti.
     $upsert = static fn (bool $withAnalytics): PDOStatement => $pdo->prepare("INSERT INTO social_posts
         (domain_id, connection_id, metric_date, published_at, network, post_type, post_format, post_id, message, permalink,
          reactions, comments, shares, impressions, video_views, watch_time_sec, plays, engagement, stats_json, updated_at)
         VALUES (?, ?, ?, ?, 'youtube', 'video', ?, ?, ?, ?,  ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
         ON DUPLICATE KEY UPDATE metric_date=VALUES(metric_date), published_at=VALUES(published_at), post_format=VALUES(post_format),
-          message=VALUES(message), permalink=VALUES(permalink), reactions=VALUES(reactions), comments=VALUES(comments),
-          impressions=VALUES(impressions), video_views=VALUES(video_views), plays=VALUES(plays),
-          " . ($withAnalytics
-              ? 'shares=VALUES(shares), watch_time_sec=VALUES(watch_time_sec), engagement=VALUES(engagement), stats_json=VALUES(stats_json)'
-              : 'engagement=VALUES(reactions)+VALUES(comments)+shares') . ", updated_at=NOW()");
+          message=VALUES(message), permalink=VALUES(permalink),
+          engagement=" . implode(' + ', array_map('allstat_post_keep_sql', ['reactions', 'comments', 'shares'])) . ',
+          ' . implode(', ', array_map(static fn (string $c): string => $c . '=' . allstat_post_keep_sql($c), ['reactions', 'comments', 'shares', 'impressions', 'video_views', 'plays', 'watch_time_sec']))
+          . ($withAnalytics ? ', stats_json=VALUES(stats_json)' : '') . ', updated_at=NOW()');
     $stmt = $upsert(true);
-    $keepStmt = $anFailed ? $upsert(false) : null;
+    $keepStmt = $upsert(false);
     $domainId = (int) $connection['domain_id'];
     $connectionId = (int) $connection['id'];
     // Videa starší než retence metrik nezapisovat: noční údržba maže social_posts podle metric_date (= datum
@@ -2782,7 +2819,7 @@ function allstat_youtube_sync_videos(PDO $pdo, array $connection, string $upload
             'privacy' => $m['privacy'],
             'thumb' => $m['thumb'],
         ];
-        (isset($anFailed[$vid]) ? $keepStmt : $stmt)->execute([
+        (isset($an[$vid]) ? $stmt : $keepStmt)->execute([
             $domainId, $connectionId, $pub['date'], $pub['dt'],
             $m['format'], mb_substr($vid, 0, 150), mb_substr($m['title'], 0, 500), 'https://www.youtube.com/watch?v=' . $vid,
             $m['likes'], $m['comments'], $shares, $m['views'], $m['views'], $watchSec, $m['views'],

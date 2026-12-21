@@ -1,123 +1,117 @@
 <?php
 
-/** Dny mladší než tohle se nehlídají: zdroje je ještě dopočítávají a nula v nich může být správně. */
-const ALLSTAT_GUARD_RECENT_DAYS = 3;
-/** Tolik dnů bez hodnoty jedné metriky už není oprava ve zdroji, ale zdroj, který metriku pro staré dny nedává. */
-const ALLSTAT_GUARD_METRIC_DAYS = 3;
-
 /**
- * Pojistka pro všechny zdroje: stažení nesmí vynulovat ani smazat starší čísla, která už jsou uložená.
+ * Starší uložená čísla nesmí žádné stažení vynulovat ani smazat.
  *
  * API drží historii jen omezenou dobu a za starší dny vrací nuly, prázdnou odpověď nebo nic (LinkedIn po 12 měsících,
- * 21. 12. 2026 tak „Stáhnout historii“ přepsalo měsíce čísel nulami). Volá se před stažením, zapamatuje si nenulová
- * čísla dnů, do kterých stažení sahá. Vrácená funkce po stažení (i po chybě uprostřed) vrátí zpátky:
- * - den, ze kterého nezbylo ani jedno nenulové číslo,
- * - metriku, která zmizela aspoň ve ALLSTAT_GUARD_METRIC_DAYS dnech.
- * Oprava jednotlivého čísla na nulu (odebraná konverze) projde, protože zdroj ten den dál zná.
- *
- * Vrácená funkce bere klíče, které engine v tomhle běhu záměrně přepsal celé, a vrací počet zachráněných dnů.
+ * 21. 12. 2026 tak „Stáhnout historii“ přepsalo měsíce čísel nulami). Proto platí:
+ * - nula se přes nenulové číslo starší než ALLSTAT_SETTLED_DAYS dny vůbec nezapíše. Hlídá to přímo zápis do databáze
+ *   (allstat_keep_sql), takže nezáleží na tom, jestli stahování doběhne, spadne, nebo běží dvakrát najednou,
+ * - rozpad starého dne se smaže, jen když za ten den přišel nový (allstat_day_replacer, allstat_daily_replace),
+ * - skutečné opravy na nulu (odebraná konverze) se použijí až po celém úspěšném stažení (allstat_apply_zero_fixes).
  */
-function allstat_sync_guard(PDO $pdo, array $connection, ?array $recipe, string $startDate, string $endDate): Closure
+const ALLSTAT_SETTLED_DAYS = 3;
+/** V tolika a více dnech najednou už nula jedné metriky není oprava, ale zdroj, který metriku pro staré dny nedává. */
+const ALLSTAT_ZERO_FIX_DAYS = 3;
+/** Metriky, které zdroje zpětně odebírají i ve větší hodnotě. U ostatních je opravou jen pokles z 1 nebo 2 na nulu. */
+const ALLSTAT_ZERO_FIX_KEYS = ['conversions', 'conversion_value'];
+
+/** Nuly odmítnuté při zápisu a dny, ke kterým zdroj v tomhle běhu poslal aspoň jedno nenulové číslo. */
+final class AllstatRefusedZeros
 {
-    // WooCommerce, Leadhub a Ecomail denní čísla pokaždé skládají znovu z vlastních uložených objednávek a kampaní.
-    if (!empty($recipe['resumable'])) {
-        return static fn (array $rewritten = []): int => 0;
+    /** @var array<int, array<string, array<string, true>>> napojení => den => metrika */
+    public static array $zeros = [];
+    /** @var array<int, array<string, true>> napojení => den */
+    public static array $known = [];
+
+    public static function reset(int $connectionId): void
+    {
+        unset(self::$zeros[$connectionId], self::$known[$connectionId]);
     }
+}
 
-    $domainId = (int) $connection['domain_id'];
-    $connectionId = (int) $connection['id'];
-    $today = new DateTimeImmutable('today');
-    $shift = static fn (string $date, string $by): string => (new DateTimeImmutable($date))->modify($by)->format('Y-m-d');
-    $limit = $today->modify('-' . ALLSTAT_GUARD_RECENT_DAYS . ' days')->format('Y-m-d');
-    // Dny z API jsou v UTC nebo pacifickém čase, takže dávka zasáhne i den vedle. Běžná synchronizace navíc dorovnává
-    // některé řady měsíc zpět a zdroje s jedním voláním (Bing) vrací pokaždé celou historii.
-    $from = $shift($startDate, '-1 day');
-    if ($endDate >= $limit) { $from = min($from, $today->modify('-31 days')->format('Y-m-d')); }
-    if (!empty($recipe['single_shot'])) { $from = '2000-01-01'; }
-    $to = !empty($recipe['single_shot']) ? $limit : min($shift($endDate, '+1 day'), $limit);
-    if ($from > $to) {
-        return static fn (array $rewritten = []): int => 0;
-    }
+/** Poslední den, jehož čísla už jsou ustálená: tenhle a starší se nulou nepřepisují. */
+function allstat_settled_day(): string
+{
+    static $day = null;
 
-    // GA4 a Search Console mají denní souhrn ve sloupcích metrics_daily, ostatní zdroje v provider_metrics_daily.
-    $columns = match ((string) ($connection['provider_key'] ?? '')) {
-        'ga4' => ['visits', 'engaged_sessions', 'engagement_time_sec', 'users_count', 'new_users', 'conversions', 'revenue'],
-        'gsc' => ['clicks', 'impressions'],
-        default => [],
-    };
-    $read = static function (callable $onRow) use ($pdo, $columns, $domainId, $connectionId, $from, $to): void {
-        if ($columns) {
-            $rows = $pdo->prepare('SELECT metric_date, ' . implode(', ', $columns) . ' FROM metrics_daily WHERE domain_id = ? AND metric_date BETWEEN ? AND ?');
-            $rows->execute([$domainId, $from, $to]);
-            while ($row = $rows->fetch(PDO::FETCH_ASSOC)) {
-                foreach ($columns as $column) {
-                    if ((float) $row[$column] != 0.0) { $onRow([$row['metric_date'], $column, '', $row[$column]]); }
-                }
-            }
+    return $day ??= (new DateTimeImmutable('today'))->modify('-' . ALLSTAT_SETTLED_DAYS . ' days')->format('Y-m-d');
+}
 
-            return;
+/**
+ * Pravá strana přiřazení v ON DUPLICATE KEY UPDATE: nová hodnota sloupce, u ustáleného dne ale nula nepřepíše uloženou.
+ * $by = sloupec, podle kterého se pozná prázdný řádek. U souhrnu webu rozhodují návštěvy (nebo zobrazení) za celý řádek:
+ * den s návštěvami a bez konverzí je platný údaj, den bez návštěv je chybějící odpověď.
+ */
+function allstat_keep_sql(string $column, string $by = ''): string
+{
+    return "IF(VALUES(" . ($by ?: $column) . ") = 0 AND metric_date <= '" . allstat_settled_day() . "', $column, VALUES($column))";
+}
+
+/** Totéž pro čísla příspěvků. Ta jsou za celou dobu příspěvku, takže nula je chybějící údaj, ne pokles. */
+function allstat_post_keep_sql(string $column): string
+{
+    return "IF(VALUES($column) = 0, $column, VALUES($column))";
+}
+
+/**
+ * Nahrazení rozpadu (kampaně, země) po dnech. Vrácená funkce se volá před zápisem řádku s jeho dnem a uložený rozpad
+ * dne smaže, jen poprvé. Na konci se zavolá s null: smažou se i dny bez jediného řádku, ale jen ty neustálené. Starší
+ * den, za který nic nepřišlo, zůstane, jak byl. Volat uvnitř transakce.
+ */
+function allstat_day_replacer(PDO $pdo, int $domainId, int $connectionId, array $keys, string $startDate, string $endDate): Closure
+{
+    $where = ' WHERE domain_id = ? AND connection_id = ? AND metric_key IN (' . implode(',', array_fill(0, count($keys), '?')) . ')';
+    $delete = $pdo->prepare('DELETE FROM provider_metrics_daily' . $where . ' AND metric_date = ?');
+    $done = [];
+
+    return static function (?string $date) use ($delete, $domainId, $connectionId, $keys, $startDate, $endDate, &$done): void {
+        $days = [$date];
+        if ($date === null) {
+            $days = [];
+            $day = new DateTimeImmutable(max($startDate, (new DateTimeImmutable(allstat_settled_day()))->modify('+1 day')->format('Y-m-d')));
+            for (; $day->format('Y-m-d') <= $endDate; $day = $day->modify('+1 day')) { $days[] = $day->format('Y-m-d'); }
         }
-        $rows = $pdo->prepare('SELECT metric_date, metric_key, dimension, metric_value FROM provider_metrics_daily
-            WHERE domain_id = ? AND connection_id = ? AND metric_date BETWEEN ? AND ? AND metric_value <> 0');
-        $rows->execute([$domainId, $connectionId, $from, $to]);
-        while ($row = $rows->fetch(PDO::FETCH_NUM)) { $onRow($row); }
-    };
-    // Souhrn a rozpad (kampaně, dotazy) jsou dvě různé věci, i když mají stejný klíč.
-    $cell = static fn (array $row): string => $row[1] . ($row[2] === '' ? '' : ' *');
-
-    $stored = fopen('php://temp/maxmemory:8388608', 'w+b');
-    $before = [];
-    $read(static function (array $row) use ($stored, $cell, &$before): void {
-        fwrite($stored, json_encode($row, JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . "\n");
-        $before[$row[0]][$cell($row)] = true;
-    });
-
-    return static function (array $rewritten = []) use ($pdo, $connection, $domainId, $connectionId, $columns, $read, $cell, $stored, $before): int {
-        if (!$before) { return 0; }
-        $after = [];
-        $read(static function (array $row) use ($cell, &$after): void { $after[$row[0]][$cell($row)] = true; });
-
-        $restore = [];
-        $lostDays = [];
-        foreach ($before as $date => $cells) {
-            $cells = array_diff_key($cells, array_flip($rewritten));
-            $lost = array_diff_key($cells, $after[$date] ?? []);
-            foreach (array_keys($lost) as $key) { $lostDays[$key][] = $date; }
-            if ($lost && count($lost) === count($cells)) { $restore[$date] = $lost; }
+        foreach ($days as $day) {
+            if (isset($done[$day])) { continue; }
+            $done[$day] = true;
+            $delete->execute([$domainId, $connectionId, ...$keys, $day]);
         }
-        foreach ($lostDays as $key => $dates) {
-            if (count($dates) < ALLSTAT_GUARD_METRIC_DAYS) { continue; }
-            foreach ($dates as $date) { $restore[$date][$key] = true; }
-        }
-        if (!$restore) { return 0; }
-
-        $put = $columns ? null : allstat_pm_statement($pdo);
-        $own = !$pdo->inTransaction();
-        if ($own) { $pdo->beginTransaction(); }
-        try {
-            rewind($stored);
-            while (($line = fgets($stored)) !== false) {
-                $row = json_decode($line, true);
-                if (!isset($restore[$row[0]][$cell($row)])) { continue; }
-                if ($put === null) {
-                    // Název sloupce je z pevného seznamu výš, nikdy ne z dat.
-                    $pdo->prepare('UPDATE metrics_daily SET ' . $row[1] . ' = ? WHERE domain_id = ? AND metric_date = ?')->execute([$row[3], $domainId, $row[0]]);
-                } else {
-                    allstat_pm_put($put, $domainId, (int) $connection['source_id'], $connectionId, $row[0], $row[1], (float) $row[3], $row[2]);
-                }
-            }
-            if ($own) { $pdo->commit(); }
-        } catch (Throwable $e) {
-            if ($own && $pdo->inTransaction()) { $pdo->rollBack(); }
-            throw $e;
-        }
-
-        return count($restore);
     };
 }
 
-/** Část SQL pro příspěvky: čísla za celou dobu příspěvku neklesají na nulu, nula z API je chybějící údaj. */
-function allstat_post_keep_sql(string $column): string
+/**
+ * Po úspěšném stažení projde nuly, které zápis odmítl. Oprava ve zdroji je to jen tehdy, když zdroj ten den dál zná
+ * (poslal k němu jiné nenulové číslo), metrika nezmizela ve více dnech najednou a jde o konverze nebo drobný počet.
+ * Taková nula se zapíše, ostatní čísla zůstanou. Vrací počet dnů, ve kterých zůstala uložená čísla.
+ */
+function allstat_apply_zero_fixes(PDO $pdo, int $domainId, int $connectionId): int
 {
-    return "IF(VALUES($column) = 0 AND $column > 2, $column, VALUES($column))";
+    $zeros = AllstatRefusedZeros::$zeros[$connectionId] ?? [];
+    $known = AllstatRefusedZeros::$known[$connectionId] ?? [];
+    AllstatRefusedZeros::reset($connectionId);
+    if (!$zeros) { return 0; }
+
+    $rows = $pdo->prepare("SELECT metric_date, metric_key, metric_value FROM provider_metrics_daily
+        WHERE domain_id = ? AND connection_id = ? AND dimension = '' AND metric_value <> 0 AND metric_date BETWEEN ? AND ?");
+    $rows->execute([$domainId, $connectionId, min(array_keys($zeros)), max(array_keys($zeros))]);
+    $kept = [];
+    while ($row = $rows->fetch(PDO::FETCH_NUM)) {
+        if (isset($zeros[$row[0]][$row[1]])) { $kept[$row[1]][$row[0]] = $row[2]; }
+    }
+
+    $fix = $pdo->prepare("UPDATE provider_metrics_daily SET metric_value = 0
+        WHERE domain_id = ? AND connection_id = ? AND metric_date = ? AND metric_key = ? AND dimension = '' AND metric_value = ?");
+    $days = [];
+    foreach ($kept as $key => $values) {
+        foreach ($values as $date => $value) {
+            if (isset($known[$date]) && count($values) < ALLSTAT_ZERO_FIX_DAYS && (abs((float) $value) <= 2 || in_array($key, ALLSTAT_ZERO_FIX_KEYS, true))) {
+                $fix->execute([$domainId, $connectionId, $date, $key, $value]);
+            } else {
+                $days[$date] = true;
+            }
+        }
+    }
+
+    return count($days);
 }

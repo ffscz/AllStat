@@ -110,42 +110,39 @@ function allstat_sync_connection(PDO $pdo, array $config, array $connection, str
         }
     }
 
-    // Pojistka proti přepsání starších čísel nulami. Běží i po chybě: engine mohl část dnů už přepsat.
-    $guard = null;
-    $rescue = static function (array $rewritten = []) use (&$guard, $pdo, $connection, $providerKey, $label): int {
-        [$check, $guard] = [$guard, null];
-        $days = $check ? $check($rewritten) : 0;
-        if ($days > 0) {
-            allstat_add_sync_log($pdo, (int) $connection['domain_id'], (int) $connection['source_id'], 'warning', strtoupper($providerKey) . ' ' . $label
-                . ': zdroj vrátil u ' . $days . ' starších dnů nuly nebo nic, uložená čísla zůstala.');
-        }
-
-        return $days;
-    };
+    // Dvě stahování téhož napojení najednou (cron a ruční historie) by si navzájem mazala rozpady: druhé počká.
+    $lock = 'allstat_sync_' . md5($pdo->query('SELECT DATABASE()')->fetchColumn() . ':' . $id);
+    $lockStmt = $pdo->prepare('SELECT GET_LOCK(?, 20)');
+    $lockStmt->execute([$lock]);
+    $locked = $lockStmt->fetchColumn();
+    $lockStmt->closeCursor();
+    if ($locked !== null && (int) $locked !== 1) {
+        return ['ok' => false, 'message' => 'Tohle napojení se právě stahuje, zkus to za chvíli.', 'stats' => null];
+    }
 
     try {
-        $guard = allstat_sync_guard($pdo, $connection, $recipe, $startDate, $endDate);
+        AllstatRefusedZeros::reset($id);
         $stats = match (true) {
             $providerKey === 'ga4' => allstat_ga4_sync($pdo, $config, $connection, $token, $startDate, $endDate),
             $providerKey === 'gsc' => allstat_gsc_sync($pdo, $config, $connection, $token, $startDate, $endDate),
             default => allstat_run_engine($recipe['engine'], $pdo, $config, $connection, $token, $startDate, $endDate, $recipe),
         };
-        $kept = $rescue($stats['rewritten'] ?? []);
-        if ($kept > 0) { $stats['summary'] .= '; ' . $kept . ' starších dnů ponecháno (zdroj vrátil nuly nebo nic)'; }
+        $kept = allstat_apply_zero_fixes($pdo, (int) $connection['domain_id'], $id);
+        if ($kept > 0) {
+            $stats['summary'] .= '; ' . $kept . ' starších dnů ponecháno (zdroj vrátil nuly)';
+            allstat_add_sync_log($pdo, (int) $connection['domain_id'], (int) $connection['source_id'], 'warning', strtoupper($providerKey) . ' ' . $label
+                . ': zdroj vrátil u ' . $kept . ' starších dnů nuly, uložená čísla zůstala.');
+        }
         allstat_sync_mark($pdo, $connection, 'ok', $label . ': ' . $stats['summary'], true);
         allstat_add_sync_log($pdo, (int) $connection['domain_id'], (int) $connection['source_id'], 'info', ucfirst($label) . ' ' . strtoupper($providerKey) . ': ' . $stats['summary']);
         return ['ok' => true, 'message' => $stats['summary'], 'stats' => $stats];
     } catch (Throwable $exception) {
         $msg = mb_substr($exception->getMessage(), 0, 220);
-        try {
-            if ($pdo->inTransaction()) { $pdo->rollBack(); }
-            $rescue();
-        } catch (Throwable $guardError) {
-            error_log('AllStat: pojistka synchronizace selhala: ' . $guardError->getMessage());
-        }
         allstat_sync_mark($pdo, $connection, 'error', $label . ' chyba: ' . $msg, false);
         allstat_add_sync_log($pdo, (int) $connection['domain_id'], (int) $connection['source_id'], 'error', strtoupper($providerKey) . ' ' . $label . ': ' . $msg);
         return ['ok' => false, 'message' => $msg, 'stats' => null];
+    } finally {
+        try { $pdo->prepare('SELECT RELEASE_LOCK(?)')->execute([$lock]); } catch (Throwable) { /* spadlé spojení zámek uvolní samo */ }
     }
 }
 
@@ -167,12 +164,15 @@ function allstat_sync_mark(PDO $pdo, array $connection, string $status, string $
  * - bez mazání zůstávaly řádky, které zdroj mezitím zařadil jinam (GA4 zpětně přesouvá návštěvy z „Unassigned“
  *   do správného kanálu), a součet rozpadu pak byl vyšší než počet návštěv,
  * - bez sčítání se přepsaly hodnoty, které databáze bere jako stejné (diakritika, velikost písmen, oříznutá délka).
+ * Starší den z $days, za který rozpad nic nevrátil, se vyčistí, jen když rozpad vrátil jiné dny a prázdných dnů je málo:
+ * jinak nejde o přesun ve zdroji, ale o chybějící odpověď, a uložené řádky zůstanou.
  * Vrátí-li $download false (výsledek narazil na strop a není úplný), nic se nemaže a řádky se jen přepíšou.
  */
 function allstat_daily_replace(PDO $pdo, string $table, int $domainId, array $keys, array $values, callable $download, array $days = []): int
 {
     $buffer = fopen('php://temp/maxmemory:8388608', 'w+b');
-    $days = array_fill_keys($days, true);
+    $wanted = $days;
+    $days = [];
     $seen = [];
     $count = 0;
     try {
@@ -190,6 +190,15 @@ function allstat_daily_replace(PDO $pdo, string $table, int $domainId, array $ke
             $count++;
         }) !== false;
         unset($seen);
+        $empty = array_values(array_filter($wanted, static fn (string $day): bool => !isset($days[$day])));
+        $settled = array_values(array_filter($empty, static fn (string $day): bool => $day <= allstat_settled_day()));
+        if ($settled) {
+            $rows = $pdo->prepare('SELECT DISTINCT metric_date FROM ' . $table . ' WHERE domain_id = ? AND metric_date IN (' . implode(',', array_fill(0, count($settled), '?')) . ')');
+            $rows->execute([$domainId, ...$settled]);
+            $filled = $rows->fetchAll(PDO::FETCH_COLUMN);
+            if (!$days || count($filled) >= ALLSTAT_ZERO_FIX_DAYS) { $empty = array_diff($empty, $filled); }
+        }
+        foreach ($empty as $day) { $days[$day] = true; }
         if (!$days) { return 0; }
 
         $columns = [...$keys, ...$values];
@@ -286,7 +295,7 @@ function allstat_gsc_sync(PDO $pdo, array $config, array $connection, string $ac
     $metricStatement = $pdo->prepare('
         INSERT INTO metrics_daily (domain_id, metric_date, clicks, impressions)
         VALUES (?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE clicks = VALUES(clicks), impressions = VALUES(impressions), updated_at = NOW()
+        ON DUPLICATE KEY UPDATE clicks = ' . allstat_keep_sql('clicks', 'impressions') . ', impressions = ' . allstat_keep_sql('impressions') . ', updated_at = NOW()
     ');
     $dailyCount = 0;
     $stream(['date'], function (array $row) use ($metricStatement, $domainId, &$dailyCount): void {
@@ -380,13 +389,8 @@ function allstat_ga4_sync(PDO $pdo, array $config, array $connection, string $ac
         INSERT INTO metrics_daily (domain_id, metric_date, visits, engaged_sessions, engagement_time_sec, users_count, new_users, conversions, revenue)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE
-            visits = VALUES(visits),
-            engaged_sessions = VALUES(engaged_sessions),
-            engagement_time_sec = VALUES(engagement_time_sec),
-            users_count = VALUES(users_count),
-            new_users = VALUES(new_users),
-            conversions = VALUES(conversions),
-            revenue = VALUES(revenue),
+            ' . implode(', ', array_map(static fn (string $c): string => $c . ' = ' . allstat_keep_sql($c, 'visits'),
+                ['visits', 'engaged_sessions', 'engagement_time_sec', 'users_count', 'new_users', 'conversions', 'revenue'])) . ',
             updated_at = NOW()
     ');
     $dailyCount = 0;
@@ -658,7 +662,7 @@ function allstat_ga4_sync_period_users(PDO $pdo, int $domainId, callable $report
     }
 
     $stmt = $pdo->prepare('INSERT INTO period_users (domain_id, start_date, end_date, active_users, new_users) VALUES (?, ?, ?, ?, ?)
-        ON DUPLICATE KEY UPDATE active_users = VALUES(active_users), new_users = VALUES(new_users), updated_at = CURRENT_TIMESTAMP');
+        ON DUPLICATE KEY UPDATE active_users = IF(VALUES(active_users) = 0, active_users, VALUES(active_users)), new_users = IF(VALUES(active_users) = 0, new_users, VALUES(new_users)), updated_at = CURRENT_TIMESTAMP');
     $saved = 0;
     foreach (array_chunk($todo, 4) as $chunk) {
         $ranges = [];

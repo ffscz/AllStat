@@ -726,8 +726,9 @@ function allstat_funnel_parse_source_rows(array $report): array
 }
 
 /**
- * Zapíše řádky z allstat_funnel_parse_source_rows do events_source_daily: v transakci smaže okno
- * (start až end) pro dané eventy webu a vloží nové řádky (kolize klíče se sečtou). Vrací počet vložených řádků.
+ * Zapíše řádky z allstat_funnel_parse_source_rows do events_source_daily: v transakci smaže dny okna
+ * (start až end) pro dané eventy webu a vloží nové řádky (kolize klíče se sečtou). Ustálený den, za který nepřišel
+ * žádný řádek, zůstane uložený (lib/sync-guard.php). Vrací počet vložených řádků.
  * Když už transakce běží (např. v testu), použije se ta stávající a nic se necommituje.
  */
 function allstat_funnel_store_source_rows(PDO $pdo, int $domainId, string $start, string $end, array $events, array $rows): int
@@ -751,10 +752,12 @@ function allstat_funnel_store_source_rows(PDO $pdo, int $domainId, string $start
 
     try {
         $placeholders = implode(',', array_fill(0, count($allowed), '?'));
+        $returned = array_values(array_unique(array_map('strval', array_column($rows, 'date'))));
         $pdo->prepare("
             DELETE FROM events_source_daily
             WHERE domain_id = ? AND metric_date BETWEEN ? AND ? AND event_name IN ($placeholders)
-        ")->execute(array_merge([$domainId, $start, $end], array_values($allowed)));
+              AND (metric_date > ?" . ($returned ? ' OR metric_date IN (' . implode(',', array_fill(0, count($returned), '?')) . ')' : '') . ')
+        ')->execute(array_merge([$domainId, $start, $end], array_values($allowed), [allstat_settled_day()], $returned));
 
         foreach (array_chunk($rows, 200) as $chunk) {
             $params = [];
