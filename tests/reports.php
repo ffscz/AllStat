@@ -1,16 +1,16 @@
 <?php
 
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+
 /**
  * Souhrn napojených služeb v Reportech: stav (sledující) je poslední známý, průměr se váží, poměr se dělá ze součtů
  * a jen počty se sčítají přes dny. Čísla musí být stejná jako na přehledu. Potřebuje lokální MySQL, založí si vlastní
  * dočasnou databázi (ALLSTAT_TEST_DSN / _USER / _PASS, výchozí root@127.0.0.1 bez hesla) a na konci ji smaže.
  */
-require_once __DIR__ . '/../lib/helpers.php';
-require_once __DIR__ . '/../lib/database.php';
-require_once __DIR__ . '/../lib/providers.php';
-require_once __DIR__ . '/../lib/sync.php';
-require_once __DIR__ . '/../lib/repository.php';
-require_once __DIR__ . '/../lib/migrations.php';
+// Jen soubory, které načítá admin/reports.php (přes _bootstrap.php): širší sada by zakryla chybějící require.
+foreach (['helpers', 'database', 'migrations', 'auth', 'users', 'admin-repository', 'annotations', 'repository'] as $lib) {
+    require_once __DIR__ . '/../lib/' . $lib . '.php';
+}
 
 function check(bool $ok, string $what): void
 {
@@ -33,12 +33,13 @@ try {
     $pdo->exec("INSERT INTO domains (id, name, url) VALUES (1, 'Test', 'example.org')");
 
     $sources = array_column($pdo->query('SELECT provider_key, id FROM data_sources')->fetchAll(), 'id', 'provider_key');
-    $seed = static function (int $id, string $provider, string $label, array $days) use ($pdo, $sources): void {
+    $insert = $pdo->prepare('INSERT INTO provider_metrics_daily (domain_id, source_id, connection_id, metric_date, metric_key, dimension, metric_value) VALUES (1, ?, ?, ?, ?, ?, ?)');
+    $put = static fn (string $provider, int $id, string $date, string $key, float $value, string $dimension = ''): bool => $insert->execute([$sources[$provider], $id, $date, $key, $dimension, $value]);
+    $seed = static function (int $id, string $provider, string $label, array $days) use ($pdo, $sources, $put): void {
         $pdo->prepare("INSERT INTO domain_sources (id, domain_id, source_id, account_label, property_id, status, is_enabled) VALUES (?, 1, ?, ?, ?, 'ok', 1)")
             ->execute([$id, $sources[$provider], $label, 'p' . $id]);
-        $stmt = allstat_pm_statement($pdo);
         foreach ($days as $date => $metrics) {
-            foreach ($metrics as $key => $value) { allstat_pm_put($stmt, 1, (int) $sources[$provider], $id, $date, $key, $value); }
+            foreach ($metrics as $key => $value) { $put($provider, $id, $date, $key, $value); }
         }
     };
     $seed(1, 'clarity', 'Web', [
@@ -62,13 +63,24 @@ try {
     $seed(7, 'leadhub', 'E-maily', ['2026-10-05' => ['emails_sent' => 1000, 'delivered' => 900, 'subscribers' => 5000], '2026-10-06' => ['emails_sent' => 500, 'delivered' => 500, 'subscribers' => 5010]]);
     $seed(8, 'google_ads', 'Google', ['2026-10-05' => ['cost' => 100, 'impressions' => 1000, 'clicks' => 10], '2026-10-06' => ['cost' => 100, 'impressions' => 3000, 'clicks' => 30]]);
     // Mimo období a rozpad podle kampaně: do souhrnu nepatří.
-    $stmt = allstat_pm_statement($pdo);
-    allstat_pm_put($stmt, 1, (int) $sources['clarity'], 1, '2026-10-07', 'sessions', 9999);
-    allstat_pm_put($stmt, 1, (int) $sources['meta_ads'], 4, '2026-10-05', 'campaign_spend', 100, 'Podzim');
+    $put('clarity', 1, '2026-10-07', 'sessions', 9999);
+    $put('meta_ads', 4, '2026-10-05', 'campaign_spend', 100, 'Podzim');
+    // Každý další zdroj aspoň s jedním číslem, které opravdu ukládá: stránka nesmí spadnout u žádného. GA4 a Search Console mají vlastní tabulky.
+    $rest = array_diff(array_keys($sources), ['clarity', 'linkedin_company', 'youtube', 'meta_ads', 'facebook_pages', 'seznam_wmt', 'leadhub', 'google_ads', 'ga4', 'gsc']);
+    foreach (array_values($rest) as $i => $provider) {
+        $seed(20 + $i, $provider, $provider, ['2026-10-05' => match ($provider) {
+            'woocommerce' => ['orders' => 2, 'revenue' => 1000],
+            'google_merchant' => ['clicks' => 5, 'product_clicks' => 5, 'impressions' => 200, 'feed_eligible' => 30],
+            'ecomail' => ['emails_sent' => 10, 'delivered' => 10],
+            'microsoft_ads', 'openai_ads', 'tiktok_ads' => ['cost' => 10, 'impressions' => 100, 'clicks' => 1],
+            'instagram_business' => ['reach' => 7, 'views' => 9],
+            default => ['impressions' => 7],
+        }]);
+    }
 
     $services = array_column(allstat_get_service_totals($pdo, 1, '2026-10-05', '2026-10-06'), null, 'connection_id');
     $shown = static fn (int $id): array => array_map(static fn (string $v): string => str_replace("\u{a0}", ' ', $v), array_column($services[$id]['rows'], 'value', 'key'));
-    check(array_keys($services) !== [] && count($services) === 8, 'každé napojení má vlastní dlaždici, i když se dvě jmenují stejně');
+    check(count($services) === 8 + count($rest), 'každé napojení má vlastní dlaždici, i když se dvě jmenují stejně (zdrojů: ' . count($services) . ')');
     check($services[2]['provider_key'] === 'linkedin_company' && $services[3]['provider_key'] === 'youtube', 'stejně pojmenovaný LinkedIn a YouTube se nespojí');
 
     $clarity = $shown(1);
@@ -85,6 +97,8 @@ try {
     check($shown(6)['indexed'] === '210', 'Seznam: počet stránek v indexu je poslední stav');
     check($shown(7)['emails_sent'] === '1 500' && $shown(7)['subscribers'] === '5 010', 'e-maily: odeslané se sčítají, odběratelé jsou poslední stav');
     check($shown(8)['cost'] === '200' && $shown(8)['clicks'] === '40', 'Google Ads: útrata a kliknutí se sčítají');
+    $byProvider = array_column($services, 'connection_id', 'provider_key');
+    check($shown($byProvider['woocommerce'])['orders'] === '2' && $shown($byProvider['google_merchant'])['ctr'] === '2,50 %', 'e-shop a Merchant Center: objednávky a míra prokliku ze součtů');
     check(allstat_get_service_totals($pdo, 1, '2025-01-01', '2025-01-31') === [], 'bez dat v období není žádná dlaždice');
 
     echo "Reports tests passed.\n";

@@ -5,6 +5,8 @@ require_once __DIR__ . '/ai-sources.php';
 require_once __DIR__ . '/social-thumbs.php';
 require_once __DIR__ . '/google-merchant.php';
 require_once __DIR__ . '/woocommerce.php';
+// Označení měny u tržeb e-shopu.
+require_once __DIR__ . '/growth.php';
 // Události webu (značky v grafech, report pro AI, MCP).
 require_once __DIR__ . '/annotations.php';
 

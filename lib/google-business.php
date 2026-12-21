@@ -271,14 +271,21 @@ function allstat_google_business_keywords(PDO $pdo, string $base, string $token,
         if (!$rows) {
             continue; // měsíc ještě není zveřejněný nebo je prázdný: dřív stažená data nepřepisovat
         }
-        $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ? AND metric_key IN ('keyword_impressions', 'keyword_threshold')")
-            ->execute([$domainId, $connectionId, $date]);
-        foreach ($rows as $keyword => [$value, $belowThreshold]) {
-            allstat_pm_put($addStmt, $domainId, $sourceId, $connectionId, $date, 'keyword_impressions', $value, (string) $keyword);
-            if ($belowThreshold) {
-                allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, 'keyword_threshold', 1.0, (string) $keyword);
+        $pdo->beginTransaction();
+        try {
+            $pdo->prepare("DELETE FROM provider_metrics_daily WHERE domain_id = ? AND connection_id = ? AND metric_date = ? AND metric_key IN ('keyword_impressions', 'keyword_threshold')")
+                ->execute([$domainId, $connectionId, $date]);
+            foreach ($rows as $keyword => [$value, $belowThreshold]) {
+                allstat_pm_put($addStmt, $domainId, $sourceId, $connectionId, $date, 'keyword_impressions', $value, (string) $keyword);
+                if ($belowThreshold) {
+                    allstat_pm_put($stmt, $domainId, $sourceId, $connectionId, $date, 'keyword_threshold', 1.0, (string) $keyword);
+                }
+                $written++;
             }
-            $written++;
+            $pdo->commit();
+        } catch (Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
         }
     }
 
